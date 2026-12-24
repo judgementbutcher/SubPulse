@@ -1,0 +1,355 @@
+{
+  "ph": {
+    "account": "Login-E-Mail, Telefon oder Benutzername",
+    "phone": "Telefonnummer"
+  },
+  "overlap": {
+    "keep": "Altes noch weiterlaufen lassen",
+    "keepHint": "Bereits vorausbezahlt und noch nicht abgelaufen: Beide laufen parallel und werden normal abgerechnet",
+    "keepUntil": "Altes läuft bis",
+    "endAuto": "Mit Beginn der nächsten",
+    "planned": "Geplant",
+    "parallel": {
+      "one": "Überschneidet sich {count} Tag",
+      "other": "Überschneidet sich {count} Tage"
+    },
+    "payPhase": "Gehört zu"
+  },
+  "addTitle": "Abo hinzufügen",
+  "editTitle": "„{name}“ bearbeiten",
+  "clearForm": "Formular leeren",
+  "revert": "Änderungen verwerfen",
+  "draftRestored": "Ungespeicherter Entwurf wiederhergestellt",
+  "confirmDelete": "„{name}“ löschen? Der Verlauf wird ebenfalls gelöscht. Wenn du nur nicht mehr verlängerst, wähle stattdessen „Beenden“.",
+  "toast": {
+    "added": "Hinzugefügt",
+    "saved": "Gesichert",
+    "deleted": "Gelöscht"
+  },
+  "cycle": {
+    "w1": "Wöchentlich",
+    "m1": "Monatlich",
+    "m3": "Vierteljährlich",
+    "m6": "Halbjährlich",
+    "y1": "Jährlich",
+    "y2": "Alle 2 Jahre",
+    "lt": "Lebenslang",
+    "custom": "Eigene …"
+  },
+  "unit": {
+    "label": "Einheit",
+    "every": "Alle",
+    "day": {
+      "one": "Tag",
+      "other": "Tage"
+    },
+    "week": {
+      "one": "Woche",
+      "other": "Wochen"
+    },
+    "month": {
+      "one": "Monat",
+      "other": "Monate"
+    },
+    "year": {
+      "one": "Jahr",
+      "other": "Jahre"
+    }
+  },
+  "status": {
+    "active": "Aktiv",
+    "trial": "Testphase",
+    "paused": "Pausiert",
+    "cancelled": "Gekündigt",
+    "terminated": "Gesperrt",
+    "stop": "Beenden"
+  },
+  "category": {
+    "choose": "Kategorie wählen",
+    "new": "Neue Kategorie …"
+  },
+  "group": {
+    "billing": "Abrechnung",
+    "status": "Status",
+    "who": "Wer es nutzt",
+    "links": "Links & Darstellung",
+    "tags": "Tags & Notizen"
+  },
+  "field": {
+    "account": "Konto",
+    "phone": "Telefonnummer",
+    "category": "Kategorie",
+    "amount": "Betrag",
+    "currency": "Währung",
+    "cycle": "Abrechnungszeitraum",
+    "method": "Zahlungsmethode",
+    "purchased": "Kaufdatum",
+    "start": "Startdatum",
+    "subscriptionStart": "Abobeginn",
+    "region": "Region",
+    "trialEnd": "Testphase endet",
+    "end": "Endet am",
+    "notSet": "Nicht festgelegt",
+    "notes": "Notizen",
+    "optional": "Optional",
+    "url": "Website",
+    "manageUrl": "Verwaltungsseite",
+    "icon": "Symbol",
+    "auto": "Automatisch",
+    "showDomain": "Domain auf öffentlicher Seite zeigen",
+    "showDomainOn": "Besucher sehen die vollständige Domain",
+    "showDomainOff": "Auf der öffentlichen Seite verborgen",
+    "tagsPlaceholder": "Mit Leerzeichen trennen",
+    "notesPlaceholder": "Notizen (optional)",
+    "pausedAt": "Pausiert ab",
+    "plan": "Tarif",
+    "iconImported": "URL oder Emoji ersetzt es",
+    "iconImage": "Bildsymbol",
+    "iconUpload": "Hochladen",
+    "iconChange": "Symbol ändern",
+    "iconUploadHelp": "PNG/JPEG/WebP hochladen (max. 8 MB), wird auf 128 px verkleinert; Bild oder Bild-URL auch per Ziehen oder Einfügen",
+    "iconClear": "Entfernen",
+    "iconUploadInvalid": "Bild nicht verwendbar: PNG/JPEG/WebP bis 8 MB wählen",
+    "iconUploadTooLarge": "Bild ist nach dem Komprimieren noch über 64 KB: ein einfacheres versuchen, etwa ein Logo mit transparentem Hintergrund",
+    "iconSaving": "Wird lokal gespeichert…",
+    "iconSavedLocal": "Online-Symbol lokal gespeichert",
+    "iconFetchFailed": "Dieses Online-Symbol konnte nicht geladen werden",
+    "iconFetchFallback": "Konnte nicht lokal gespeichert werden; Link beibehalten",
+    "billing": "Zahlung",
+    "settlement": "Rechnungen & Zahlungen",
+    "renewal": "Verlängerung",
+    "originalDue": "Bisheriges Datum",
+    "alignedDue": "Ab Startdatum",
+    "manualDue": "Aktuelles Ablaufdatum"
+  },
+  "share": {
+    "none": "Nur ich",
+    "owner": "Ich organisiere",
+    "member": "Ich bin dabei",
+    "proxy": "Ich zahle für",
+    "memberHint": "Gib nur deinen Anteil ein",
+    "perHead": "{amount} pro Person",
+    "ownerName": "Organisator",
+    "ownerPlaceholder": "An wen du zahlst",
+    "perPeriod": "Anteil pro Zeitraum",
+    "paidUntil": "Bezahlt bis",
+    "manageHint": "Nach dem Speichern den Plan unter „Geteilte Abos“ öffnen, um Mitglieder hinzuzufügen und Zahlungen zu erfassen."
+  },
+  "proxy": {
+    "for": "Ich zahle für",
+    "forPlaceholder": "Name der Person",
+    "contact": "Kontakt",
+    "notePlaceholder": "z. B. Kollege, zahlt am Monatsende"
+  },
+  "more": {
+    "title": "Weitere Optionen",
+    "bundle": "Verknüpfte Abos",
+    "intro": "Einführungsangebot",
+    "bonus": "Gratiszeit",
+    "remind": "Erinnerung",
+    "links": "Links",
+    "tags": "Tags",
+    "notes": "Notizen",
+    "summary": "Verknüpfte Abos, Einführungsangebot, Gratiszeit, Erinnerung, Links, Tags, Notizen",
+    "summaryLt": "Verknüpfte Abos, Links, Tags, Notizen"
+  },
+  "intro": {
+    "has": "Einführungsangebot",
+    "price": "Einführungspreis",
+    "until": "Angebot endet"
+  },
+  "bonus": {
+    "has": "Gratiszeit",
+    "from": "Gratis ab",
+    "until": "Gratis bis",
+    "resume": "Abrechnung ab {date}",
+    "quick": {
+      "d7": "+7 Tage",
+      "m1": "+1 Monat",
+      "m3": "+3 Monate",
+      "m6": "+6 Monate",
+      "y1": "+1 Jahr"
+    }
+  },
+  "remind": {
+    "days": "Erinnern",
+    "default": {
+      "one": "Standard ({count} Tag vorher)",
+      "other": "Standard ({count} Tage vorher)"
+    },
+    "defaultSameDay": "Standard (am Fälligkeitstag)",
+    "defaultNever": "Standard (nie)",
+    "sameDay": "Am Fälligkeitstag",
+    "before": {
+      "one": "{count} Tag vorher",
+      "other": "{count} Tage vorher"
+    },
+    "never": "Nie"
+  },
+  "name": {
+    "placeholder": "Name oder App Store-Link einfügen",
+    "catalog": "Beliebte Dienste\nfüllt Logo, Kategorie und Website aus"
+  },
+  "change": {
+    "title": "Verlauf & Änderungen",
+    "needPrice": "Gib einen Preis ein",
+    "toast": {
+      "price": "Preisänderung erfasst. Tippe auf „{done}“, um sie zu übernehmen.",
+      "switch": "Neue Phase hinzugefügt. Tippe auf „{done}“, um sie zu übernehmen.",
+      "resume": "Neu abonniert. Tippe auf „{done}“, um sie zu übernehmen."
+    },
+    "price": "Preisänderung erfassen",
+    "switch": "Region, Tarif oder Zahlungsmethode ändern",
+    "resume": "Neu abonnieren",
+    "undo": "Letzte Phase rückgängig machen",
+    "priceDate": "Neuer Preis ab",
+    "switchDate": "Änderung gültig ab",
+    "resumeDate": "Neu abonniert am",
+    "newPrice": "Neuer Preis ({currency})",
+    "priceLabel": "Preis",
+    "planned": "Noch nicht fix, nur geplant",
+    "plannedHint": "Wird weiterhin in Prognosen berücksichtigt und in den Details als „Geplant“ markiert. Später mit einem Tipp bestätigen oder verwerfen.",
+    "credit": "Ungenutzte {amount} des alten Abos anrechnen",
+    "renewal": "Nächste Abbuchung {date}",
+    "renewalReset": "Neu beginnen",
+    "renewalKeep": "Datum behalten",
+    "firstPay": "Erste Zahlung ({currency})",
+    "adjustPay": "Differenz ({currency})"
+  },
+  "history": {
+    "gapMonths": {
+      "one": "{count} Monat unterbrochen",
+      "other": "{count} Monate unterbrochen"
+    },
+    "gapDays": {
+      "one": "{count} Tag unterbrochen",
+      "other": "{count} Tage unterbrochen"
+    },
+    "plannedRange": "{start} → {end} (geplant)",
+    "plannedFrom": "Ab {start} (geplant)",
+    "range": "{start} → {end}",
+    "now": "heute",
+    "initial": "Anfang",
+    "priceChange": "Preisänderung {date}",
+    "recalculateBilling": "Zahlungen werden noch ab dem {date} geschätzt. Ab dem {start} neu berechnen?",
+    "savePriceFirst": "Dadurch wechselt die aktuelle Phase. Speichere zuerst die Preisänderung.",
+    "outsidePayments": "{count} vorhandene Zahlungen liegen dann außerhalb des Leistungszeitraums. Mit ursprünglichem Datum, Betrag und Phase fortfahren?",
+    "editPrice": "Preis ab {date} bearbeiten",
+    "deletePrice": "Diesen Preis löschen? Der vorherige Preis gilt bis zur nächsten Änderung.",
+    "repriceCharges": "Beim Speichern werden {count} vergangene geschätzte Abbuchungen neu berechnet. Erfasste Zahlungen bleiben unverändert. Fortfahren?"
+  },
+  "payment": {
+    "addTitle": "Zahlung hinzufügen",
+    "editTitle": "Zahlung bearbeiten",
+    "toast": {
+      "added": "Zahlung hinzugefügt",
+      "edited": "Zahlung aktualisiert",
+      "deleted": "Zahlung gelöscht"
+    },
+    "date": "Datum",
+    "kind": {
+      "label": "Art",
+      "charge": "Abbuchung",
+      "refund": "Erstattung",
+      "adjust": "Korrektur",
+      "failed": "Fehlgeschlagene Abbuchung"
+    },
+    "amount": "Betrag ({currency})",
+    "refundHint": "Gib den erstatteten Betrag ein; er wird negativ gespeichert",
+    "settledCcy": "Kartenwährung",
+    "settledAmount": "Kartenbetrag",
+    "orderAmount": "Bestellbetrag",
+    "usageFoot": "Wird dem Abrechnungszeitraum {period} zugeordnet",
+    "earlyHint": "Zählt als vorzeitige Verlängerung: begleicht die Periode vom {settles}, die nächste ist am {next}.",
+    "earlyExtra": "Das ist eine Zusatzgebühr",
+    "earlyMulti": "Mehrere Zeiträume bezahlt? Auf „Getrennt“ umstellen",
+    "earlyTogether": "Zurück zu „Zusammen“",
+    "freezeHint": "Abbuchungen in dieser Phase werden derzeit aus dem Abrechnungszeitraum geschätzt. Beim Sichern werden die geschätzten Abbuchungen von {amount} bis heute zuerst in Einträge umgewandelt; danach sind die Einträge maßgeblich. Künftige Abbuchungen bleiben unverändert.",
+    "method": "Zahlungsmethode",
+    "scopeOne": "Nur diese Abbuchung",
+    "scopePhase": "Dieser Tarif ({count})",
+    "scope": "Gilt für",
+    "split": "Zahlung aufteilen",
+    "unsplit": "Eine Methode",
+    "sources": "Bezahlt mit",
+    "addSource": "Quelle hinzufügen",
+    "splitOk": "Ergibt {amount}",
+    "splitLeft": "Noch zuzuordnen: {amount}",
+    "previewLimit": "Die Vorschau zeigt höchstens 120 Zeiträume. Beim Speichern gilt der volle Betrag."
+  },
+  "timeline": {
+    "home": "Zurück zu heute (oder Zeitleiste doppelklicken)"
+  },
+  "ai": {
+    "title": "Mit KI ausfüllen",
+    "hint": "Beleg, Screenshot oder Text einfügen – der Rest geht automatisch",
+    "go": "Einfügen",
+    "open": "Assistent öffnen",
+    "setup": "KI-Assistent einrichten, um Belege einzufügen"
+  },
+  "plan": {
+    "choose": {
+      "one": "{count} App-Store-Tarif",
+      "other": "{count} App-Store-Tarife"
+    }
+  },
+  "billing": {
+    "prepaid": "Vorauszahlung",
+    "postpaid": "Nachträglich"
+  },
+  "settlement": {
+    "together": "Zusammen",
+    "separate": "Getrennt"
+  },
+  "bundle": {
+    "parent": "Verknüpft mit",
+    "none": "Keines (eigenständig)",
+    "mode": "Zeitplan",
+    "follow": "Folgt Hauptabo",
+    "independent": "Eigener Zyklus",
+    "followsCycle": "Folgt Hauptabo ({cycle})",
+    "children": "Verknüpfte Abos",
+    "childrenHint": "Enthaltene Vorteile oder Add-ons dieses Abos. Werden beim Speichern verknüpft.",
+    "childrenNone": "Keine verknüpften Abos",
+    "addTitle": "Verknüpftes Abo hinzufügen",
+    "editTitle": "Verknüpftes Abo bearbeiten",
+    "sourceNew": "Neu",
+    "sourceExisting": "Vorhandenes verknüpfen",
+    "chooseSub": "Abo",
+    "priceHint": "0 für einen kostenlosen Vorteil, sonst einen Preis für ein Add-on angeben.",
+    "unlink": "Verknüpfung lösen",
+    "remove": "Entfernen",
+    "end": "Ende des Vorteils",
+    "afterEnd": "Danach",
+    "afterStop": "Beenden",
+    "afterFull": "Auf Vollpreis wechseln",
+    "fullPrice": "Vollpreis"
+  },
+  "renewal": {
+    "auto": "Automatisch",
+    "manual": "Manuell"
+  },
+  "iconStudio": {
+    "title": "Icon anpassen",
+    "trigger": "Anpassen",
+    "triggerHelp": "Ränder zuschneiden, Hintergrund anpassen, zoomen und hell/dunkel prüfen",
+    "apply": "Übernehmen",
+    "stageAria": "Vorschau der Icon-Anpassung",
+    "lightPreview": "Hell",
+    "darkPreview": "Dunkel",
+    "autoFormat": "Auto-Anpassen",
+    "restoreOriginal": "Original wiederherstellen",
+    "mode": "Hintergrund",
+    "modeFit": "Einpassen",
+    "modeBleed": "Farbe erweitern",
+    "modeRemoveBg": "Hintergrund entfernen",
+    "fillColor": "Füllfarbe",
+    "tolerance": "Toleranz",
+    "aspect": "Format",
+    "aspectSquare": "Quadratisch",
+    "aspectWide": "Breit",
+    "autoTrim": "Ränder automatisch beschneiden",
+    "zoom": "Zoom",
+    "padding": "Abstand"
+  }
+}

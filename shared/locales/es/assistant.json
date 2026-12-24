@@ -1,0 +1,321 @@
+{
+  "imagesSent": "{count} imagen(es) enviada(s)",
+  "clearChatsHint": "Borra todas las conversaciones del servidor y de este dispositivo. No se puede deshacer.",
+  "clearChats": "Borrar todos los chats",
+  "clearChatsConfirm": "¿Borrar todos los chats? No se puede deshacer.",
+  "clearChatsDone": "Chats borrados",
+  "title": "Asistente de IA",
+  "backToAdd": "Volver a añadir suscripción",
+  "new": "Nuevo chat",
+  "settings": "Ajustes de IA",
+  "toBottom": "Ir al final",
+  "welcome": {
+    "variants": {
+      "v1": {
+        "title": "Pásame tus facturas y capturas",
+        "body": "Pega un recibo de App Store, un SMS de cobro, una captura de tus suscripciones o cualquier texto. Prepararé borradores para que los confirmes. También puedes preguntarme por tus gastos."
+      },
+      "v2": {
+        "title": "¿En qué se va el dinero este mes?",
+        "body": "Pregúntame qué toca pagar este mes, cuáles son los cobros más caros o cuánto has gastado este año. Lo consultaré en tu registro."
+      },
+      "v3": {
+        "title": "¿Avisos de cobro? Pásamelos",
+        "body": "Pega un aviso de cobro de tu banco, monedero digital u operador. Identificaré la suscripción y el importe para registrarlo."
+      },
+      "v4": {
+        "title": "Una captura para toda una página de suscripciones",
+        "body": "Envía una captura de tus suscripciones de App Store o de una página de membresías. Prepararé un borrador por suscripción para que los confirmes."
+      },
+      "v5": {
+        "title": "¿Ha subido el precio? Dime desde cuándo",
+        "body": "Di «Netflix cuesta 17.99 a partir del mes que viene» y cambiaré el precio desde esa fecha. Los cobros anteriores quedarán como estaban."
+      },
+      "v6": {
+        "title": "¿No quieres seguir? Solo dímelo",
+        "body": "No renovar, dar de baja ahora o un bloqueo del proveedor: distingo cada caso y también puedo registrar un reembolso."
+      },
+      "v7": {
+        "title": "Yo llevo las cuentas del plan compartido",
+        "body": "¿Compartís un plan familiar? Dime cuánto le toca a cada persona y quién ha pagado. Registraré los miembros y los pagos para que veas quién debe cuánto."
+      },
+      "v8": {
+        "title": "¿Has encontrado las facturas de todo un año?",
+        "body": "Pega una tabla de facturas por mes. Crearé una suscripción por columna y registraré el importe real de cada mes en su historial."
+      },
+      "v9": {
+        "title": "¿Qué suscripciones puedes quitar?",
+        "body": "Pregúntame por las que no usas, las duplicadas o las que más han subido. Las buscaré en tu registro y prepararé una lista de posibles bajas."
+      },
+      "v10": {
+        "title": "¿Qué se cobra la semana que viene?",
+        "body": "Pregunta por los próximos días o lo que queda de mes. Ordenaré los cobros por fecha para que puedas preverlos."
+      },
+      "v11": {
+        "title": "Suscripciones en otras monedas, bajo control",
+        "body": "Los precios de las tiendas de Turquía o Nigeria se guardan en su moneda original. Los convierto a tu moneda base al cambio del día y también puedo registrar el cargo real de tu tarjeta."
+      },
+      "v12": {
+        "title": "Recibos por correo: copia todo el mensaje",
+        "body": "No hace falta buscar los datos en los recibos de Apple, Google o Spotify. Pega el correo completo y encontraré el importe, el ciclo y la fecha."
+      },
+      "v13": {
+        "title": "Añade una suscripción que tienes desde hace años",
+        "body": "Di «Desde 2021, al principio 8, ahora 18» y completaré el historial de precios para que el gasto acumulado sea correcto."
+      },
+      "v14": {
+        "title": "¿Cuánto llevas en suscripciones este año?",
+        "body": "Pregunta por este año, el anterior o cualquier periodo. Desglosaré tus gastos por categoría o forma de pago."
+      },
+      "v15": {
+        "title": "Que no se te olvide cancelar la prueba",
+        "body": "Dime cuándo termina la prueba. Registraré la fecha para que recibas un recordatorio antes de que empiece el cobro."
+      },
+      "v16": {
+        "title": "¿Pagas por otra persona? Lleva la cuenta",
+        "body": "Dime si pagas una suscripción por otra persona. Llevaré por separado lo que has pagado y lo que te han devuelto."
+      },
+      "v17": {
+        "title": "¿Has cambiado de región o de plan?",
+        "body": "¿Has pasado de la tienda de EE. UU. a la de Turquía o a un plan familiar? Dime cuándo y seguiré con el nuevo plan, conservando el historial anterior."
+      },
+      "v18": {
+        "title": "Pregunta lo que quieras, sin complicarte",
+        "body": "«¿Qué suscripción tengo desde hace más tiempo?» «¿Qué tarjeta acumula más cobros?» Pregunta y lo consultaré en tu registro."
+      },
+      "v19": {
+        "title": "Tú confirmas cada cambio",
+        "body": "Yo solo preparo borradores. Las altas, los cambios de precio y las bajas aparecen como tarjetas. No se guarda nada hasta que lo confirmes."
+      },
+      "v20": {
+        "title": "Empieza aquí tu registro",
+        "body": "Envía un recibo, una captura o dime qué suscripciones tienes. Yo me encargo del resto."
+      }
+    }
+  },
+  "suggest": {
+    "receipt": {
+      "title": "Pegar un recibo",
+      "hint": "App Store, Google Play o un correo de cobro",
+      "text": "Añade este recibo como suscripción:\n"
+    },
+    "screenshot": {
+      "title": "Enviar una captura",
+      "hint": "Página de suscripciones o de facturación; pégala directamente",
+      "text": "Encuentra las suscripciones de esta captura:"
+    },
+    "month": {
+      "title": "¿Qué toca pagar este mes?",
+      "hint": "Los cobros que quedan este mes, por fecha",
+      "text": "¿Qué suscripciones me cobran todavía este mes y cuánto suman en total?"
+    },
+    "hikes": {
+      "title": "¿Qué ha subido de precio?",
+      "hint": "Suscripciones que subieron de precio en el último año",
+      "text": "¿Qué suscripciones han subido de precio en el último año y cuánto?"
+    }
+  },
+  "placeholder": "Pega texto o una captura, o pregunta lo que quieras…",
+  "placeholderSetup": "Configura primero tu clave API de IA",
+  "addImage": "Añadir imagen",
+  "removeImage": "Quitar imagen",
+  "send": "Enviar",
+  "stop": "Detener",
+  "imageFailed": "No se pudo leer la imagen",
+  "disclaimer": "Generado por IA. Revisa importes y fechas antes de añadir.",
+  "thinking": "Pensando…",
+  "thought": {
+    "one": "Pensó durante {count} segundo",
+    "other": "Pensó durante {count} segundos"
+  },
+  "stopped": "Detenido",
+  "copy": "Copiar",
+  "copied": "Copiado",
+  "regenerate": "Regenerar",
+  "retry": "Reintentar",
+  "applied": "Añadido a tu registro",
+  "tool": {
+    "running": "En curso",
+    "done": "Listo",
+    "error": "Error",
+    "input": "Entrada",
+    "output": "Salida"
+  },
+  "card": {
+    "draft": "Borrador de suscripción",
+    "start": "Fecha de inicio",
+    "today": "Hoy",
+    "next": "Próximos cobros",
+    "add": "Añadir",
+    "confirm": "Confirmar",
+    "edit": "Editar antes",
+    "dismiss": "Descartar",
+    "dismissed": "Descartado",
+    "superseded": "Reemplazado",
+    "added": "Añadido",
+    "done": "Hecho",
+    "view": "Ver",
+    "missing": "No se encontró {fields}: se usaron valores por defecto, revísalo",
+    "sep": ", ",
+    "filled": "Icono y enlace completados desde la App Store",
+    "pendingCount": {
+      "one": "{count} borrador por confirmar",
+      "other": "{count} borradores por confirmar"
+    },
+    "applyAll": "Confirmar todo",
+    "history": "Cargos anteriores",
+    "historyCount": {
+      "one": "{count} cargo",
+      "other": "{count} cargos"
+    },
+    "changes": "Ver cambios y referencias",
+    "unverified": "Revisar resultado"
+  },
+  "error": {
+    "auth": "API Key no válida",
+    "balance": "Saldo insuficiente en tu cuenta de IA",
+    "rate": "Demasiadas solicitudes; inténtalo de nuevo en un momento",
+    "params": "La solicitud fue rechazada",
+    "server": "El servicio de IA tiene problemas",
+    "network": "Error de red",
+    "config": "Aún no has configurado una API Key"
+  },
+  "setup": {
+    "title": "Ajustes del asistente de IA",
+    "intro": "Usa tu propia clave API; el consumo se factura directamente en la cuenta de tu proveedor.",
+    "keySaved": "Guardada ({hint}); déjalo vacío para conservarla",
+    "baseHint": "Rellenado con la dirección oficial; puedes editarla para usar un proxy.",
+    "model": "Modelo",
+    "modelHint": "Para leer imágenes hace falta un modelo con visión.",
+    "effort": "Razonamiento",
+    "effort_none": "Desactivado",
+    "effort_noneHint": "El más rápido, suficiente para recibos sencillos",
+    "effort_low": "Ligero",
+    "effort_lowHint": "Recomendado: rápido y preciso",
+    "effort_high": "Profundo",
+    "effort_highHint": "Más fiable con facturas complejas, más lento",
+    "saved": "Guardado",
+    "clear": "Eliminar clave",
+    "cleared": "API Key eliminada",
+    "cta": "Configurar proveedor de IA",
+    "ctaHint": "Solo una vez; la clave se queda en tu propio servidor",
+    "privacy": "La clave se guarda solo en tu servidor: nunca se envía al navegador ni se incluye en las copias de seguridad. El texto y las imágenes que envías se reenvían a tu proveedor de IA a través de tu servidor.",
+    "fetching": "Obteniendo modelos…",
+    "fetched": "{count} modelos disponibles.",
+    "fetchHint": "Rellena la Base URL y la API key y los modelos disponibles se cargarán solos.",
+    "noModels": "El servicio no devolvió una lista de modelos. Puedes escribir el nombre.",
+    "refresh": "Actualizar",
+    "retry": "Reintentar",
+    "manual": "Escribirlo",
+    "pickList": "Elegir de la lista",
+    "notInList": "No está en la lista",
+    "getKey": "Obtener clave en",
+    "provider": "Proveedor",
+    "group_major": "Proveedores principales",
+    "group_cn": "China",
+    "group_gateway": "Pasarelas y local",
+    "group_custom": "Personalizado",
+    "customOpenai": "Personalizado (compatible con OpenAI)",
+    "customAnthropic": "Personalizado (compatible con Anthropic)",
+    "keyOptional": "Opcional para servicios locales",
+    "baseHintCustom": "Introduce la URL raíz de la API (normalmente terminada en /v1).",
+    "baseResolved": "Ruta completada automáticamente: {url}",
+    "probe": "Probar modelo",
+    "probeOk": "Conectado — el modelo respondió correctamente"
+  },
+  "f": {
+    "member": "Miembro",
+    "amount": "Importe",
+    "date": "Fecha",
+    "paidUntil": "Pagado hasta",
+    "fee": "Cuota",
+    "joined": "Se unió",
+    "left": "Salió",
+    "contact": "Contacto",
+    "role": "Rol",
+    "seats": "Plazas (conmigo)",
+    "ownerName": "Organizador",
+    "since": "Compartido desde",
+    "newPrice": "Nuevo precio",
+    "from": "Fecha de entrada en vigor",
+    "action": "Acción",
+    "kind": "Tipo",
+    "effect": "Efecto",
+    "name": "Nombre",
+    "category": "Categoría",
+    "tags": "Etiquetas",
+    "url": "Sitio web",
+    "manage_url": "Enlace de gestión",
+    "notes": "Notas",
+    "method": "Método de pago",
+    "region": "Región",
+    "remind_days": "Recordar (días antes)",
+    "end": "No se renueva después de",
+    "next_due": "Próximo cobro",
+    "trial_end": "Fin de la prueba",
+    "expires": "Fin del servicio",
+    "price": "Precio",
+    "currency": "Moneda",
+    "cycle": "Ciclo de facturación",
+    "note": "Nota",
+    "planned": "Planificado",
+    "phases": "Fases",
+    "payments": "Cargos registrados",
+    "spent": "Gastado hasta hoy",
+    "changes": "Campos cambiados",
+    "funding": "Pagado con",
+    "bundle": "Vinculada a",
+    "settled": "Importe liquidado"
+  },
+  "v": {
+    "exempt": "No paga",
+    "owner": "Lo organizo yo",
+    "member": "Me uní",
+    "unshare": "Dejar de compartir",
+    "pause": "Pausar",
+    "cancel": "Cancelar",
+    "reactivate": "Reanudar",
+    "charge": "Cobro",
+    "deleteAll": "Elimina la suscripción y todos sus cobros. No se puede deshacer.",
+    "dateUnknown": "Fecha desconocida",
+    "terminate": "Cancelada por el proveedor",
+    "unlinked": "Independiente (desvinculada)"
+  },
+  "interrupted": "La respuesta se interrumpió antes de terminar.",
+  "saveUnknown": "No se pudo confirmar si se guardó. Revisa el registro antes de volver a intentarlo.",
+  "savedUnverified": "Guardado, pero no se pudo verificar el resultado. Revisa el registro antes de continuar.",
+  "savedRefreshFailed": "El cambio se guardó, pero la página no pudo actualizarse. Recárgala antes de confirmar otros borradores.",
+  "outcome": {
+    "partial": "Quedan pasos sin completar",
+    "limit": "Se alcanzó el límite de llamadas a herramientas",
+    "review": "Los borradores aún no se han guardado. Revisa los borradores preparados y los pasos pendientes antes de continuar."
+  },
+  "addAttachment": "Adjuntar imagen o PDF",
+  "widget": {
+    "previewImage": "Vista previa de imagen",
+    "previewFile": "Vista previa",
+    "collapse": "Mostrar menos",
+    "showAll": "Mostrar los {count}",
+    "spending": "Gastos",
+    "overview": "Resumen",
+    "mrr": "Mensual (MRR)",
+    "yearly": "Anual",
+    "active": "Activas",
+    "monthReport": "Informe mensual",
+    "scopeReport": "Informe filtrado",
+    "total": "Total",
+    "paid": "Pagado",
+    "upcoming": "Próximo",
+    "knownTotal": "Total conocido",
+    "charges": "Cargos",
+    "other": "Otros",
+    "incompleteFx": "Cambio incompleto",
+    "subscriptions": "Suscripciones",
+    "nextCharge": "Próximo cargo",
+    "plan": "Plan actual",
+    "carpool": "Plan compartido",
+    "pendingDues": "Pendiente",
+    "nextCollection": "Próximo cobro",
+    "settled": "Al día"
+  }
+}

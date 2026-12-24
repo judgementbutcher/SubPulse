@@ -1,0 +1,318 @@
+{
+  "imagesSent": "{count} görsel gönderildi",
+  "clearChatsHint": "Sunucudaki ve bu cihazdaki tüm sohbetler silinir. Geri alınamaz.",
+  "clearChats": "Tüm sohbetleri temizle",
+  "clearChatsConfirm": "Tüm sohbetler temizlensin mi? Geri alınamaz.",
+  "clearChatsDone": "Tüm sohbetler temizlendi",
+  "title": "Yapay zekâ asistanı",
+  "backToAdd": "Abonelik eklemeye dön",
+  "new": "Yeni sohbet",
+  "settings": "Yapay zekâ ayarları",
+  "toBottom": "En alta git",
+  "welcome": {
+    "variants": {
+      "v1": {
+        "title": "Faturaları ve ekran görüntülerini buraya bırakın",
+        "body": "App Store makbuzu, ödeme SMS’i, abonelik sayfasının ekran görüntüsü veya herhangi bir metin yapıştırın. Onaylamanız için abonelik taslakları hazırlayayım. Harcamalarınızı da sorabilirsiniz."
+      },
+      "v2": {
+        "title": "Bu ay para nereye gidiyor?",
+        "body": "Bu ay nelerin ödeneceğini, en yüksek ücretleri veya bu yıl ne kadar harcadığınızı sorun. Kayıtlarınızdan bulayım."
+      },
+      "v3": {
+        "title": "Ödeme bildirimleri mi? Bana bırakın",
+        "body": "Banka, dijital cüzdan veya operatörden gelen ödeme bildirimini yapıştırın. Hangi abonelik olduğunu ve ne kadar ödendiğini bulup kaydedeyim."
+      },
+      "v4": {
+        "title": "Tek ekran görüntüsüyle bir sayfa abonelik",
+        "body": "App Store aboneliklerinizin veya üyelik sayfanızın ekran görüntüsünü gönderin. Her abonelik için ayrı bir taslak hazırlayıp onayınıza sunayım."
+      },
+      "v5": {
+        "title": "Fiyat mı arttı? Ne zamandan itibaren?",
+        "body": "“Netflix gelecek aydan itibaren 17.99” deyin, fiyatı o tarihten başlayarak değiştireyim. Önceki ödemeler aynı kalsın."
+      },
+      "v6": {
+        "title": "Devam etmek istemiyor musunuz? Söylemeniz yeterli",
+        "body": "Yenilememe, hemen durdurma veya sağlayıcının hesabı kapatması: farklarını biliyorum, para iadesini de aynı anda kaydedebilirim."
+      },
+      "v7": {
+        "title": "Ortak planın hesabını ben tutayım",
+        "body": "Aile planını mı paylaşıyorsunuz? Kişi başı tutarı ve kimin ödediğini söyleyin. Üyeleri ve ödemeleri kaydedeyim, kimin ne kadar borcu kaldığı belli olsun."
+      },
+      "v8": {
+        "title": "Bir yıllık fatura tablosu mu buldunuz?",
+        "body": "Aylık fatura tablosunu yapıştırın. Her sütun için bir abonelik oluşturup her ayın gerçek tutarını geçmişine kaydedeyim."
+      },
+      "v9": {
+        "title": "Hangi aboneliklerden vazgeçebilirsiniz?",
+        "body": "Kullanmadığınız, yinelenen veya en çok zamlanan abonelikleri sorun. Kayıtlarınızdan bulup iptal edebileceklerinizi listeleyeyim."
+      },
+      "v10": {
+        "title": "Gelecek hafta hangi ödemeler var?",
+        "body": "Önümüzdeki günlerin veya ayın kalanının ödemelerini sorun. Önceden plan yapabilmeniz için tarihe göre sıralayayım."
+      },
+      "v11": {
+        "title": "Dövizli abonelikler de kontrol altında",
+        "body": "Türkiye veya Nijerya mağazasındaki fiyatları kendi para biriminde saklarım. O günün kuruyla ana para biriminize çevirir, kartınızdan gerçekten çekilen tutarı da kaydedebilirim."
+      },
+      "v12": {
+        "title": "Makbuz e-postasını tümüyle kopyalayın",
+        "body": "Apple, Google veya Spotify makbuzlarından ayrıntıları ayıklamanıza gerek yok. E-postanın tamamını yapıştırın; tutarı, ödeme dönemini ve tarihi bulayım."
+      },
+      "v13": {
+        "title": "Yıllardır kullandığınız aboneliği ekleyin",
+        "body": "“2021’den beri kullanıyorum, önce 8, şimdi 18” deyin. Toplam harcamanız doğru hesaplansın diye fiyat geçmişini tamamlayayım."
+      },
+      "v14": {
+        "title": "Bu yıl aboneliklere ne kadar harcadınız?",
+        "body": "Bu yılın, geçen yılın veya istediğiniz dönemin abonelik harcamalarını sorun. Kategoriye veya ödeme yöntemine göre ayırayım."
+      },
+      "v15": {
+        "title": "Deneme aboneliğini iptal etmeyi unutmayın",
+        "body": "Deneme süresinin ne zaman bittiğini söyleyin. Ücretliye geçmeden önce hatırlatma almanız için tarihi kaydedeyim."
+      },
+      "v16": {
+        "title": "Başkasının yerine mi ödüyorsunuz? Takip edin",
+        "body": "Bir aboneliği başkası adına ödüyorsanız söyleyin. Ödediklerinizi ve geri aldıklarınızı ayrı ayrı takip edeyim."
+      },
+      "v17": {
+        "title": "Bölge veya plan mı değiştirdiniz?",
+        "body": "ABD mağazasından Türkiye’ye mi geçtiniz, yoksa aile planına mı yükselttiniz? Ne zaman olduğunu söyleyin. Eski geçmişi koruyup yeni planla hesaplamaya devam edeyim."
+      },
+      "v18": {
+        "title": "Aklınıza geleni sorun",
+        "body": "“En uzun süredir hangi aboneliği kullanıyorum?” “En çok hangi karttan ödeme yapılıyor?” Sorun, kayıtlarınıza bakıp cevaplayayım."
+      },
+      "v19": {
+        "title": "Her değişikliği siz onaylarsınız",
+        "body": "Ben yalnızca taslak hazırlarım. Yeni abonelikler, fiyat değişiklikleri ve iptaller önce kart olarak görünür. Siz onaylamadan hiçbir şey kaydedilmez."
+      },
+      "v20": {
+        "title": "Kayıt tutmaya buradan başlayın",
+        "body": "Bir makbuz veya ekran görüntüsü gönderin ya da nereye abone olduğunuzu söyleyin. Gerisini bana bırakın."
+      }
+    }
+  },
+  "suggest": {
+    "receipt": {
+      "title": "Makbuz yapıştır",
+      "hint": "App Store, Google Play ya da bir fatura e-postası",
+      "text": "Bu makbuzu abonelik olarak ekle:\n"
+    },
+    "screenshot": {
+      "title": "Ekran görüntüsü gönder",
+      "hint": "Abonelik ya da fatura sayfası; doğrudan yapıştırabilirsiniz",
+      "text": "Bu ekran görüntüsündeki abonelikleri bul:"
+    },
+    "month": {
+      "title": "Bu ay ne kadar ödenecek?",
+      "hint": "Bu ay kalan ödemeler, tarihe göre",
+      "text": "Bu ay hangi abonelikler daha ödenecek ve toplam ne kadar?"
+    },
+    "hikes": {
+      "title": "Hangisine zam geldi?",
+      "hint": "Son bir yılda zamlanan abonelikler",
+      "text": "Son bir yılda hangi aboneliklere zam geldi, ne kadar?"
+    }
+  },
+  "placeholder": "Metin ya da ekran görüntüsü yapıştırın veya bir şey sorun…",
+  "placeholderSetup": "Önce yapay zeka API anahtarınızı ayarlayın",
+  "addImage": "Görsel ekle",
+  "removeImage": "Görseli kaldır",
+  "send": "Gönder",
+  "stop": "Durdur",
+  "imageFailed": "Görsel okunamadı",
+  "disclaimer": "Yapay zeka tarafından oluşturuldu. Eklemeden önce tutar ve tarihleri kontrol edin.",
+  "thinking": "Düşünüyor…",
+  "thought": {
+    "one": "{count} saniye düşündü",
+    "other": "{count} saniye düşündü"
+  },
+  "stopped": "Durduruldu",
+  "copy": "Kopyala",
+  "copied": "Kopyalandı",
+  "regenerate": "Yeniden oluştur",
+  "retry": "Tekrar dene",
+  "applied": "Kayıt defterinize eklendi",
+  "tool": {
+    "running": "Çalışıyor",
+    "done": "Tamamlandı",
+    "error": "Başarısız",
+    "input": "Girdi",
+    "output": "Çıktı"
+  },
+  "card": {
+    "draft": "Abonelik taslağı",
+    "start": "Başlangıç tarihi",
+    "today": "Bugün",
+    "next": "Sıradaki ödemeler",
+    "add": "Ekle",
+    "confirm": "Onayla",
+    "edit": "Önce düzenle",
+    "dismiss": "Yoksay",
+    "dismissed": "Yoksayıldı",
+    "superseded": "Yerine yenisi geldi",
+    "added": "Eklendi",
+    "done": "Tamamlandı",
+    "view": "Görüntüle",
+    "missing": "{fields} bulunamadı; varsayılanlar kullanıldı, lütfen kontrol edin",
+    "sep": ", ",
+    "filled": "Simge ve bağlantı App Store’dan dolduruldu",
+    "pendingCount": {
+      "one": "Onay bekleyen {count} taslak",
+      "other": "Onay bekleyen {count} taslak"
+    },
+    "applyAll": "Tümünü onayla",
+    "history": "Geçmiş ödemeler",
+    "historyCount": "{count} ödeme",
+    "changes": "Değişiklikleri ve referansları göster",
+    "unverified": "Sonucu kontrol et"
+  },
+  "error": {
+    "auth": "Geçersiz API Key",
+    "balance": "Yapay zeka hesap bakiyeniz yetersiz",
+    "rate": "Çok fazla istek; biraz sonra tekrar deneyin",
+    "params": "İstek reddedildi",
+    "server": "Yapay zeka hizmetinde sorun var",
+    "network": "Ağ hatası",
+    "config": "Henüz API Key ayarlanmadı"
+  },
+  "setup": {
+    "title": "Yapay zekâ asistanı ayarları",
+    "intro": "Kendi API anahtarınızı kullanır; kullanım doğrudan sağlayıcı hesabınıza faturalandırılır.",
+    "keySaved": "Kaydedildi ({hint}); değiştirmemek için boş bırakın",
+    "baseHint": "Resmi uç nokta ile dolduruldu; proxy veya aracı kullanmak için düzenleyebilirsiniz.",
+    "model": "Model",
+    "modelHint": "Görsel okumak için görsel destekli bir model gerekir.",
+    "effort": "Düşünme",
+    "effort_none": "Kapalı",
+    "effort_noneHint": "En hızlısı, basit makbuzlar için yeterli",
+    "effort_low": "Hafif",
+    "effort_lowHint": "Önerilen: hızlı ve doğru",
+    "effort_high": "Derin",
+    "effort_highHint": "Karmaşık faturalarda daha sağlam, daha yavaş",
+    "saved": "Kaydedildi",
+    "clear": "Key'i kaldır",
+    "cleared": "API Key kaldırıldı",
+    "cta": "Yapay zeka sağlayıcısı ayarla",
+    "ctaHint": "Yalnızca bir kez; Key kendi sunucunuzda kalır",
+    "privacy": "Anahtar yalnızca kendi sunucunuzda saklanır — tarayıcıya gönderilmez veya yedeklere dahil edilmez. Gönderdiğiniz metin ve görseller sunucunuz üzerinden yapılandırdığınız sağlayıcıya iletilir.",
+    "fetching": "Modeller alınıyor…",
+    "fetched": "{count} model kullanılabilir.",
+    "fetchHint": "Base URL ve API anahtarını girince kullanılabilir modeller otomatik yüklenir.",
+    "noModels": "Hizmet model listesi döndürmedi. Adı elle yazabilirsiniz.",
+    "refresh": "Yenile",
+    "retry": "Tekrar dene",
+    "manual": "Elle yaz",
+    "pickList": "Listeden seç",
+    "notInList": "Listede yok",
+    "getKey": "Anahtar al:",
+    "provider": "Sağlayıcı",
+    "group_major": "Başlıca sağlayıcılar",
+    "group_cn": "Çin",
+    "group_gateway": "Ağ geçitleri ve yerel",
+    "group_custom": "Özel",
+    "customOpenai": "Özel (OpenAI uyumlu)",
+    "customAnthropic": "Özel (Anthropic uyumlu)",
+    "keyOptional": "Yerel hizmetler için isteğe bağlı",
+    "baseHintCustom": "API kök URL’sini girin (genellikle /v1 ile biter).",
+    "baseResolved": "Yol otomatik tamamlandı: {url}",
+    "probe": "Modeli test et",
+    "probeOk": "Bağlandı — model normal yanıt verdi"
+  },
+  "f": {
+    "member": "Üye",
+    "amount": "Tutar",
+    "date": "Tarih",
+    "paidUntil": "Ödendiği tarih",
+    "fee": "Ücret",
+    "joined": "Katılma",
+    "left": "Ayrılma",
+    "contact": "İletişim",
+    "role": "Rol",
+    "seats": "Kişi sayısı (ben dahil)",
+    "ownerName": "Yönetici",
+    "since": "Ortak başlangıcı",
+    "newPrice": "Yeni fiyat",
+    "from": "Geçerlilik tarihi",
+    "action": "İşlem",
+    "kind": "Tür",
+    "effect": "Etki",
+    "name": "Ad",
+    "category": "Kategori",
+    "tags": "Etiketler",
+    "url": "Web sitesi",
+    "manage_url": "Yönetim bağlantısı",
+    "notes": "Notlar",
+    "method": "Ödeme yöntemi",
+    "region": "Bölge",
+    "remind_days": "Hatırlat (gün önce)",
+    "end": "Şu tarihten sonra yenilenmez",
+    "next_due": "Sonraki ödeme",
+    "trial_end": "Deneme bitişi",
+    "expires": "Hizmet bitişi",
+    "price": "Fiyat",
+    "currency": "Para birimi",
+    "cycle": "Ödeme dönemi",
+    "note": "Not",
+    "planned": "Planlanan",
+    "phases": "Dönemler",
+    "payments": "Kayıtlı ödemeler",
+    "spent": "Bugüne kadar harcanan",
+    "changes": "Değişen alanlar",
+    "funding": "Ödeme kaynakları",
+    "bundle": "Bağlı olduğu",
+    "settled": "Tahsil edilen tutar"
+  },
+  "v": {
+    "exempt": "Ödemiyor",
+    "owner": "Yönetici benim",
+    "member": "Katıldım",
+    "unshare": "Ortaklığı kaldır",
+    "pause": "Duraklat",
+    "cancel": "İptal et",
+    "reactivate": "Devam ettir",
+    "charge": "Ödeme",
+    "deleteAll": "Abonelik ve tüm ödeme kayıtları silinir. Bu işlem geri alınamaz.",
+    "dateUnknown": "Tarih bilinmiyor",
+    "terminate": "Sağlayıcı sonlandırdı",
+    "unlinked": "Bağımsız (bağlantısız)"
+  },
+  "interrupted": "Yanıt tamamlanmadan kesildi.",
+  "saveUnknown": "Kaydedilip kaydedilmediği doğrulanamadı. Yeniden denemeden önce defteri kontrol edin.",
+  "savedUnverified": "Kaydedildi ancak sonuç doğrulanamadı. Devam etmeden önce defteri kontrol edin.",
+  "savedRefreshFailed": "Değişiklik kaydedildi ancak sayfa yenilenemedi. Diğer taslakları onaylamadan önce sayfayı yenileyin.",
+  "outcome": {
+    "partial": "Bazı adımlar tamamlanmadı",
+    "limit": "Araç çağrısı sınırına ulaşıldı",
+    "review": "Taslaklar henüz kaydedilmedi. Devam etmeden önce hazır taslakları ve tamamlanmamış adımları inceleyin."
+  },
+  "addAttachment": "Görsel veya PDF ekle",
+  "widget": {
+    "previewImage": "Görseli önizle",
+    "previewFile": "Önizle",
+    "collapse": "Daha az göster",
+    "showAll": "Tümünü göster ({count})",
+    "spending": "Harcama",
+    "overview": "Genel bakış",
+    "mrr": "Aylık (MRR)",
+    "yearly": "Yıllık",
+    "active": "Aktif",
+    "monthReport": "Aylık rapor",
+    "scopeReport": "Kapsam raporu",
+    "total": "Toplam",
+    "paid": "Ödenen",
+    "upcoming": "Yaklaşan",
+    "knownTotal": "Bilinen toplam",
+    "charges": "Tahsilat",
+    "other": "Diğer",
+    "incompleteFx": "Eksik kur",
+    "subscriptions": "Abonelikler",
+    "nextCharge": "Sonraki ödeme",
+    "plan": "Mevcut plan",
+    "carpool": "Paylaşımlı plan",
+    "pendingDues": "Bekleyen alacak",
+    "nextCollection": "Sonraki tahsilat",
+    "settled": "Ödendi"
+  }
+}

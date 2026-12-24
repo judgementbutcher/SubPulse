@@ -1,0 +1,154 @@
+{
+  "overlap": {
+    "note": "{what} 并行至 {date}"
+  },
+  "search": "搜索订阅",
+  "title": "全部订阅",
+  "all": "全部",
+  "summary": "{count} 项\n每月 {monthly}\n每年 {yearly}",
+  "status": {
+    "upcoming": "未开始",
+    "active": "计费中",
+    "trial": "试用中",
+    "trialShort": "试用",
+    "paused": "已暂停",
+    "pausedShort": "暂停",
+    "ending": "到期不续",
+    "ended": "已退订",
+    "lifetime": "买断",
+    "terminated": "已停用",
+    "manualDueToday": "今日待续",
+    "manualOverdue": "逾期 {count} 天"
+  },
+  "proxyExcluded": "代付\n不计入支出",
+  "perMonthApprox": "≈ {amount}/月",
+  "originalPrice": "原价 {amount}",
+  "view": {
+    "grid": "卡片",
+    "list": "列表",
+    "gantt": "时间轴",
+    "perks": "权益"
+  },
+  "sort": {
+    "label": "排序",
+    "next": "按下次扣款",
+    "cost": "按月成本",
+    "amount": "按金额",
+    "name": "按名称",
+    "category": "按分类",
+    "method": "按支付方式",
+    "start": "按开始时间",
+    "asc": "升序",
+    "desc": "降序"
+  },
+  "add": "添加订阅",
+  "clear": "清除",
+  "facet": {
+    "status": "状态",
+    "category": "分类",
+    "pay": "支付"
+  },
+  "unassigned": "未指定",
+  "empty": "没有匹配的订阅",
+  "badge": {
+    "share": "合租",
+    "joined": "加入合租",
+    "proxy": "代付",
+    "proxyFor": "替{name}代付",
+    "someone": "他人",
+    "parallel": "并行",
+    "included": "附赠",
+    "addon": "加购",
+    "manual": "手动续订"
+  },
+  "col": {
+    "name": "订阅",
+    "category": "分类",
+    "method": "支付方式",
+    "amount": "金额",
+    "monthly": "月均",
+    "start": "开始",
+    "next": "下次扣款",
+    "planPrice": "套餐价格",
+    "inBase": "折合 {ccy}"
+  },
+  "notCounted": "不计入",
+  "endedOn": "结束 {date}",
+  "serviceUntil": "服务至 {date}",
+  "change": {
+    "noMethod": "支付方式未定",
+    "planned": "计划\n",
+    "starts": "{when}开始",
+    "from": "{when}起"
+  },
+  "proxyBadge": {
+    "owed": "代付\n待收 {count} 期",
+    "owedFor": "替{name}代付\n待收 {count} 期",
+    "settled": "代付\n已结清",
+    "settledFor": "替{name}代付\n已结清"
+  },
+  "gantt": {
+    "months": "{count} 个月",
+    "days": "{count} 天",
+    "noRegion": "未标地区",
+    "zoom3m": "3月",
+    "zoom6m": "半年",
+    "zoom1y": "1年",
+    "zoom3y": "3年",
+    "byMethod": "按支付",
+    "byRegion": "按地区",
+    "gapTitle": "断订 {span}：{from} – {to}",
+    "gapShort": "断 {span}",
+    "lifetimeSuffix": " 买断",
+    "present": "至今",
+    "plannedSuffix": "\n计划中",
+    "introPrefix": "首期优惠\n",
+    "introShort": "首期 ",
+    "planned": "计划中",
+    "gap": "断订",
+    "free": "试用 / 赠送",
+    "earlier": "往前",
+    "later": "往后",
+    "backToNow": "回到现在",
+    "resize": "拖动调整名称列宽度\n双击恢复默认"
+  },
+  "kind": {
+    "debit": "银行卡",
+    "credit": "信用卡",
+    "alipay": "支付宝",
+    "wechat": "微信支付",
+    "paypal": "PayPal",
+    "appstore": "App Store 余额",
+    "googleplay": "Google Play 余额",
+    "giftcard": "礼品卡",
+    "prepaid": "商家余额",
+    "phone": "手机话费",
+    "crypto": "加密卡",
+    "other": "其他"
+  },
+  "network": {
+    "unionpay": "银联"
+  },
+  "monthlySame": "同标价",
+  "bundle": {
+    "followsParent": "跟随主订阅"
+  },
+  "perks": {
+    "filterResold": "已回血",
+    "empty": "没有匹配的权益或关联订阅",
+    "historicalBundle": "曾关联",
+    "addon": "加购"
+  },
+  "manualDueToday": "今日待续订",
+  "manualOverdue": "已逾期 {count} 天",
+  "priceChange": {
+    "renewsAt": "下期 {price}",
+    "currentLine": "当前：{price}",
+    "nextLine": "下期续费：{price}",
+    "effectiveLine": "生效日期：{date}",
+    "diffUp": "+{pct}（每年多 {annual}）",
+    "diffDown": "-{pct}（每年省 {annual}）",
+    "diffAnnualUp": "每年多 {annual}",
+    "diffAnnualDown": "每年省 {annual}"
+  }
+}

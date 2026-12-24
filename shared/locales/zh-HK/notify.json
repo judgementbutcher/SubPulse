@@ -1,0 +1,122 @@
+{
+  "previewEmpty": "今天沒有要發送的提醒",
+  "appName": "訂閱帳本",
+  "trial": {
+    "sub": "試用 {when}結束（{date}），之後將扣款 {price}",
+    "headline": "{name} 試用{when}結束"
+  },
+  "renew": {
+    "introEnds": "優惠結束，恢復原價",
+    "headline": "{name} {when}扣款 {price}",
+    "billHeadline": "{name} {when}出賬單 {price}",
+    "manualTag": "手動續訂",
+    "manualHeadline": "{name} {when}到期（手動續訂，{price}）",
+    "manualTodayHeadline": "{name} 今日到期，需手動續訂（{price}）"
+  },
+  "ending": {
+    "sub": "{when}到期，不會自動續訂",
+    "headline": "{name} {when}到期"
+  },
+  "carpool": {
+    "dueIn": "{when}（{date}）到期",
+    "dueToday": "今天到期",
+    "overdue": "已逾期 {count} 天",
+    "sub": "{status}，下一期{bill}",
+    "headline": "該向 {member} 收 {name} 的費用了"
+  },
+  "proxy": {
+    "someone": "對方",
+    "chargedToday": "今天替對方扣了款",
+    "chargedAgo": "{date} 扣的款已過 {count} 天",
+    "sub": "{status}，還沒收回",
+    "headlineToday": "替 {name} 扣了 {sub}",
+    "headlineUnpaid": "{name} 的 {sub} 還沒收回"
+  },
+  "balance": {
+    "sub": "到 {date} 只剩 {left}，不夠付 {sub}（{amount}）",
+    "subSince": "{asOf} 校準為 {calibrated}，之後已扣 {spent}。到 {date} 只剩 {left}，不夠付 {sub}（{amount}）",
+    "subOver": "餘額已是 {left}，不夠付 {date} 的 {sub}（{amount}）",
+    "subForfeit": "{expires} 到期作廢 {forfeit}，到 {date} 只剩 {left}，不夠付 {sub}（{amount}）",
+    "headline": "{name} 餘額將不足",
+    "expiring": "{date} 到期，屆時約 {amount} 作廢",
+    "expiringHeadline": "{name} 餘額將到期作廢"
+  },
+  "section": {
+    "renew": "即將扣款",
+    "trials": "試用到期",
+    "balance": "餘額預警",
+    "carpool": "共享收款",
+    "proxy": "代付待收",
+    "ending": "即將到期",
+    "month": "本月扣款",
+    "contract": "合約續約"
+  },
+  "daily": {
+    "subject": "訂閱提醒｜{title}",
+    "title": "{headline}",
+    "titleMore": "{headline} 等 {count} 項",
+    "intro": "目前每月訂閱支出 {mrr}，{count} 項計費中。"
+  },
+  "monthly": {
+    "title": "{m} 月預計扣款 {sum}",
+    "subject": "{m} 月訂閱帳單｜預計 {sum}，共 {count} 筆",
+    "intro": "按目前的訂閱，一年約花 {arr}。"
+  },
+  "email": {
+    "open": "開啟訂閱帳本",
+    "footer": "提醒時間與提前天數可在「設定」中調整。",
+    "why": "你收到這封電郵，是因為在{app}中開啟了電郵提醒。",
+    "off": "不想再收到，可在「設定 → 通知渠道」中關閉電郵。",
+    "settings": "提醒設定",
+    "total": "本月合計",
+    "testNote": "這是一封測試電郵，表示電郵渠道可以正常送達。真正的提醒會在這裡列出即將發生的扣款。",
+    "noCharges": "本月沒有預計的扣款。",
+    "kind": {
+      "daily": "訂閱提醒",
+      "monthly": "每月帳單",
+      "test": "測試提醒"
+    },
+    "stat": {
+      "sum": "本月預計",
+      "count": "扣款筆數",
+      "mrr": "每月支出"
+    }
+  },
+  "text": {
+    "heading": "【{heading}】"
+  },
+  "send": {
+    "noChannel": "沒有這個通知渠道",
+    "noneEnabled": "還沒有開啟任何通知渠道",
+    "alreadySent": "今天已傳送",
+    "failure": "{channel}：{error}",
+    "failureSep": "；"
+  },
+  "test": {
+    "subject": "【測試】{subject}",
+    "sampleSubject": "【測試】訂閱提醒已就緒",
+    "sampleIntro": "通知渠道運作正常。"
+  },
+  "channel": {
+    "missing": "「{channel}」缺少{field}",
+    "field": {
+      "to": "收件電郵地址",
+      "botToken": " Bot Token",
+      "chatId": " Chat ID",
+      "webhook": " Webhook 網址",
+      "deviceKey": " Device Key",
+      "topic": " Topic",
+      "sendKey": " SendKey",
+      "url": " URL"
+    },
+    "emailNotConfigured": "呢部伺服器未設定電郵寄送（Cloudflare 要設 EMAIL 綁定同 MAIL_FROM；Docker / 自託管要設 SMTP_HOST），請改用其他渠道，或者參考自託管文件設定。",
+    "invalidEmail": "收件電郵格式唔正確"
+  },
+  "sender": "訂閱帳本",
+  "contract": {
+    "sub": "合約{when}續約（{date}）",
+    "endSub": "合約{when}到期（{date}）",
+    "headline": "{name} 合約{when}續約",
+    "endHeadline": "{name} 合約{when}到期"
+  }
+}

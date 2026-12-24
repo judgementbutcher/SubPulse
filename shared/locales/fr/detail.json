@@ -1,0 +1,380 @@
+{
+  "note": {
+    "more": "Tout afficher"
+  },
+  "renewal": {
+    "afterTrial": "Premier prélèvement après l’essai",
+    "elapsed": "{pct} % de la période écoulée",
+    "expires": "Expire le",
+    "dueToday": "Expire aujourd’hui",
+    "overdue": "Expiré"
+  },
+  "overlap": {
+    "title": "Aussi en cours",
+    "previous": "Ancienne formule",
+    "until": "Jusqu’au {date}\n{rel}"
+  },
+  "action": {
+    "edit": "Modifier",
+    "pause": "Suspendre",
+    "resume": "Reprendre",
+    "manage": "Gérer",
+    "share": "Partager",
+    "copyImage": "Copier en image",
+    "renew": "Renouveler"
+  },
+  "toast": {
+    "resumed": "Facturation reprise",
+    "paused": "Suspendu. Les prochains prélèvements ne seront plus prévus",
+    "imageCopied": "Image copiée"
+  },
+  "snapshotRest": "{count} de plus",
+  "history": "Historique",
+  "field": {
+    "amount": "Montant",
+    "cycle": "Cycle de facturation",
+    "category": "Catégorie",
+    "method": "Moyen de paiement",
+    "next": "Prochaine échéance",
+    "expiresHint": "Le renouvellement automatique prélève avant cette date",
+    "endedOn": "Terminé le",
+    "trialEnd": "Fin de l’essai",
+    "region": "Région",
+    "period": "Période",
+    "present": "aujourd’hui",
+    "endedUnknown": "Terminé ; date inconnue"
+  },
+  "up": {
+    "planned": "Changement prévu\nnon confirmé",
+    "starting": "Commence bientôt",
+    "changing": "Changement à venir",
+    "effective": "Date d’effet"
+  },
+  "plan": {
+    "drop": "Ne pas changer",
+    "droppedToast": "Pas de changement. Se termine après le {date}",
+    "confirm": "Confirmer le changement",
+    "confirmedToast": "Changement confirmé"
+  },
+  "intro": {
+    "title": "Offre de lancement",
+    "price": "Prix de lancement",
+    "until": "Fin de l’offre",
+    "then": "Ensuite"
+  },
+  "share": {
+    "open": "Voir le partage",
+    "owner": "Partagé\nj’organise ({count}/{seats})",
+    "member": "Partagé\nj’ai rejoint",
+    "payTo": "Payer à",
+    "host": "Organisateur",
+    "unnamed": "Sans nom",
+    "me": "Moi"
+  },
+  "charges": {
+    "recentN": {
+      "one": "Seulement le dernier",
+      "other": "Seulement les {count} derniers"
+    },
+    "addShort": "Ajouter",
+    "title": "Prélèvements",
+    "paidOn": "Payé le {date}",
+    "add": "Ajouter une opération (remboursement, ajustement, échec, montant carte…)",
+    "head": {
+      "service": "Période de service",
+      "paid": "Payé le",
+      "original": "Montant d’origine"
+    },
+    "to": "Jusqu’au {date}"
+  },
+  "stats": {
+    "spent": "Total dépensé",
+    "count": {
+      "one": "{count} prélèvement",
+      "other": "{count} prélèvements"
+    },
+    "owned": "Possédé depuis",
+    "subscribed": "Abonné depuis",
+    "yearsMonths": "{years} an(s) {months} mois",
+    "years": {
+      "one": "{count} an",
+      "other": "{count} ans"
+    },
+    "months": {
+      "one": "{count} mois",
+      "other": "{count} mois"
+    },
+    "days": {
+      "one": "{count} jour",
+      "other": "{count} jours"
+    },
+    "gaps": {
+      "one": "Interrompu une fois",
+      "other": "Interrompu {count} fois"
+    },
+    "perMonth": "Coût mensuel réel",
+    "spentThisYear": "Dépensé cette année",
+    "allTime": "Total {amount}"
+  },
+  "tab": {
+    "charges": "Prélèvements\n{count}",
+    "details": "Détails"
+  },
+  "kpi": {
+    "noGaps": "Sans interruption",
+    "startedToday": "Commencé aujourd’hui",
+    "expectedMonthly": "Prévu par mois",
+    "amortizedCost": "Coût lissé",
+    "perMonthValue": "{amount}/mois",
+    "perDay": "{amount} par jour",
+    "thisYearMonthly": "Cette année par mois",
+    "averageMonthly": "Moyenne {amount}/mois",
+    "dailyAmount": "{amount}/jour"
+  },
+  "chart": {
+    "title": "Par prélèvement\n{ccy}",
+    "all": "Tout",
+    "y1": "1 an",
+    "m6": "6 mois",
+    "period": "Période",
+    "converted": "Converti",
+    "net": "Après remboursement",
+    "average": "Moyenne",
+    "method": "Paiement",
+    "paidOn": "Payé",
+    "bucket": {
+      "m1": "Chaque barre est un total mensuel",
+      "m3": "Chaque barre est un total trimestriel",
+      "m12": "Chaque barre est un total annuel"
+    },
+    "regular": "Prix normal",
+    "saved": "Remise de lancement",
+    "unknownEnd": "Date de fin inconnue ; graphique limité aux périodes de paiement connues"
+  },
+  "ev": {
+    "next": "Prochain prélèvement",
+    "gap": "Interruption",
+    "start": "Abonnement",
+    "switch": "Changement d’offre",
+    "price": "Changement de prix",
+    "introEnd": "Retour au prix normal",
+    "paused": "En pause",
+    "ended": "Terminé",
+    "ending": "Se termine",
+    "phases": {
+      "one": "{count} phase",
+      "other": "{count} phases"
+    },
+    "more": {
+      "one": "Afficher {count} plus ancien",
+      "other": "Afficher {count} plus anciens"
+    },
+    "shareStart": "Partage commencé",
+    "list": "Liste",
+    "trend": "Évolution"
+  },
+  "stop": {
+    "title": "Arrêt et remboursement",
+    "type": "Type d’arrêt",
+    "paidThrough": "Payé initialement jusqu’au",
+    "loss": "−{money} ({days})"
+  },
+  "timeline": {
+    "planned": "Prévu"
+  },
+  "period": {
+    "paid": "Période en cours",
+    "trial": "Essai",
+    "bonus": "Période offerte",
+    "since": "Depuis le {date}",
+    "sub": "Abonnement",
+    "collect": "Encaissement"
+  },
+  "transfer": {
+    "title": "Cessions",
+    "held": "Détenu",
+    "net": "Coût net",
+    "included": "Cessions incluses",
+    "kind": {
+      "label": "Type",
+      "buy": "Acheté",
+      "sell": "Vendu"
+    },
+    "hint": {
+      "buy": "Somme versée à l’ancien titulaire lors de la reprise (prime comprise). Saisissez le montant réellement payé.",
+      "sell": "Somme reçue lors de la cession. Saisissez le montant réellement reçu ; le service restant n’est plus compté comme payé non utilisé."
+    },
+    "paid": "Montant payé",
+    "received": "Montant reçu",
+    "addTitle": "Enregistrer une cession",
+    "editTitle": "Modifier la cession",
+    "saved": "Cession enregistrée",
+    "deleted": "Supprimer cette cession",
+    "foot": "Argent réellement payé ou reçu lors de la reprise ou de la cession d’un service d’occasion. Compté dans le coût net et la trésorerie, pas dans le coût mensuel, les prévisions de renouvellement ni le nombre de prélèvements.",
+    "add": "Enregistrer",
+    "none": "Aucune cession pour l’instant",
+    "netGain": "Gain net",
+    "head": {
+      "date": "Date",
+      "amount": "Montant",
+      "base": "En {ccy}"
+    }
+  },
+  "billing": {
+    "postpaid": "Postpayé",
+    "nextBill": "Prochaine facture"
+  },
+  "meters": {
+    "title": "Détails d’usage",
+    "add": "Ajouter des données d’usage",
+    "manage": "Compteurs",
+    "manageTitle": "Compteurs de données d’usage",
+    "addTitle": "Saisir des valeurs",
+    "editTitle": "Modifier l’entrée",
+    "name": "Nom",
+    "unit": "Unité",
+    "namePh": "p. ex. Électricité, Kilométrage, Trafic",
+    "unitPh": "p. ex. kWh, km, Go",
+    "usage": "Conso. par période",
+    "reading": "Relevé cumulé",
+    "kindFoot": "Consommation par période : saisissez la quantité utilisée à chaque fois. Relevé cumulé : saisissez la valeur du compteur (comme un compteur kilométrique) ; la consommation est l’écart entre deux relevés.",
+    "linkGroup": "Lier un compteur d’un autre abonnement",
+    "linkFoot": "Les valeurs ne sont stockées qu’une seule fois, quel que soit l’abonnement depuis lequel vous les saisissez. Supprimer le lien conserve les données.",
+    "linkFrom": "Depuis « {name} »",
+    "linkGone": "L’abonnement ou le compteur d’origine a été supprimé. Il n’y a donc rien à afficher.",
+    "unlink": "Supprimer le lien",
+    "asOf": "Au {date}",
+    "newMeter": "Ajouter un compteur",
+    "suggest": "Utilisé dans d’autres abonnements",
+    "removeConfirm": "Supprimer {names} efface aussi leurs valeurs saisies. Continuer ?",
+    "dupName": "Les noms de compteurs doivent être uniques",
+    "valuesFoot": "Prix unitaire = coût réel de la période ÷ consommation. Les factures post-payées comptent pour la période réglée.",
+    "saved": "Données d’usage enregistrées",
+    "readingValue": "Relevé {v}",
+    "head": {
+      "date": "Date",
+      "usage": "Consommation"
+    },
+    "readingsCount": "{n} entrées",
+    "deleteReadings": "Supprimer {n} entrées",
+    "removeMeters": "Supprimer les compteurs et leurs valeurs",
+    "latest": "Dernier",
+    "latestOf": "{name}, dernier",
+    "average": "Moyenne par période",
+    "avgPrice": "Prix unitaire moyen",
+    "totalLabel": "Total",
+    "periods": "{n} périodes",
+    "noTrend": "Pas assez de périodes pour afficher une tendance",
+    "latestPrice": "Dernier {v}",
+    "since": "Depuis le {date}"
+  },
+  "settlement": {
+    "allocationPending": "Il reste {amount} à affecter sur le paiement du {date}, car ce montant dépasse la période de facturation calculable.",
+    "due": "À payer",
+    "overdue": "En retard",
+    "partial": "Payée en partie",
+    "prepaid": "Prépayée",
+    "this": "Ce paiement",
+    "earliest": "Plus ancienne impayée",
+    "owed": {
+      "one": "{count} facture impayée",
+      "other": "{count} factures impayées"
+    }
+  },
+  "bundle": {
+    "title": "Abonnements liés ({count})",
+    "parentMissing": "Principal introuvable",
+    "parentPeriod": "Période de l’abonnement principal",
+    "modeFollow": "Suit le principal",
+    "modeIndependent": "Cycle indépendant",
+    "upcoming": "À venir",
+    "withParent": "avec {name}",
+    "fromFree": "Inclus avec {name}",
+    "fromAddon": "Option de {name}",
+    "parentStatus": "Principal : {status}"
+  },
+  "perk": {
+    "title": "Avantages inclus ({count})",
+    "titleShort": "Avantages inclus",
+    "addTitle": "Ajouter un avantage",
+    "editTitle": "Modifier l'avantage",
+    "name": "Nom",
+    "namePlaceholder": "ex. Colab 2000h/mois, crédit API 200 $, bon -50 %",
+    "cycle": "Cycle",
+    "followParent": "Suit l'abonnement principal",
+    "from": "Valide dès le",
+    "until": "Valide jusqu'au",
+    "datesHint": "Laissez vide pour suivre l'abonnement principal.",
+    "used": "Utilisé",
+    "markUsed": "Marquer comme utilisé",
+    "unmarkUsed": "Marquer comme non utilisé",
+    "activate": "Créer un abonnement lié",
+    "activated": "Abonnement lié créé",
+    "saved": "Avantages enregistrés",
+    "foot": "Quotas, crédits API ou bons de réduction. N'affecte ni la facturation ni la page publique.",
+    "none": "Aucun avantage",
+    "untilShort": "Jusqu'au {date}",
+    "fromShort": "Dès le {date}",
+    "status": {
+      "active": "Actif",
+      "used": "Utilisé",
+      "expired": "Expiré",
+      "paused": "En pause",
+      "ended": "Terminé"
+    },
+    "oneOff": "Ponctuel"
+  },
+  "resale": {
+    "title": "Revenus de revente",
+    "add": "Enregistrer",
+    "addShort": "Revente",
+    "addTitle": "Enregistrer une revente",
+    "editTitle": "Modifier la revente",
+    "item": "Avantage / libellé",
+    "itemPlaceholder": "ex. Colab 2000h, abonnement inclus",
+    "customItem": "Libellé libre",
+    "received": "Reçu",
+    "date": "Date de réception",
+    "forDate": "Date de l'avantage",
+    "dateHint": "Date d'avantage optionnelle pour les encaissements tardifs ; le taux de change et la trésorerie suivent la date de réception.",
+    "owner": "Imputer à",
+    "pickOwner": "Choisir l'abonnement",
+    "ownerHint": "Les reventes d'un abonnement inclus gratuit réduisent le coût de l'abonnement principal.",
+    "ownerAmbiguous": "Cette date chevauche plusieurs phases ou liens passés. Choisissez explicitement l'abonnement cible.",
+    "creditedTo": "Revendu {amount} (imputé à {name})",
+    "kpiNote": "Fournisseur {service}\nRevente {recovered}",
+    "saved": "Revente enregistrée",
+    "evTitle": "Revente d'avantage",
+    "foot": "Revenus de revente d'avantages. Réduit le coût net sans modifier le tarif ni le MRR.",
+    "none": "Aucune revente",
+    "count": {
+      "one": "{count} revente",
+      "other": "{count} reventes"
+    }
+  },
+  "renew": {
+    "title": "Enregistrer un renouvellement",
+    "confirm": "Renouveler",
+    "saved": "Renouvellement enregistré",
+    "payDate": "Date de paiement",
+    "anchor": "Débuter à partir du",
+    "anchorSub": "Échéance précédente : {date}",
+    "anchorPayDate": "Date de paiement",
+    "anchorDue": "Échéance précédente",
+    "periods": "Périodes",
+    "periodUnit": {
+      "one": "période",
+      "other": "périodes"
+    },
+    "paidAmount": "Montant payé",
+    "notePlaceholder": "Note de renouvellement (facultatif)",
+    "previewManual": "Couvre {start} – {until}, prochaine échéance : {due}",
+    "previewAuto": "Couvre {start} – {until}, puis renouvellement auto à partir du {due}",
+    "previewLifetime": "Passe en achat définitif le {start} sans renouvellement ultérieur",
+    "previewGap": "Laisse une interruption de {duration} ({from} – {to}), en pointillés sur la frise"
+  },
+  "priceChange": {
+    "title": "Changement de tarif prévu",
+    "impact": "Différence"
+  }
+}

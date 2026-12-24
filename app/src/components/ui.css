@@ -1,0 +1,770 @@
+@import '../control-sizes.css';
+
+/* Shared alignment and interaction primitives. App only; public has its own style tree. */
+:root {
+  --icon-button-size: var(--ctl-h-md);
+}
+.ui-title,
+.icon-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ui-title {
+  margin: 0;
+  line-height: 1.4;
+}
+.ui-title-text,
+.text-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-title > .hint,
+.icon-text > svg,
+.icon-text > img {
+  flex-shrink: 0;
+}
+.icon-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  min-width: var(--icon-button-size);
+  min-height: var(--icon-button-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--label-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease),
+    transform var(--duration) var(--ease);
+}
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--hover);
+    color: var(--label);
+  }
+}
+.icon-btn:active:not(:disabled):not([data-disabled]) {
+  transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn:active:not(:disabled):not([data-disabled]) {
+    transform: none;
+  }
+}
+.icon-btn.accent {
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: none;
+}
+/*
+ * 全站表头：无底色、12px 常规字重浅灰标签、与数据行同高（--table-row-h）、底部 0.5px 分隔线。
+ * 例外：带外框的整宽表（.ltable）表头是矮一些的浅灰底带，见 styles.css。
+ * 列宽与左右边距由各表自己的行布局决定，表头只管这一层视觉。
+ */
+/* 重复类名提高优先级：盖过各表行样式里的字号、字重（如最后一列加粗） */
+.table-head.table-head {
+  height: var(--table-row-h);
+  min-height: var(--table-row-h);
+  padding-top: 0;
+  padding-bottom: 0;
+  background: none;
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--label-3);
+  border-bottom: var(--hairline) solid var(--sep);
+}
+/* 表头的底线就是第一行的分隔线：第一行自己的顶线去掉，否则两条细线叠在一起显得更粗更深 */
+.table-head.table-head + * {
+  border-top-color: transparent;
+}
+.table-head.table-head > *,
+.table-head.table-head > :last-child,
+.table-head.table-head th {
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--label-3);
+}
+
+/* 侧栏折叠/展开是唯一不带描边的圆形按钮：贴着侧栏边缘，描边会显得多余 */
+.icon-btn.sb-toggle {
+  box-shadow: none;
+}
+/* 删除类操作：与同排圆形按钮同样的灰色描边、无底色，只把图标换成红色；悬停时浅红底 */
+.icon-btn.danger {
+  color: var(--red);
+}
+@media (hover: hover) {
+  .icon-btn.danger:hover {
+    background: var(--red-3);
+    color: var(--red);
+  }
+}
+.icon-btn svg,
+.icon-btn .i {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+.icon-btn.hint {
+  box-shadow: none;
+  font-size: var(--fs-2);
+}
+.icon-btn.hint .i {
+  width: 1em;
+  height: 1em;
+  max-width: 18px;
+  max-height: 18px;
+}
+:where(button, a, input, textarea, [role='button'], [role='link'], [tabindex]):focus-visible,
+.icon-btn[data-focus-visible] {
+  outline: var(--hairline) solid var(--focus-ring);
+  outline-offset: 3px;
+}
+:where(button):disabled,
+.icon-btn[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 行尾「编辑 + 删除」：删除第一次点击向左伸展成长条（宽度 = 两个按钮 + 间距），显示「确认 ✓」；再点才删除 */
+.row-actions {
+  position: relative;
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.row-actions.pair {
+  justify-content: flex-start;
+  width: calc(var(--icon-button-size) * 2 + 8px);
+}
+.row-actions .row-edit {
+  transition:
+    opacity var(--duration) var(--ease),
+    transform var(--duration) var(--ease);
+}
+.row-actions.armed .row-edit {
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
+}
+.row-actions .row-remove {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+.row-actions.pair .row-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  transition:
+    width var(--duration) var(--ease),
+    background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.row-actions.armed .row-remove {
+  width: 100%;
+  min-width: max-content;
+  background: var(--red-3);
+}
+.row-remove .rm-x,
+.row-remove .rm-confirm {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--duration) var(--ease);
+}
+.row-remove .rm-confirm {
+  /* 右端留一个按钮宽的格子，对勾在其中居中，与原叉号同一位置；文字居中在左边剩余空间 */
+  position: static;
+  display: grid;
+  grid-template-columns: 1fr var(--icon-button-size);
+  align-items: center;
+  justify-items: center;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+}
+.row-remove .rm-confirm > span {
+  padding-left: 10px;
+}
+.row-remove .rm-confirm svg {
+  width: 16px;
+  height: 16px;
+}
+.row-remove .rm-confirm path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--duration) var(--ease);
+}
+.row-actions.armed .rm-x {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.6);
+}
+.row-actions.armed .rm-confirm {
+  opacity: 1;
+  width: 100%;
+  transition-delay: 0ms;
+}
+.row-actions.armed .rm-confirm path {
+  stroke-dashoffset: 0;
+}
+/* 确认删除：长条填满红色，对勾弹一下 */
+.row-actions.done .row-remove {
+  background: var(--red-9);
+  color: var(--white-a12);
+}
+.row-actions.done .rm-confirm svg {
+  animation: rm-pop var(--duration) var(--ease);
+}
+@keyframes rm-pop {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-actions *,
+  .row-actions .row-remove,
+  .row-remove .rm-confirm path {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Independent cards follow subscription-detail KPIs; direct slots keep carpool content intact. */
+.metric-cards {
+  /* 变体类名 inline 会命中 Tailwind 的 .inline 工具类（display: inline），行内元素不能作容器查询的容器 */
+  display: block;
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+}
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--metric-columns), minmax(0, 1fr));
+  gap: 12px;
+}
+.metric-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: 0 0 0 var(--hairline) var(--gray-6);
+  overflow-wrap: anywhere;
+}
+.metric-cards.inline .metric-grid {
+  gap: 0;
+}
+.metric-cards.inline .metric-grid > div {
+  padding: 0 16px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  border-left: var(--hairline) solid var(--sep);
+}
+.metric-cards.inline .metric-grid > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+/* 宽容器单行内联指标（1–4 项）：按内容自然宽度弹性分配列宽（如长日期多拿一点、短金额少占一点），避免被刚性 25% 硬折两行；双行叠放与 5+ 项维持等分网格保证竖线对齐 */
+@container (min-width: 521px) {
+  .metric-cards.inline:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) .metric-grid {
+    display: flex;
+  }
+  .metric-cards.inline:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) .metric-grid > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .metric-cards.inline:is([data-count='1'], [data-count='2'], [data-count='3'], [data-count='4']) .metric-grid > div:last-child {
+    padding-right: 0;
+  }
+  .metric-stack:has(> .metric-cards + .metric-cards) > .metric-cards.inline .metric-grid {
+    display: grid;
+  }
+  .metric-stack:has(> .metric-cards + .metric-cards) > .metric-cards.inline .metric-grid > div:last-child {
+    padding-right: 16px;
+  }
+}
+/* 八项排成两行四列：行间一条横线，各列竖线上下贯通、穿过横线 */
+.metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(5) {
+  padding-left: 0;
+  border-left: 0;
+}
+.metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(-n + 4) {
+  padding-bottom: 12px;
+}
+.metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(n + 5) {
+  padding-top: 12px;
+  border-top: var(--hairline) solid var(--sep);
+}
+/* 两组并列卡叠在一张卡里：行间横线与竖线相交；第二组是补充信息，数字小一号 */
+.metric-stack > .metric-cards:not(:last-child) .metric-grid > div {
+  padding-bottom: 14px;
+}
+.metric-stack > .metric-cards + .metric-cards {
+  border-top: var(--hairline) solid var(--sep);
+}
+.metric-stack > .metric-cards + .metric-cards .metric-grid > div {
+  padding-top: 14px;
+}
+.metric-stack > .metric-cards + .metric-cards .metric-value {
+  font-size: var(--fs-3);
+  line-height: 24px;
+}
+.metric-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 22px;
+}
+.metric-top > small,
+.metric-grid > div > small {
+  color: var(--label-2);
+  font-size: var(--fs-1);
+}
+.metric-top > small {
+  min-width: 0;
+}
+.metric-clip {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.metric-value,
+.metric-grid > div > b {
+  color: var(--label);
+  font-size: var(--fs-3);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  line-height: 30px;
+  /* 数值只在空格处折行：日期、金额不从中间断开（不出现「2027年4月10 / 日」「− / ¥4,843.18」），放不下时保持一行 */
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+.metric-value .amt,
+.metric-value .amt .cur,
+.metric-value .amt .dec,
+.metric-value > b {
+  font-size: var(--fs-3);
+  font-weight: 650;
+  white-space: normal;
+}
+.metric-value .amt,
+.metric-value .amt .cur,
+.metric-value .amt .dec {
+  white-space: nowrap;
+}
+/* 桌面端主数字再大一号，手机沿用 --fs-3 */
+@media (min-width: 681px) {
+  .metric-value,
+  .metric-grid > div > b,
+  .metric-value .amt,
+  .metric-value .amt .cur,
+  .metric-value .amt .dec,
+  .metric-value > b {
+    font-size: var(--fs-metric);
+  }
+}
+/* 合租、代付卡片里的数字只是明细，不放大不加粗 */
+:is(.car-book, .proxy-card)
+  .metric-cards
+  :is(.metric-value, .metric-value .amt, .metric-value .amt .cur, .metric-value .amt .dec, .metric-value > b, .metric-grid > div > b) {
+  font-size: var(--fs-3);
+  font-weight: 500;
+}
+/* 深色分享卡（订阅卡片 .sc、年度回顾 .review）里的指标格用半透明暗底白字，不沿用浅色页面的白底大卡 */
+.sc .metric-cards {
+  margin-top: 18px;
+}
+.review .metric-cards {
+  margin-top: 8px;
+}
+:is(.sc, .review) .metric-cards .metric-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+:is(.sc, .review) .metric-cards .metric-grid > div {
+  padding: 10px 12px;
+  gap: 2px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--white-a12) 8%, transparent);
+  box-shadow: none;
+}
+:is(.sc, .review) .metric-cards .metric-top {
+  min-height: 0;
+}
+:is(.sc, .review) .metric-cards :is(.metric-top > small, .metric-grid > div > small) {
+  color: inherit;
+  opacity: 0.65;
+}
+:is(.sc, .review)
+  .metric-cards
+  :is(.metric-value, .metric-value .amt, .metric-value .amt .cur, .metric-value .amt .dec, .metric-value > b, .metric-grid > div > b) {
+  color: inherit;
+  font-size: var(--fs-2);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.review .metric-cards :is(.metric-value, .metric-value .amt, .metric-value .amt .cur, .metric-value .amt .dec, .metric-value > b, .metric-grid > div > b) {
+  font-size: var(--fs-3);
+}
+:is(.sc, .review) .metric-cards :is(.metric-note, .metric-grid > div > span) {
+  color: inherit;
+  opacity: 0.78;
+}
+.metric-note,
+.metric-grid > div > span {
+  color: var(--label-3);
+  font-size: var(--fs-1);
+}
+/* 卡片说明里的涨跌标签跟说明同字号，不沿用大数字下方的 fs-2 */
+.metric-note .hero-delta {
+  font-size: var(--fs-1);
+}
+.metric-note small {
+  display: block;
+  font-size: var(--fs-1);
+}
+.metric-value:is(.done, .gain, .green),
+.metric-grid > div > b:is(.done, .gain, .green) {
+  color: var(--gain);
+}
+.metric-value.loss,
+.metric-grid > div > b.loss {
+  color: var(--loss);
+}
+.metric-value.warn,
+.metric-grid > div > b.warn {
+  color: var(--orange);
+}
+@container (max-width: 520px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .metric-grid > div {
+    display: grid;
+    grid-template-areas: 'label' 'value' 'note';
+    align-content: start;
+    padding: 10px 12px 12px;
+  }
+  /* 角标与桌面一样在标题右侧；标题加角标一行放不下时，角标换到标题下一行 */
+  .metric-top {
+    grid-area: label;
+    flex-wrap: wrap;
+  }
+  .metric-value,
+  .metric-grid > div > b {
+    grid-area: value;
+    line-height: 24px;
+  }
+  .metric-note {
+    grid-area: note;
+  }
+  .metric-grid > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 300px) {
+  .metric-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 大数字下方的指标与上方说明行留出段落间距（窄栏两列与报告头部一行都适用） */
+.metric-cards.plain,
+.hero-delta + .metric-cards {
+  margin-top: 20px;
+}
+.metric-cards.plain .metric-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+.metric-cards.plain .metric-grid > div {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+@container (max-width: 520px) {
+  .metric-cards.plain .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .metric-cards.plain .metric-grid > div {
+    padding: 0;
+  }
+}
+
+/* 卡片内的竖线分隔指标：窄屏也保持一行（四项时两行两列），分隔线跟着换行 */
+@container (max-width: 520px) {
+  .metric-cards.inline .metric-grid {
+    grid-template-columns: repeat(var(--metric-columns), minmax(0, 1fr));
+    row-gap: 12px;
+  }
+  .metric-cards.inline .metric-grid > div {
+    padding: 0 10px;
+  }
+  /* 灰卡在窄屏把落单的最后一项铺满整行；一行指标不需要 */
+  .metric-cards:is(.inline, .plain) .metric-grid > div:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .metric-cards.inline[data-count='4'] .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metric-cards.inline[data-count='4'] .metric-grid > div:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  /* 两行两列用井字线：行间也画一条横线，与竖线相交 */
+  .metric-cards.inline[data-count='4'] .metric-grid {
+    row-gap: 0;
+  }
+  .metric-cards.inline[data-count='4'] .metric-grid > div:nth-child(-n + 2) {
+    padding-bottom: 12px;
+  }
+  .metric-cards.inline[data-count='4'] .metric-grid > div:nth-child(n + 3) {
+    padding-top: 12px;
+    border-top: var(--hairline) solid var(--sep);
+  }
+  /* 八项在窄屏排成四行两列，同样用井字线 */
+  .metric-cards.inline[data-count='8'] .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 0;
+  }
+  .metric-cards.inline[data-count='8'] .metric-grid > div {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(5) {
+    padding-left: 0;
+  }
+  .metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(-n + 2) {
+    padding-top: 0;
+  }
+  .metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(n + 7) {
+    padding-bottom: 0;
+  }
+  .metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(n + 3) {
+    border-top: var(--hairline) solid var(--sep);
+  }
+  .metric-cards.inline[data-count='8'] .metric-grid > div:nth-child(even) {
+    border-left: var(--hairline) solid var(--sep);
+  }
+}
+
+.sheet-actions,
+.cell.sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.sheet-actions > :is(.primary, .danger-solid) {
+  order: 1;
+}
+.sheet-actions > :is(.btn, .dt-act) {
+  border-radius: var(--radius-pill);
+}
+/* 弹窗底栏的删除放在左下角，与取消、保存分开 */
+.sheet-foot > .confirm-btn:first-child {
+  margin-right: auto;
+}
+
+/* Image actions share the normal icon hit area; only page cards fade them. */
+.copy-card {
+  position: relative;
+  container-type: inline-size;
+}
+.copy-tools,
+.copy-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+/* 长语言下选择器放不进一行时换行，不撑出卡片 */
+.copy-controls {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.copy-controls .seg.sm {
+  height: var(--ctl-h-md);
+}
+.copy-corner {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  z-index: 1;
+}
+.copy-card > .copy-corner + .stmt-l,
+.copy-card > .copy-corner + .card-h {
+  padding-right: calc(var(--ctl-h-md) + 8px);
+}
+.copy-card .stmt-cap {
+  padding-right: calc(var(--ctl-h-md) + 8px);
+}
+.copy-hover {
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease);
+}
+.copy-card:hover .copy-hover,
+.copy-hover:focus-visible {
+  opacity: 0.65;
+}
+/* 切换类按钮打开后常驻，方便切回 */
+.copy-hover[aria-pressed='true'] {
+  opacity: 0.65;
+}
+.copy-hover:hover,
+.copy-hover:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .copy-hover {
+    opacity: 0.4;
+  }
+}
+/* Keep existing controls reachable when a title row cannot fit another action. */
+@container (max-width: 360px) {
+  .copy-controls > .copy-hover {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .copy-hover {
+    transition: none;
+  }
+}
+
+/* 复选框与折叠箭头全站统一重绘，不露系统样式 */
+input[type='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: var(--hairline) solid var(--label-3);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+input[type='checkbox']:checked {
+  border-color: var(--label);
+  background: var(--label);
+}
+input[type='checkbox']:checked::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: var(--bg);
+  -webkit-mask: var(--mark-check) center / contain no-repeat;
+  mask: var(--mark-check) center / contain no-repeat;
+}
+input[type='checkbox']:disabled {
+  cursor: default;
+}
+:root {
+  --mark-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --mark-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+}
+summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: var(--mark-right) center / contain no-repeat;
+  mask: var(--mark-right) center / contain no-repeat;
+  transition: transform var(--duration) var(--ease);
+}
+details[open] > summary::before {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  input[type='checkbox'],
+  summary::before {
+    transition: none;
+  }
+}
+
+/* 取色面板 */
+.color-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.color-area {
+  aspect-ratio: auto;
+  max-width: none;
+  border-radius: var(--radius-md);
+}
+.color-hue-track {
+  width: 100%;
+  height: 14px;
+  border-radius: var(--radius-pill);
+}
+.color-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow:
+    0 0 0 2px var(--white-a12),
+    var(--shadow-lg);
+}
+.color-hex input {
+  width: 100%;
+  height: var(--ctl-h-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  text-align: center;
+  text-transform: uppercase;
+}

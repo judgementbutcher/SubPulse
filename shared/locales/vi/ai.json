@@ -1,0 +1,151 @@
+{
+  "title": "Truy cập AI",
+  "newConnection": "Kết nối mới",
+  "mcpUrl": "URL MCP",
+  "urlCopied": "Đã sao chép URL",
+  "copy": "Sao chép",
+  "copied": "Đã sao chép",
+  "copyFailed": "Không sao chép được",
+  "neverUsed": "Chưa từng dùng",
+  "tokenPlaceholder": "<token-của-bạn>",
+  "connected": {
+    "other": "Đã kết nối\n{count}"
+  },
+  "noConnections": "Chưa có trợ lý AI nào được kết nối.",
+  "lastUsed": "Dùng lần cuối {time}",
+  "confirmRevoke": "Thu hồi “{name}”? Trợ lý AI đang dùng token này sẽ mất quyền truy cập ngay lập tức.",
+  "revoke": "Thu hồi",
+  "revoked": "Đã thu hồi",
+  "agents": "Công cụ AI được hỗ trợ",
+  "tools": {
+    "other": "Công cụ khả dụng\n{count}"
+  },
+  "clientOther": "Khác",
+  "scope": {
+    "write": "Đọc & ghi",
+    "read": "Chỉ đọc",
+    "label": "Quyền",
+    "writeDesc": "Tra cứu và quản lý gói đăng ký, thanh toán, tiền đã nhận, ví, người, danh mục và cài đặt sổ.",
+    "readDesc": "Chỉ tra cứu. Không thể thay đổi gì."
+  },
+  "created": {
+    "title": "Đã tạo token",
+    "saved": "Tôi đã lưu",
+    "foot": "Token này chỉ hiển thị một lần và không thể xem lại sau khi đóng. Nếu làm mất, hãy thu hồi và tạo token mới.",
+    "tokenCopied": "Đã sao chép token"
+  },
+  "cancel": "Hủy",
+  "generate": "Tạo",
+  "name": "Tên",
+  "namePlaceholder": "Dành cho AI nào?",
+  "pickClient": "Chọn trợ lý AI của bạn",
+  "tokensHint": "Nên cấp cho mỗi trợ lý một token riêng để có thể thu hồi riêng lẻ.",
+  "toolsHint": "Những gì trợ lý có thể làm với sổ của bạn. Token chỉ đọc chỉ thấy các công cụ đọc.",
+  "toolsRead": "Đọc",
+  "toolsWrite": "Ghi",
+  "experimental": "Thử nghiệm",
+  "copiedWithToken": "Đã sao chép, kèm token",
+  "installIn": "Thêm vào {name}",
+  "createdAt": "Tạo lúc {time}",
+  "where": {
+    "terminal": "Chạy lệnh này trong terminal.",
+    "codex": "Chạy lệnh này trong terminal. Thêm dòng export vào tệp cấu hình shell để token vẫn còn sau khi khởi động lại.",
+    "file": "Thêm đoạn này vào {path}.",
+    "grokbot": "Trong Grok Bot, mở Cài đặt → Plugins, thêm máy chủ MCP rồi điền tên, URL và header bên dưới. Grok Bot chạy trên đám mây nên địa chỉ phải truy cập công khai được.",
+    "http": "Mọi MCP client hỗ trợ Streamable HTTP. Đây là một yêu cầu thử nhanh.",
+    "claude": "Mở Cài đặt → Trình kết nối trong Claude, thêm trình kết nối tùy chỉnh tên Calends và dán URL bên dưới.",
+    "chatgpt": "Mở Cài đặt → Ứng dụng → Cài đặt nâng cao trong ChatGPT, bật chế độ nhà phát triển, tạo ứng dụng tên Calends và dán URL bên dưới.",
+    "antigravity": "Trong trình quản lý máy chủ MCP của Antigravity, nhấn \"View raw config\" rồi thêm cấu hình bên dưới."
+  },
+  "via": {
+    "command": "Lệnh terminal",
+    "install": "Cài đặt một chạm",
+    "file": "Tệp cấu hình",
+    "settings": "Cài đặt trong ứng dụng",
+    "http": "Mọi ứng dụng MCP"
+  },
+  "step": {
+    "token": "Token",
+    "send": "Gửi cho {name}",
+    "add": "Thêm trong {name}",
+    "authorize": "Cấp quyền",
+    "done": "Xong",
+    "waiting": "Đang chờ cấp quyền",
+    "linked": "Đã kết nối {name}"
+  },
+  "status": {
+    "on": "Đã bật truy cập AI",
+    "off": "Đã tắt truy cập AI",
+    "onHint": "Trợ lý AI đã được cấp quyền có thể truy cập sổ trong phạm vi quyền đã cấp.",
+    "offHint": "Mọi yêu cầu MCP đều bị từ chối cho đến khi bạn bật lại."
+  },
+  "promptLabel": "Prompt",
+  "copyConfigOnly": "Chỉ sao chép cấu hình",
+  "configCopied": "Đã sao chép cấu hình",
+  "agentPrompt": "Hãy kết nối sổ gói đăng ký Calends của tôi làm máy chủ MCP tên là \"calends\". {where}\n\n{code}\n\nKhi xong, hãy gọi công cụ {verify} để kiểm tra, rồi cho tôi biết tôi đang có bao nhiêu gói đăng ký đang dùng.",
+  "col": {
+    "name": "Tên",
+    "created": "Tạo lúc",
+    "lastUsed": "Dùng gần nhất",
+    "credential": "Thông tin xác thực"
+  },
+  "domain": {
+    "overview": "Tổng quan và thống kê",
+    "subs": "Gói đăng ký",
+    "charges": "Khoản thanh toán",
+    "wallet": "Ví và phương thức thanh toán",
+    "people": "Gói dùng chung và trả hộ",
+    "categories": "Danh mục",
+    "settings": "Cài đặt",
+    "other": "Khác",
+    "files": "Tệp"
+  },
+  "skill": {
+    "title": "Agent Skill (Skills over MCP)",
+    "hint": "Cung cấp sẵn qua /mcp (SEP-2640); sao chép hoặc tải SKILL.md cho các client khác để tăng độ chính xác.",
+    "copy": "Sao chép SKILL.md",
+    "download": "Tải SKILL.md",
+    "copied": "Đã sao chép SKILL.md"
+  },
+  "oauth": {
+    "confirmRevoke": "Thu hồi quyền của “{name}”? Access token và refresh token sẽ ngừng hoạt động ngay lập tức.",
+    "title": "Cấp quyền kết nối",
+    "subtitle": "“{name}” muốn truy cập sổ Calends của bạn qua MCP.",
+    "clientLabel": "Ứng dụng",
+    "callbackLabel": "Callback",
+    "dynamicClient": "Client động",
+    "customSchemeHint": "Ứng dụng này dùng URL scheme tùy chỉnh (phổ biến trên ứng dụng iOS/macOS). Hãy đảm bảo chính bạn là người khởi tạo yêu cầu này.",
+    "deny": "Từ chối",
+    "allow": "Cho phép",
+    "approving": "Đang cấp quyền…",
+    "errorTitle": "Không thể cấp quyền",
+    "invalidRequest": "Yêu cầu cấp quyền này không hợp lệ hoặc bị thiếu thông tin.",
+    "loadFailed": "Không thể xác minh yêu cầu cấp quyền này. Vui lòng thử lại.",
+    "aiDisabled": "Quyền truy cập AI hiện đang tắt trong Calends. Hãy bật lại trên trang Kết nối AI trước.",
+    "readonly": "Không thể cấp quyền OAuth ở chế độ chỉ đọc.",
+    "backHome": "Quay lại Calends",
+    "returnToApp": "Quay lại ứng dụng",
+    "err": {
+      "invalidClient": "Ứng dụng này chưa được đăng ký hoặc không thể xác minh siêu dữ liệu client.",
+      "invalidRedirect": "URL callback không khớp với các địa chỉ chuyển hướng đã đăng ký của ứng dụng này.",
+      "invalidTarget": "Địa chỉ máy chủ MCP được yêu cầu không khớp với phiên bản Calends này."
+    }
+  },
+  "agentPromptOAuth": "Hãy kết nối sổ đăng ký Calends của tôi thành máy chủ MCP tên \"calends\". {where}\n\n{code}\n\nThêm xong thì nhắc tôi hoàn tất cấp quyền: {auth}\n\nSau đó gọi công cụ {verify} để kiểm tra, rồi cho tôi biết tôi có bao nhiêu gói đăng ký đang hoạt động.",
+  "auth": {
+    "claudeCode": "Trong Claude Code, gõ /mcp, chọn calends rồi đăng nhập. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "codex": "Lệnh thứ hai sẽ mở trình duyệt. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "cursor": "Trong cài đặt Cursor, nhấn nút đăng nhập cạnh calends trong danh sách MCP. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "claude": "Nhấn \"Kết nối\". Trình kết nối dùng chung cho web, máy tính và điện thoại. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "chatgpt": "Chọn OAuth làm phương thức xác thực rồi nhấn \"Tạo\". Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "gemini": "Trong Gemini CLI, gõ /mcp auth calends. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\".",
+    "antigravity": "Sau khi lưu, đăng nhập calends từ danh sách MCP trong Antigravity. Khi trang cấp quyền Calends mở trên trình duyệt, nhấn \"Cho phép\"."
+  },
+  "method": {
+    "label": "Cách kết nối",
+    "oauth": "Đăng nhập (OAuth)",
+    "oauthDesc": "Mở trang cấp quyền Calends từ ứng dụng AI rồi nhấn \"Cho phép\". Không cần sao chép khóa. Ứng dụng phải hỗ trợ, như Claude, ChatGPT hoặc Cursor.",
+    "token": "Token",
+    "tokenDesc": "Tạo một khóa rồi dán vào cấu hình của ứng dụng AI. Dùng được với mọi ứng dụng. Khóa chỉ hiện một lần, hãy cất giữ cẩn thận."
+  }
+}

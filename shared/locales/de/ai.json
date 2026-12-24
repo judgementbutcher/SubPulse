@@ -1,0 +1,153 @@
+{
+  "title": "KI-Zugriff",
+  "newConnection": "Neue Verbindung",
+  "mcpUrl": "MCP-URL",
+  "urlCopied": "URL kopiert",
+  "copy": "Kopieren",
+  "copied": "Kopiert",
+  "copyFailed": "Kopieren fehlgeschlagen",
+  "neverUsed": "Nie verwendet",
+  "tokenPlaceholder": "<dein-token>",
+  "connected": {
+    "one": "Verbunden\n{count}",
+    "other": "Verbunden\n{count}"
+  },
+  "noConnections": "Noch keine KI-Assistenten verbunden.",
+  "lastUsed": "Zuletzt verwendet {time}",
+  "confirmRevoke": "„{name}“ widerrufen? Jeder KI-Assistent, der es nutzt, verliert sofort den Zugriff.",
+  "revoke": "Widerrufen",
+  "revoked": "Widerrufen",
+  "agents": "Unterstützte KI-Tools",
+  "tools": {
+    "one": "Verfügbares Tool\n{count}",
+    "other": "Verfügbare Tools\n{count}"
+  },
+  "clientOther": "Andere",
+  "scope": {
+    "write": "Lesen & Schreiben",
+    "read": "Nur lesen",
+    "label": "Berechtigung",
+    "writeDesc": "Abos, Zahlungen, Wallets, Personen, Kategorien und Bucheinstellungen abfragen und verwalten.",
+    "readDesc": "Nur abfragen. Es kann nichts geändert werden."
+  },
+  "created": {
+    "title": "Token erstellt",
+    "saved": "Hab ich gespeichert",
+    "foot": "Dieses Token wird nur einmal angezeigt und ist nach dem Schließen nicht mehr sichtbar. Falls du es verlierst, widerrufe es und erstelle ein neues.",
+    "tokenCopied": "Token kopiert"
+  },
+  "cancel": "Abbrechen",
+  "generate": "Erstellen",
+  "name": "Name",
+  "namePlaceholder": "Für welche KI ist das?",
+  "pickClient": "Wähle deinen KI-Assistenten",
+  "tokensHint": "Gib jedem Assistenten ein eigenes Token, damit du es einzeln widerrufen kannst.",
+  "toolsHint": "Was Assistenten mit deinem Haushaltsbuch tun können. Nur-Lese-Tokens sehen nur die Lesewerkzeuge.",
+  "toolsRead": "Lesen",
+  "toolsWrite": "Schreiben",
+  "experimental": "Experimentell",
+  "copiedWithToken": "Kopiert, Token enthalten",
+  "installIn": "Zu {name} hinzufügen",
+  "createdAt": "Erstellt {time}",
+  "where": {
+    "terminal": "Führe das in deinem Terminal aus.",
+    "codex": "Führe das in deinem Terminal aus. Füge die export-Zeile deinem Shell-Profil hinzu, damit das Token Neustarts übersteht.",
+    "file": "Füge das zu {path} hinzu.",
+    "grokbot": "In Grok Bot unter Einstellungen → Plugins einen MCP-Server hinzufügen und Name, URL und Header wie unten eintragen. Grok Bot läuft in der Cloud, die Adresse muss öffentlich erreichbar sein.",
+    "http": "Jeder MCP-Client mit Streamable HTTP. Das ist eine kurze Testanfrage.",
+    "claude": "Öffne in Claude Einstellungen → Connectors, füge einen benutzerdefinierten Connector namens Calends hinzu und füge die URL unten ein.",
+    "chatgpt": "Öffne in ChatGPT Einstellungen → Apps → Erweiterte Einstellungen, aktiviere den Entwicklermodus, erstelle eine App namens Calends und füge die URL unten ein.",
+    "antigravity": "Klicke in der MCP-Serververwaltung von Antigravity auf „View raw config“ und füge die Konfiguration unten hinzu."
+  },
+  "via": {
+    "command": "Terminalbefehl",
+    "install": "Mit einem Klick",
+    "file": "Konfigurationsdatei",
+    "settings": "App-Einstellungen",
+    "http": "Jeder MCP-Client"
+  },
+  "step": {
+    "token": "Token",
+    "send": "An {name} senden",
+    "add": "In {name} hinzufügen",
+    "authorize": "Autorisieren",
+    "done": "Fertig",
+    "waiting": "Warte auf Autorisierung",
+    "linked": "{name} verbunden"
+  },
+  "status": {
+    "on": "KI-Zugriff ist aktiviert",
+    "off": "KI-Zugriff ist deaktiviert",
+    "onHint": "Autorisierte KI-Assistenten können im Rahmen der erteilten Berechtigungen auf das Kassenbuch zugreifen.",
+    "offHint": "Alle MCP-Anfragen werden abgelehnt, bis du ihn wieder aktivierst."
+  },
+  "promptLabel": "Prompt",
+  "copyConfigOnly": "Nur Konfiguration kopieren",
+  "configCopied": "Konfiguration kopiert",
+  "agentPrompt": "Verbinde mein Calends-Abo-Konto als MCP-Server namens „calends“. {where}\n\n{code}\n\nWenn alles eingerichtet ist, ruf das Tool {verify} auf, um es zu prüfen, und sag mir, wie viele aktive Abos ich habe.",
+  "col": {
+    "name": "Name",
+    "created": "Erstellt",
+    "lastUsed": "Zuletzt verwendet",
+    "credential": "Zugang"
+  },
+  "domain": {
+    "overview": "Übersicht & Statistik",
+    "subs": "Abos & Tarife",
+    "charges": "Abbuchungen",
+    "wallet": "Wallet & Zahlungsmittel",
+    "people": "Geteilte Abos & Auslagen",
+    "categories": "Kategorien",
+    "settings": "Einstellungen",
+    "other": "Sonstiges",
+    "files": "Dateien"
+  },
+  "skill": {
+    "title": "Agent Skill (Skills over MCP)",
+    "hint": "Wird nativ über /mcp (SEP-2640) bereitgestellt; für andere Clients SKILL.md kopieren oder herunterladen.",
+    "copy": "SKILL.md kopieren",
+    "download": "SKILL.md herunterladen",
+    "copied": "SKILL.md kopiert"
+  },
+  "oauth": {
+    "confirmRevoke": "„{name}“ widerrufen? Zugriffs- und Aktualisierungs-Token verlieren sofort ihre Gültigkeit.",
+    "title": "Verbindung autorisieren",
+    "subtitle": "„{name}“ möchte über MCP auf dein Calends-Konto zugreifen.",
+    "clientLabel": "Anwendung",
+    "callbackLabel": "Callback",
+    "dynamicClient": "Dynamischer Client",
+    "customSchemeHint": "Diese App nutzt ein benutzerdefiniertes URL-Schema (typisch für native iOS-/macOS-Apps). Prüfe, ob du diese Anfrage selbst gestartet hast.",
+    "deny": "Ablehnen",
+    "allow": "Autorisieren",
+    "approving": "Wird autorisiert…",
+    "errorTitle": "Autorisierung nicht möglich",
+    "invalidRequest": "Diese Autorisierungsanfrage ist ungültig oder unvollständig.",
+    "loadFailed": "Die Autorisierungsanfrage konnte nicht geprüft werden. Bitte versuche es erneut.",
+    "aiDisabled": "Der AI-Zugriff ist in Calends deaktiviert. Aktiviere ihn zuerst auf der Seite für AI-Zugriff.",
+    "readonly": "Im schreibgeschützten Modus ist keine OAuth-Autorisierung möglich.",
+    "backHome": "Zurück zu Calends",
+    "returnToApp": "Zurück zur App",
+    "err": {
+      "invalidClient": "Diese Anwendung ist nicht registriert oder ihre Client-Metadaten konnten nicht geprüft werden.",
+      "invalidRedirect": "Die Callback-URL stimmt nicht mit den registrierten Weiterleitungsadressen dieser Anwendung überein.",
+      "invalidTarget": "Die angeforderte MCP-Serveradresse stimmt nicht mit dieser Calends-Instanz überein."
+    }
+  },
+  "agentPromptOAuth": "Verbinde mein Calends-Abo-Kassenbuch als MCP-Server namens „calends“. {where}\n\n{code}\n\nErinnere mich danach daran, die Autorisierung abzuschließen: {auth}\n\nRufe anschließend das Tool {verify} auf, um die Verbindung zu prüfen, und sag mir, wie viele aktive Abos ich habe.",
+  "auth": {
+    "claudeCode": "Gib in Claude Code /mcp ein, wähle calends und melde dich an. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "codex": "Der zweite Befehl öffnet deinen Browser. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "cursor": "Klicke in den Cursor-Einstellungen in der MCP-Liste neben calends auf die Anmeldeschaltfläche. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "claude": "Klicke auf „Verbinden“. Der Connector gilt für Web, Desktop und Mobil. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "chatgpt": "Wähle OAuth als Authentifizierung und klicke auf „Erstellen“. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "gemini": "Gib in Gemini CLI /mcp auth calends ein. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“.",
+    "antigravity": "Melde dich nach dem Speichern in der MCP-Liste von Antigravity bei calends an. Wenn sich die Calends-Autorisierungsseite im Browser öffnet, klicke auf „Autorisieren“."
+  },
+  "method": {
+    "label": "Verbindungsart",
+    "oauth": "Anmelden (OAuth)",
+    "oauthDesc": "Öffne in deiner KI-App die Calends-Autorisierungsseite und klicke auf „Autorisieren“. Kein Schlüssel zum Kopieren. Die App muss es unterstützen, etwa Claude, ChatGPT oder Cursor.",
+    "token": "Token",
+    "tokenDesc": "Erzeuge einen Schlüssel und füge ihn in die Konfiguration deiner KI-App ein. Funktioniert mit jeder App. Der Schlüssel wird nur einmal angezeigt, bewahre ihn sicher auf."
+  }
+}

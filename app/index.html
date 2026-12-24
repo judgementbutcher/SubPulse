@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Calends</title>
+    <meta name="description" content="Calends — a self-hosted, AI-native subscription ledger." />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#212121" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Calends" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" href="%BASE_URL%icons/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="%BASE_URL%icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap" data-font />
+    <link rel="stylesheet" href="%BASE_URL%fonts/misans-latin.css" data-font />
+    <script>
+      // 首屏前定好主题，避免闪烁：存了亮色/暗色就用它，否则跟随系统
+      var t;
+      try {
+        t = localStorage.getItem('ledger:theme');
+      } catch (e) {}
+      document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      // 插件主题包：绘制前套上本机镜像的颜色令牌，换肤不闪烁；安全模式（?safe=1）与公开页跳过
+      try {
+        if (!/(?:^|[?&])safe=1(?:&|$)/.test(location.search) && !/\/public\/?$/.test(location.pathname)) {
+          var p = JSON.parse(localStorage.getItem('ledger:plugin-theme') || 'null');
+          var v = p && p[document.documentElement.dataset.theme];
+          if (v && typeof v === 'object')
+            for (var k in v)
+              if (/^--[a-z0-9-]{1,32}$/.test(k) && typeof v[k] === 'string' && /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9., ]{5,40}\))$/.test(v[k]))
+                document.documentElement.style.setProperty(k, v[k]);
+        }
+      } catch (e) {}
+      // 刚部署完的几分钟里，新脚本可能还没同步到就近节点：画面出来前有任何一块没加载成功，就隔几秒重载，最多 5 次，不停在空白页（画面出来后由 main.tsx 清零）
+      var retrying = false;
+      function retryBoot() {
+        if (retrying) return;
+        try {
+          var app = document.getElementById('app');
+          if (app && app.childElementCount) return;
+          var n = Number(sessionStorage.getItem('ledger:boot-retry')) || 0;
+          if (n >= 5 || !navigator.onLine) return;
+          sessionStorage.setItem('ledger:boot-retry', n + 1);
+          retrying = true;
+          setTimeout(
+            function () {
+              location.reload();
+            },
+            1000 * (n + 1),
+          );
+        } catch (e) {}
+      }
+      addEventListener(
+        'error',
+        function (e) {
+          if (e.target && e.target.tagName === 'SCRIPT') retryBoot();
+        },
+        true,
+      );
+      addEventListener('unhandledrejection', retryBoot);
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,347 @@
+{
+  "note": {
+    "more": "展開全文"
+  },
+  "renewal": {
+    "afterTrial": "試用結束後首次扣款",
+    "elapsed": "本期已過 {pct}%",
+    "expires": "到期日",
+    "dueToday": "今日到期",
+    "overdue": "已逾期未續"
+  },
+  "overlap": {
+    "title": "同時進行中",
+    "previous": "原本的方案",
+    "until": "用到 {date}\n{rel}"
+  },
+  "action": {
+    "edit": "編輯",
+    "pause": "暫停",
+    "resume": "恢復",
+    "manage": "管理",
+    "share": "分享",
+    "copyImage": "複製為圖片",
+    "renew": "續費"
+  },
+  "toast": {
+    "resumed": "已恢復計費",
+    "paused": "已暫停，不再推算之後的扣款",
+    "imageCopied": "已複製圖片"
+  },
+  "snapshotRest": "其餘 {count} 項",
+  "history": "歷程",
+  "field": {
+    "amount": "金額",
+    "cycle": "計費週期",
+    "category": "分類",
+    "method": "付款方式",
+    "next": "下次到期",
+    "expiresHint": "自動續訂會在到期前扣款",
+    "endedOn": "結束於",
+    "trialEnd": "試用截止",
+    "region": "地區",
+    "period": "訂閱期間",
+    "present": "至今",
+    "endedUnknown": "已停用，日期未知"
+  },
+  "up": {
+    "planned": "計劃變更\n尚未確定",
+    "starting": "即將開始",
+    "changing": "即將變更",
+    "effective": "生效日期"
+  },
+  "plan": {
+    "drop": "不切換了",
+    "droppedToast": "不切換了，{date} 到期後不再續",
+    "confirm": "確認切換",
+    "confirmedToast": "已確認切換"
+  },
+  "intro": {
+    "title": "首期優惠",
+    "price": "優惠價",
+    "until": "優惠截止",
+    "then": "之後恢復"
+  },
+  "share": {
+    "open": "查看合租",
+    "owner": "共享\n我發起（{count}/{seats}）",
+    "member": "共享\n我加入",
+    "payTo": "付給",
+    "host": "發起人",
+    "unnamed": "未命名",
+    "me": "我"
+  },
+  "charges": {
+    "recentN": "只看最近 {count} 筆",
+    "addShort": "記一筆",
+    "title": "扣款記錄",
+    "paidOn": "{date} 付款",
+    "add": "記一筆（退款、補差、扣款失敗、卡上實扣…）",
+    "head": {
+      "service": "服務期",
+      "paid": "繳費日",
+      "original": "原幣金額"
+    },
+    "to": "至 {date}"
+  },
+  "stats": {
+    "spent": "累計花了",
+    "count": "{count} 筆",
+    "owned": "買了",
+    "subscribed": "訂了",
+    "yearsMonths": "{years} 年 {months} 個月",
+    "years": "{count} 年",
+    "months": "{count} 個月",
+    "days": "{count} 天",
+    "gaps": "中間斷過 {count} 次",
+    "perMonth": "實際每月",
+    "spentThisYear": "今年花了",
+    "allTime": "累計 {amount}"
+  },
+  "tab": {
+    "charges": "扣款紀錄\n{count}",
+    "details": "詳情"
+  },
+  "kpi": {
+    "noGaps": "無中斷",
+    "startedToday": "今日開始",
+    "expectedMonthly": "預計每月",
+    "amortizedCost": "攤分成本",
+    "perMonthValue": "{amount}/月",
+    "perDay": "每天 {amount}",
+    "thisYearMonthly": "今年每月",
+    "averageMonthly": "平均 {amount}/月",
+    "dailyAmount": "{amount}/天"
+  },
+  "chart": {
+    "title": "每筆扣款\n{ccy}",
+    "all": "全部",
+    "y1": "1 年",
+    "m6": "6 個月",
+    "period": "週期",
+    "converted": "約合",
+    "net": "實際花費",
+    "average": "平均",
+    "method": "付款",
+    "paidOn": "付於",
+    "bucket": {
+      "m1": "每根柱為一個月合計",
+      "m3": "每根柱為一季合計",
+      "m12": "每根柱為一年合計"
+    },
+    "regular": "原價",
+    "saved": "首期優惠省下",
+    "unknownEnd": "停用日期未知，圖表僅顯示已知付款涵蓋範圍"
+  },
+  "ev": {
+    "next": "下次扣款",
+    "gap": "中斷",
+    "start": "開始訂閱",
+    "switch": "切換方案",
+    "price": "調價",
+    "introEnd": "恢復原價",
+    "paused": "暫停",
+    "ended": "已結束",
+    "ending": "將結束",
+    "phases": "{count} 段",
+    "more": "顯示更早的 {count} 項",
+    "shareStart": "開始合租",
+    "list": "列表",
+    "trend": "走勢"
+  },
+  "stop": {
+    "title": "停止與退款",
+    "type": "停止類型",
+    "paidThrough": "本期原本付到日",
+    "loss": "−{money}（{days}）"
+  },
+  "timeline": {
+    "planned": "預計"
+  },
+  "period": {
+    "paid": "本期",
+    "trial": "試用期",
+    "bonus": "贈送期",
+    "since": "{date}起",
+    "sub": "訂閱週期",
+    "collect": "收費週期"
+  },
+  "transfer": {
+    "title": "轉讓收付",
+    "held": "持有",
+    "net": "淨花費",
+    "included": "含轉讓",
+    "kind": {
+      "label": "類型",
+      "buy": "買入",
+      "sell": "賣出"
+    },
+    "hint": {
+      "buy": "買入時付給原主的錢（含溢價），按實際付出的金額填。",
+      "sell": "賣出時收到的錢，按實際收到的金額填；剩下的服務期不再算已付未用。"
+    },
+    "paid": "付出金額",
+    "received": "收到金額",
+    "addTitle": "記一筆轉讓",
+    "editTitle": "修改轉讓",
+    "saved": "轉讓已儲存",
+    "deleted": "刪除這筆轉讓",
+    "foot": "二手買入、賣出時實際收付的錢；計入淨花費和現金流，不計入每月成本、續費預測和扣款筆數。",
+    "add": "記一筆",
+    "none": "還沒有轉讓紀錄",
+    "netGain": "淨收入",
+    "head": {
+      "date": "日期",
+      "amount": "金額",
+      "base": "折合 {ccy}"
+    }
+  },
+  "billing": {
+    "postpaid": "後付費",
+    "nextBill": "下張賬單"
+  },
+  "meters": {
+    "title": "用量詳情",
+    "add": "新增用量",
+    "manage": "指標",
+    "manageTitle": "用量指標",
+    "addTitle": "記錄用量",
+    "editTitle": "修改紀錄",
+    "name": "名稱",
+    "unit": "單位",
+    "namePh": "如 電量、里程、流量",
+    "unitPh": "如 kWh、km、GB",
+    "usage": "本期用量",
+    "reading": "累計讀數",
+    "kindFoot": "本期用量：每次填這一期用了多少。累計讀數：填錶上的讀數（如里程錶），用量按相鄰兩次讀數之差計算。",
+    "linkGroup": "關聯其他訂閱的指標",
+    "linkFoot": "數據只儲存一份，在哪個訂閱記錄都一樣。取消關聯不會刪除數據。",
+    "linkFrom": "來自「{name}」",
+    "linkGone": "來源訂閱或指標已被刪除，沒有可顯示的數據。",
+    "unlink": "取消關聯",
+    "asOf": "截至 {date}",
+    "newMeter": "新增指標",
+    "suggest": "其他訂閱用過",
+    "removeConfirm": "刪除{names}會一併清除它們的歷史數值，確定嗎？",
+    "dupName": "指標名稱不能重複",
+    "valuesFoot": "單價 = 這一期的實際費用 ÷ 本期用量；後付費的帳單按它結清的帳期計入。",
+    "saved": "用量已儲存",
+    "readingValue": "讀數 {v}",
+    "head": {
+      "date": "日期",
+      "usage": "用量"
+    },
+    "readingsCount": "{n} 筆紀錄",
+    "deleteReadings": "刪除 {n} 筆紀錄",
+    "removeMeters": "刪除指標及其歷史數值",
+    "latest": "最近一期",
+    "latestOf": "{name}最近一期",
+    "average": "平均每期",
+    "avgPrice": "平均單價",
+    "totalLabel": "累計",
+    "periods": "{n} 期",
+    "noTrend": "這段時間不足兩期，暫無走勢",
+    "latestPrice": "最近 {v}",
+    "since": "自 {date}"
+  },
+  "settlement": {
+    "allocationPending": "{date} 的付款中有 {amount} 超出自動排期範圍，暫待分配。",
+    "due": "待繳",
+    "overdue": "逾期",
+    "partial": "部分已繳",
+    "prepaid": "已預繳",
+    "this": "本筆",
+    "earliest": "最早未繳",
+    "owed": "欠 {count} 期"
+  },
+  "bundle": {
+    "title": "關聯訂閱（{count}）",
+    "parentMissing": "搵唔到主訂閱",
+    "parentPeriod": "主訂閱週期",
+    "modeFollow": "跟隨主訂閱",
+    "modeIndependent": "獨立週期",
+    "upcoming": "即將生效",
+    "withParent": "隨 {name}",
+    "fromFree": "由 {name} 附送",
+    "fromAddon": "{name} 嘅加購",
+    "parentStatus": "主訂閱{status}"
+  },
+  "perk": {
+    "title": "附帶權益（{count}）",
+    "titleShort": "附帶權益",
+    "addTitle": "新增附帶權益",
+    "editTitle": "編輯附帶權益",
+    "name": "權益名稱",
+    "namePlaceholder": "如 Colab 2000 小時/月、$200 API 額度、半價資格",
+    "cycle": "週期",
+    "followParent": "跟隨主訂閱",
+    "from": "生效日期",
+    "until": "到期日期",
+    "datesHint": "留空則預設跟隨主訂閱有效期。",
+    "used": "已使用",
+    "markUsed": "標為已使用",
+    "unmarkUsed": "取消已使用",
+    "activate": "開通為關聯訂閱",
+    "activated": "已開通為關聯訂閱",
+    "saved": "附帶權益已儲存",
+    "foot": "記錄配額、API 額度、折扣資格等非獨立訂閱類權益，不參與扣款且不公開顯示。",
+    "none": "尚未新增附帶權益",
+    "untilShort": "有效至 {date}",
+    "fromShort": "自 {date} 起",
+    "status": {
+      "active": "生效中",
+      "used": "已使用",
+      "expired": "已過期",
+      "paused": "已暫停",
+      "ended": "已失效"
+    },
+    "oneOff": "一次性"
+  },
+  "resale": {
+    "title": "轉賣收入",
+    "add": "記一筆轉賣",
+    "addShort": "記轉賣",
+    "addTitle": "記錄轉賣收入",
+    "editTitle": "修改轉賣記錄",
+    "item": "權益 / 項目",
+    "itemPlaceholder": "如 Colab 2000 小時、附贈會員",
+    "customItem": "自訂項目",
+    "received": "實收金額",
+    "date": "收款日期",
+    "forDate": "權益所屬日",
+    "dateHint": "跨月或跨年遲收時可填權益所屬日以判定歸屬；匯率與現金流仍按收款日期計算。",
+    "owner": "計入訂閱",
+    "pickOwner": "請選擇歸屬訂閱",
+    "ownerHint": "免費附贈會員的轉賣收入預設計入其主訂閱以沖減成本。",
+    "ownerAmbiguous": "該日期涉及跨階段或歷史關聯變化，請明確選擇應計入的訂閱。",
+    "creditedTo": "已回血 {amount}（計入 {name}）",
+    "kpiNote": "服務商 {service}\n轉賣 {recovered}",
+    "saved": "轉賣記錄已儲存",
+    "evTitle": "轉賣回血",
+    "foot": "記錄轉賣附帶權益或免費附贈會員的實收現金，沖減個人淨成本，不影響標價、MRR 與公開頁。",
+    "none": "暫無轉賣記錄",
+    "count": "{count} 筆"
+  },
+  "renew": {
+    "title": "記錄續費",
+    "confirm": "確認續費",
+    "saved": "已記錄續費",
+    "payDate": "續費日期",
+    "anchor": "起算方式",
+    "anchorSub": "原到期日：{date}",
+    "anchorPayDate": "從續費日起算",
+    "anchorDue": "從原到期日順延",
+    "periods": "續費期數",
+    "periodUnit": "期",
+    "paidAmount": "本次實付",
+    "notePlaceholder": "續費備註（可選）",
+    "previewManual": "服務期：{start} – {until}，下次到期：{due}",
+    "previewAuto": "服務期：{start} – {until}，之後於 {due} 起自動續訂",
+    "previewLifetime": "將於 {start} 轉為買斷，不再續費",
+    "previewGap": "保留 {duration} 斷檔（{from} – {to}），時間軸將以虛線顯示"
+  },
+  "priceChange": {
+    "title": "即將調價",
+    "impact": "年度差額"
+  }
+}

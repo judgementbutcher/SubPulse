@@ -1,0 +1,598 @@
+{
+  "title": "설정",
+  "days": {
+    "other": "{count}일"
+  },
+  "logout": "로그아웃",
+  "toast": {
+    "saved": "저장했습니다",
+    "deleted": "삭제했습니다",
+    "csvEmpty": "이 CSV에는 가져올 구독이 없습니다",
+    "badBackup": "유효한 백업 파일이 아닙니다"
+  },
+  "general": {
+    "title": "일반",
+    "language": "언어",
+    "followSystem": "시스템 기본값",
+    "name": "이름",
+    "namePlaceholder": "공유 이미지와 공개 페이지에 표시됩니다",
+    "avatar": "프로필 이미지",
+    "avatarDefault": "기본 아이콘",
+    "startPage": "시작 화면",
+    "startPageAria": "시작 페이지",
+    "baseCurrency": "기준 통화",
+    "signedAmounts": "수입\n지출 부호",
+    "gainColor": "손익 색상",
+    "gainGreen": "초록 이익, 빨강 손실",
+    "gainRed": "빨강 이익, 초록 손실",
+    "timezone": "시간대",
+    "weekStart": "한 주의 시작",
+    "weekStartAria": "한 주의 첫 요일",
+    "monday": "월요일",
+    "sunday": "일요일",
+    "telemetry": "익명 사용 통계",
+    "telemetryNote": "사용 횟수, 버전, 언어, 배포 방식만 집계합니다."
+  },
+  "sidebar": {
+    "thisMonth": "이번 달",
+    "dragFoot": "왼쪽 핸들을 끌어 순서를 바꾸면 사이드바도 이 순서로 표시됩니다.",
+    "title": "사이드바",
+    "upcoming": "예정된 결제",
+    "lookAhead": "미리 보기 기간",
+    "lookAheadAria": "예정된 결제 표시 기간"
+  },
+  "remind": {
+    "title": "알림",
+    "lead": "알림",
+    "sameDay": "당일",
+    "never": "안 함",
+    "hour": "보낼 시간",
+    "monthly": "매월 1일 월간 미리 보기",
+    "test": "모든 채널로 테스트 알림 보내기",
+    "testFailed": "보내지 못했습니다",
+    "channelError": "{channel}: {error}",
+    "errorSep": "; ",
+    "testSent": "테스트 알림을 보냈습니다",
+    "preview": "오늘의 알림 미리 보기",
+    "log": "전송 기록"
+  },
+  "today": {
+    "recent": "최근 전송",
+    "title": "오늘({day})",
+    "items": {
+      "other": "{count}개 항목"
+    }
+  },
+  "books": {
+    "title": "기록",
+    "defaultMethod": "기본 결제 수단",
+    "unassigned": {
+      "other": "구독 {count}개에 결제 수단이 없습니다"
+    },
+    "assignAllDone": {
+      "other": "구독 {count}개를 기본 결제 수단으로 설정했습니다"
+    },
+    "assignAll": "모두 기본값 사용",
+    "collectCurrency": "공유 플랜 통화"
+  },
+  "fx": {
+    "title": "환율",
+    "current": "현재 환율",
+    "updatedAt": "{time} 업데이트",
+    "updated": "환율을 업데이트했습니다",
+    "history": "과거 환율",
+    "earliest": "{date}부터",
+    "coverage": {
+      "other": "{covered} / {count}일"
+    },
+    "fill": "누락된 환율 채우기",
+    "historyUpdated": "과거 환율을 업데이트했습니다"
+  },
+  "open": {
+    "publicSubs": "공개할 구독",
+    "publicSubsHint": "다른 사람을 대신해 결제한 구독은 비공개입니다. 새 구독은 기본적으로 공개됩니다.",
+    "publicShown": "표시 중\n{count}",
+    "publicOff2": "숨김\n{count}",
+    "publicShowAll": "모두 표시",
+    "publicHideAll": "모두 숨기기",
+    "publicHideOne": "{name} 숨기기",
+    "publicShowOne": "{name} 표시",
+    "publicNone": "표시할 구독이 없어 공개 페이지가 비어 있어요",
+    "title": "공유 및 접근",
+    "ics": "시스템 캘린더에서 구독",
+    "on": "켬",
+    "off": "끔",
+    "public": "공개 페이지",
+    "publicOn": "공개 페이지를 켰습니다",
+    "publicOff": "공개 페이지를 껐습니다",
+    "publicTitle": "페이지 제목",
+    "previewPublic": "공개 페이지 미리 보기",
+    "ai": "AI 연동(MCP)",
+    "aiOn": "AI 연동을 켰습니다",
+    "aiOff": "AI 연동을 껐습니다. AI 어시스턴트가 더 이상 연결할 수 없습니다.",
+    "manageAi": "토큰 및 설정 관리"
+  },
+  "data": {
+    "title": "데이터",
+    "importCsv": "데이터 가져오기",
+    "restore": "백업에서 복원",
+    "exportCsv": "CSV 내보내기",
+    "backup": "전체 백업 내보내기"
+  },
+  "restore": {
+    "cancel": "취소",
+    "replace": "현재 장부 교체",
+    "done": "복원했습니다",
+    "warning": "현재 장부가 백업으로 완전히 교체됩니다. 되돌릴 수 없으니 먼저 백업을 내보내 두세요.",
+    "subs": "구독",
+    "methods": "결제 수단",
+    "count": {
+      "other": "{count}개"
+    },
+    "time": "백업 시각",
+    "format": "형식",
+    "legacy": "이전 형식 백업: 구독과 결제 수단만 포함",
+    "unlock": "잠금 해제",
+    "wrongPassphrase": "암호 문구가 틀렸습니다"
+  },
+  "import": {
+    "title": {
+      "other": "구독 {count}개 가져오기"
+    },
+    "confirmReplace": "교체하면 기존 구독과 결제 수단이 모두 삭제됩니다. 계속할까요?",
+    "replaceDone": "가져왔습니다(교체)",
+    "replaceAll": "모두 교체",
+    "mergeDone": "가져왔습니다(병합)",
+    "merge": "기존에 추가",
+    "newMethods": "새 결제 수단이 만들어집니다: {names}",
+    "sep": ", ",
+    "history": "가져온 날짜 이후만 결제를 추정합니다. 이전 결제 내역은 재구성하지 않습니다.",
+    "owner": "백업의 계정",
+    "choose": "선택…",
+    "independent": "동일한 이름의 구독은 별도로 유지됩니다.",
+    "include": "가져오기",
+    "every": "간격",
+    "next": "다음 결제",
+    "paused": "일시 중지로 가져옵니다. 재개 전에 확인하세요.",
+    "reading": "파일 읽는 중…",
+    "formats": "CSV, ZIP 백업 또는 SQLite 데이터베이스"
+  },
+  "channels": {
+    "title": {
+      "other": "알림 채널\n{count}개 켜짐"
+    },
+    "empty": "채널이 없습니다. 알림이 발송되지 않습니다.",
+    "test": "테스트",
+    "testFailed": "보내지 못했습니다",
+    "testSent": "테스트 메시지를 보냈습니다",
+    "add": "채널 추가",
+    "addKind": "{name} 추가",
+    "delete": "삭제",
+    "save": "저장",
+    "fillField": "{field}을(를) 입력하세요",
+    "name": "이름",
+    "optional": "선택 사항",
+    "enabled": "사용",
+    "field": {
+      "to": "이메일 주소",
+      "webhook": "Webhook URL",
+      "server": "서버",
+      "token": "액세스 토큰"
+    },
+    "kind": {
+      "email": {
+        "name": "이메일",
+        "help": "Cloudflare에서는 EMAIL 바인딩과 MAIL_FROM을, Docker/셀프호스트에서는 SMTP_HOST 등 환경 변수를 설정해 발송합니다.",
+        "readySmtp": "SMTP가 설정되었습니다(발신자 {from}). 테스트를 눌러 발송을 확인하세요.",
+        "readyCloudflare": "Cloudflare 이메일 발송이 설정되었습니다(발신자 {from}). 테스트를 눌러 발송을 확인하세요.",
+        "invalid": "서버 이메일 설정 오류: {error}"
+      },
+      "telegram": {
+        "chatIdPlaceholder": "사용자 ID 또는 그룹 ID",
+        "help": "@BotFather로 봇을 만들어 토큰을 받으세요. 먼저 봇에게 메시지를 보낸 다음 @userinfobot으로 내 ID를 확인하세요"
+      },
+      "lark": {
+        "name": "Lark(Feishu)",
+        "secret": "서명 시크릿",
+        "secretPlaceholder": "서명 검증을 켰다면 필수",
+        "help": "그룹 설정 → 봇 → 사용자 지정 봇 추가"
+      },
+      "dingtalk": {
+        "name": "DingTalk",
+        "secret": "서명 시크릿",
+        "secretPlaceholder": "SEC…, 서명을 켰다면 필수",
+        "help": "그룹 설정 → 봇 → 사용자 지정 봇"
+      },
+      "wecom": {
+        "name": "WeCom",
+        "help": "그룹 채팅 → 그룹 봇 추가"
+      },
+      "bark": {
+        "keyPlaceholder": "앱에서 복사한 키",
+        "help": "iPhone 푸시 알림\nApp Store에서 Bark를 검색하세요"
+      },
+      "ntfy": {
+        "topicPlaceholder": "추측하기 어려운 이름을 정하세요",
+        "help": "휴대폰에 ntfy 앱을 설치하고 같은 토픽을 구독하세요"
+      },
+      "serverchan": {
+        "name": "ServerChan",
+        "keyPlaceholder": "SCT… 또는 sctp…",
+        "help": "WeChat으로 푸시(ServerChan Turbo / ³)"
+      },
+      "discord": {
+        "help": "채널 설정 → 연동 → 웹후크"
+      },
+      "webhook": {
+        "name": "사용자 지정 Webhook",
+        "header": "추가 헤더",
+        "help": "POST JSON: subject, intro, sections, text, markdown, html, inlineHtml, attachments, url"
+      }
+    }
+  },
+  "security": {
+    "title": "보안",
+    "unknownBrowser": "알 수 없는 브라우저",
+    "ago": {
+      "justNow": "방금 활동",
+      "minutes": {
+        "other": "{count}분 전"
+      },
+      "hours": {
+        "other": "{count}시간 전"
+      },
+      "days": {
+        "other": "{count}일 전"
+      }
+    },
+    "thisDevice": "이 기기",
+    "signedInPasskey": "{time}에 패스키로 로그인",
+    "signedInPassword": "{time}에 비밀번호로 로그인",
+    "revoke": "로그아웃",
+    "revoked": "로그아웃했습니다",
+    "lastUsed": "마지막 사용 {time}",
+    "lastSynced": "마지막 동기화 {time}",
+    "addedAt": "{time}에 추가",
+    "confirmRemove": "연결 해제할까요?",
+    "removing": "해제 중",
+    "remove": "삭제",
+    "rename": "이름 변경",
+    "removed": "삭제했습니다",
+    "addPasskey": "패스키 추가",
+    "alreadyBound": "이 기기에는 이미 패스키가 있습니다",
+    "changePassword": "비밀번호 변경",
+    "devices": "로그인한 기기",
+    "devicesCount": {
+      "other": "로그인한 기기\n{count}"
+    },
+    "maxSessions": "최대 로그인 기기 수",
+    "maxSessionsSaved": {
+      "other": "최대 {count}대"
+    },
+    "deviceCount": {
+      "other": "{count}대"
+    },
+    "confirmLogoutOthers": "다른 모든 기기에서 로그아웃할까요?",
+    "loggedOutOthers": "다른 기기에서 로그아웃했습니다",
+    "logoutOthers": "다른 모든 기기에서 로그아웃",
+    "passwordChanged": "비밀번호를 변경했습니다. 다른 기기는 로그아웃되었습니다.",
+    "save": "저장",
+    "mismatch": "비밀번호가 일치하지 않습니다",
+    "passwordFoot": "8자 이상. 변경하면 이 기기를 제외한 모든 기기가 로그아웃됩니다.",
+    "currentPassword": "현재 비밀번호",
+    "newPassword": "새 비밀번호",
+    "confirmPassword": "새 비밀번호 확인",
+    "apps": {
+      "sectionTitle": "기기 연결",
+      "foot": "Calends 앱은 각자의 토큰으로 이 서버와 동기화합니다. 토큰은 동기화 전용이며 웹 관리 화면과 AI 도구에는 접근할 수 없습니다.",
+      "name": "이름",
+      "generate": "생성",
+      "cancel": "취소",
+      "done": "완료",
+      "server": "서버",
+      "token": "토큰",
+      "tokenOnce": "Calends 앱에 서버와 토큰을 입력하세요. 토큰은 한 번만 표시되며 탭하면 복사됩니다.",
+      "copied": "복사됨",
+      "removed": "삭제됨",
+      "entry": "Calends App 연결",
+      "pair": "휴대폰 연결",
+      "scan": "휴대폰에서 Calends App을 열고 이 코드를 스캔하세요.",
+      "expiresIn": "{time} 후 만료",
+      "expired": "코드가 만료되었습니다",
+      "regenerate": "다시 생성",
+      "manual": "코드 직접 입력",
+      "backToQr": "QR 코드로 돌아가기",
+      "manualHint": "앱에서 직접 운영하는 서버를 선택한 뒤 탭해 복사해 입력하세요.",
+      "copy": "복사",
+      "code": "페어링 코드",
+      "localHttpWarn": "HTTP는 페어링 코드와 장부 데이터를 암호화하지 않고 전송합니다. 신뢰할 수 있는 로컬 네트워크에서만 사용하세요.",
+      "httpsWarn": "공개 서버에 연결하려면 HTTPS가 필요합니다. HTTPS로 이 서버를 열고 페어링 코드를 다시 생성하세요.",
+      "connected": "{name} 연결됨",
+      "advanced": "토큰 직접 생성",
+      "title": "Calends App",
+      "moveToBottom": "하단으로 이동",
+      "movedToBottom": "설정 하단으로 이동했습니다. 언제든 다시 열 수 있습니다.",
+      "connectDevice": "기기 연결",
+      "pinToTop": "설정 상단으로 이동",
+      "download": "앱 다운로드",
+      "syncDescription": "iPhone과 iPad에서 장부 동기화",
+      "dismiss": "숨기기 또는 접기",
+      "hideEntry": "숨기기",
+      "hidden": "기기 연결을 숨겼습니다",
+      "restoreEntry": "기기 연결 다시 표시",
+      "openInApp": "Calends에서 열기",
+      "link": "페어링 링크"
+    }
+  },
+  "cat": {
+    "title": "카테고리",
+    "manage": "카테고리 관리",
+    "count": {
+      "other": "카테고리 {count}개"
+    },
+    "subs": {
+      "other": "구독 {count}개"
+    },
+    "unused": "사용 안 함",
+    "foot": "드래그해서 순서를 바꿀 수 있습니다. 이름을 바꾸면 해당 카테고리의 모든 구독에 반영됩니다.",
+    "add": "새 카테고리",
+    "edit": "카테고리 편집",
+    "name": "이름",
+    "namePlaceholder": "카테고리 이름",
+    "color": "색상",
+    "icon": "아이콘",
+    "search": "아이콘 검색",
+    "noMatch": "일치하는 아이콘이 없습니다",
+    "delete": "카테고리 삭제",
+    "moveTo": {
+      "other": "포함된 구독 {count}개를 옮길 곳"
+    },
+    "dragHandle": "드래그해서 순서 변경",
+    "toast": {
+      "created": "카테고리를 추가했습니다",
+      "saved": "카테고리를 저장했습니다",
+      "renamed": {
+        "other": "카테고리를 저장하고 구독 {count}개를 업데이트했습니다"
+      },
+      "deleted": "카테고리를 삭제했습니다",
+      "order": "순서를 저장했습니다"
+    },
+    "error": {
+      "empty": "이름을 입력하세요",
+      "duplicate": "“{name}” 카테고리가 이미 있습니다"
+    },
+    "group": {
+      "common": "자주 쓰는",
+      "tech": "기술",
+      "media": "엔터테인먼트",
+      "work": "업무",
+      "money": "쇼핑\n금융",
+      "life": "생활",
+      "food": "음식",
+      "health": "건강\n운동",
+      "travel": "이동\n여행",
+      "people": "사람\n학습"
+    }
+  },
+  "publicPage": {
+    "title": "공개 페이지 편집",
+    "access": "공개 접근",
+    "back": "설정으로 돌아가기",
+    "reset": "기본값으로 복원",
+    "leave": "저장하지 않은 변경 사항이 있습니다. 나가시겠어요?",
+    "leaveOk": "나가기",
+    "head": "헤더",
+    "browserTitle": "브라우저 제목",
+    "avatarFollow": "전체 아바타 사용",
+    "avatarLinkHint": "방문자의 브라우저가 이 주소를 직접 요청하므로 상대 서버에 방문자의 IP가 보입니다.",
+    "bio": "본문",
+    "bioPlaceholder": "제목 아래에 표시됩니다. 줄바꿈이 유지되며 언어별로 바뀌지 않습니다.",
+    "sections": "섹션",
+    "remove": "제거",
+    "emptyCard": "아직 데이터가 없습니다. 방문자에게는 이 카드가 보이지 않습니다.",
+    "editTab": "설정",
+    "previewTab": "미리보기",
+    "desktop": "데스크톱",
+    "phone": "휴대폰",
+    "library": {
+      "metrics": "숫자",
+      "charts": "차트",
+      "lists": "목록과 기간",
+      "bottom": "페이지 하단"
+    },
+    "hintDrag": "컴포넌트를 페이지로 끌어다 놓거나, 클릭해서 맨 아래에 추가하세요.",
+    "hintTap": "탭하면 페이지 맨 아래에 추가됩니다.",
+    "backToLibrary": "컴포넌트로 돌아가기",
+    "headHint": "페이지에서 제목, 본문, 프로필 이미지를 클릭해 수정합니다. 테마 버튼을 클릭하면 숨기거나 표시할 수 있습니다.",
+    "autoSnap": "자동 맞춤",
+    "freePlace": "자유 배치",
+    "themeButton": "테마 버튼",
+    "themeHide": "테마 버튼 숨기기",
+    "themeShow": "테마 버튼 표시(현재 방문자에게 보이지 않음)",
+    "metricCard": "지표 카드",
+    "template": "스타일",
+    "metricData": "표시할 데이터",
+    "addMetric": "값 하나 더 추가",
+    "widget": {
+      "stats": {
+        "name": "개요",
+        "desc": "월 지출과 주요 숫자"
+      },
+      "number": {
+        "name": "숫자",
+        "desc": "숫자 하나를 크게 표시"
+      },
+      "trend": {
+        "name": "추세",
+        "desc": "숫자와 스파크라인"
+      },
+      "compare": {
+        "name": "비교",
+        "desc": "작년 같은 기간과 비교"
+      },
+      "share": {
+        "name": "비중",
+        "desc": "월 지출에서 차지하는 비중"
+      },
+      "rows": {
+        "name": "여러 줄",
+        "desc": "숫자를 최대 4개까지 함께 표시"
+      },
+      "chart": {
+        "name": "막대 차트",
+        "desc": "월별 결제와 지출 추세"
+      },
+      "composition": {
+        "name": "구성",
+        "desc": "카테고리별 지출"
+      },
+      "treemap": {
+        "name": "트리맵",
+        "desc": "면적으로 지출 규모 표시"
+      },
+      "waterfall": {
+        "name": "월별 변동",
+        "desc": "추가, 인상, 해지된 금액"
+      },
+      "fx": {
+        "name": "통화",
+        "desc": "통화 비중과 환율 변동"
+      },
+      "timeline": {
+        "name": "타임라인",
+        "desc": "날짜별 결제"
+      },
+      "calendar": {
+        "name": "캘린더",
+        "desc": "결제가 일어나는 날"
+      },
+      "years": {
+        "name": "구독 연표",
+        "desc": "각 구독의 이용 기간"
+      },
+      "list": {
+        "name": "구독 목록",
+        "desc": "이용 중인 모든 구독"
+      },
+      "tenure": {
+        "name": "구독 기간",
+        "desc": "평균 및 가장 오래된 구독"
+      },
+      "changes": {
+        "name": "변경 내역",
+        "desc": "추가, 가격 변경, 중단"
+      },
+      "ended": {
+        "name": "해지됨",
+        "desc": "해지한 항목과 가격"
+      },
+      "lifetime": {
+        "name": "평생 이용",
+        "desc": "한 번 결제하는 구매"
+      },
+      "footer": {
+        "name": "푸터",
+        "desc": "프로젝트 이름과 버전"
+      },
+      "pile": {
+        "name": "아이콘 더미",
+        "desc": "페이지 하단에 떨어지는 아이콘"
+      },
+      "globe": {
+        "name": "지구본",
+        "desc": "이용 중인 구독의 지역"
+      }
+    }
+  },
+  "update": {
+    "current": "현재 버전",
+    "available": "업데이트 가능",
+    "check": "업데이트 확인",
+    "failed": "확인 실패",
+    "upToDate": "최신",
+    "title": "v{version}(으)로 업그레이드",
+    "copy": "명령어 복사",
+    "copied": "명령어를 복사했습니다",
+    "guide": "업그레이드 안내",
+    "notes": "릴리스 노트",
+    "howCloudflare": "내 저장소에서 업그레이드하세요. 새 릴리스를 병합하고 push하면 자동으로 다시 배포됩니다. 소스에서 배포했다면 배포 명령을 다시 실행하세요.",
+    "howNode": "서버에서 업그레이드하세요. 새 이미지나 릴리스를 받은 뒤 다시 시작하세요.",
+    "howInstaller": "서버에서 업그레이드하세요. 이 명령을 한 번 더 실행하세요.",
+    "howOther": "Calends를 배포한 곳에서 업그레이드하세요. 여기서는 바로 업데이트할 수 없습니다.",
+    "backup": "먼저 백업을 내보내세요.",
+    "fullNotes": "전체 릴리스 노트",
+    "allReleases": "모든 릴리스",
+    "auto": "자동 업데이트",
+    "updating": "업데이트 중…",
+    "rolledBackBadge": "복구됨",
+    "installNow": "v{version}으로 업데이트",
+    "confirm": "원장을 백업하고 v{version}을 설치한 뒤 잠시 재시작합니다. 계속할까요?",
+    "confirmOk": "지금 업데이트",
+    "building": "릴리스 패키지를 빌드하는 중입니다. 몇 분 후 다시 확인하세요.",
+    "recheck": "다시 확인",
+    "reconnecting": "서비스를 재시작하는 중… 새 버전의 응답을 기다리고 있습니다.",
+    "reloading": "v{version}으로 업데이트했습니다. 페이지를 새로 고치는 중…",
+    "stayOpen": "업데이트 동안 서비스가 잠시 중단됩니다.",
+    "rolledBack": "v{target} 업데이트에 실패해 원장을 유지한 채 v{from}으로 복구했습니다.",
+    "updateFailed": "업데이트에 실패했습니다.",
+    "enableInstaller": "아래 명령을 한 번 더 실행해 업그레이드하면 이후 설정에서 바로 업데이트할 수 있습니다.",
+    "basePathNote": "하위 경로(BASE_PATH) 배포는 사전 빌드 원클릭 업데이트를 지원하지 않습니다.",
+    "autoEnabled": "자동 업데이트를 켰습니다",
+    "autoDisabled": "자동 업데이트를 껐습니다",
+    "phase": {
+      "queued": "업데이트 준비 중…",
+      "checking": "릴리스 매니페스트 확인 중…",
+      "verifying": "서명 검증 중…",
+      "downloading": "패키지 다운로드 중…",
+      "stopping": "서비스 중지 중…",
+      "backing_up": "원장 백업 중…",
+      "installing": "v{version} 설치 중…",
+      "starting": "새 버전 시작 중…",
+      "verifying_health": "새 버전 확인 중…"
+    },
+    "cfConfig": "Cloudflare 자동 업데이트",
+    "cfConfigured": "설정됨",
+    "cfNotConfigured": "미설정",
+    "cfTitle": "Cloudflare 업데이트 설정",
+    "cfHint": "Workers Scripts: Edit 권한은 Cloudflare 계정 단위로 적용됩니다. D1 저장을 피하려면 Worker Secret CF_UPDATE_API_TOKEN을 설정하거나 전용 계정을 사용하고 수동 업데이트 후 폐기하세요.",
+    "cfAccountId": "Account ID",
+    "cfScriptName": "Worker 이름",
+    "cfToken": "API 토큰",
+    "cfTokenKept": "저장됨(비워 두면 유지)",
+    "cfSave": "확인 및 저장",
+    "cfSaved": "Cloudflare 업데이트 설정이 저장되었습니다",
+    "cfClear": "지우기",
+    "cfCleared": "Cloudflare 업데이트 설정이 삭제되었습니다",
+    "cfOpenConfig": "Cloudflare 토큰 설정",
+    "rollbackNow": "v{version}(으)로 롤백",
+    "rollbackConfirm": "Cloudflare Worker 트래픽을 v{version}(으)로 되돌릴까요?",
+    "rollbackDone": "v{version}(으)로 복원했습니다. 새로고침 중…"
+  },
+  "autobackup": {
+    "title": "자동 백업",
+    "off": "꺼짐",
+    "failed": "백업 실패",
+    "last": "마지막 백업",
+    "never": "아직 백업이 없습니다",
+    "runNow": "지금 백업",
+    "storage": "스토리지",
+    "kind": "백업 위치",
+    "endpoint": "엔드포인트",
+    "bucket": "버킷",
+    "folder": "폴더",
+    "kept": "저장됨",
+    "encryption": "암호화",
+    "passphrase": "암호 문구",
+    "confirm": "암호 문구 확인",
+    "mismatch": "암호 문구가 일치하지 않습니다",
+    "keep": "보관 개수",
+    "copies": {
+      "other": "개"
+    },
+    "save": "저장",
+    "switchTo": "{kind}(으)로 전환",
+    "remove": "제거",
+    "removed": "자동 백업을 제거했습니다",
+    "done": "백업했습니다"
+  }
+}

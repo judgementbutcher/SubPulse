@@ -1,0 +1,357 @@
+{
+  "note": {
+    "more": "すべて表示"
+  },
+  "renewal": {
+    "afterTrial": "トライアル終了後の初回請求",
+    "elapsed": "今期 {pct}% 経過",
+    "expires": "有効期限",
+    "dueToday": "本日満了",
+    "overdue": "期限超過"
+  },
+  "overlap": {
+    "title": "並行中",
+    "previous": "以前のプラン",
+    "until": "{date}まで\n{rel}"
+  },
+  "action": {
+    "edit": "編集",
+    "pause": "一時停止",
+    "resume": "再開",
+    "manage": "管理",
+    "share": "共有",
+    "copyImage": "画像としてコピー",
+    "renew": "更新する"
+  },
+  "toast": {
+    "resumed": "請求を再開しました",
+    "paused": "一時停止しました。今後の請求は予測に含まれません",
+    "imageCopied": "画像をコピーしました"
+  },
+  "snapshotRest": "ほか {count} 件",
+  "history": "履歴",
+  "field": {
+    "amount": "金額",
+    "cycle": "請求サイクル",
+    "category": "カテゴリ",
+    "method": "支払い方法",
+    "next": "次回請求",
+    "expiresHint": "この日より前に自動更新で請求されます",
+    "endedOn": "終了日",
+    "trialEnd": "トライアル終了",
+    "region": "地域",
+    "period": "契約期間",
+    "present": "現在",
+    "endedUnknown": "終了済み・終了日不明"
+  },
+  "up": {
+    "planned": "変更予定\n未確定",
+    "starting": "まもなく開始",
+    "changing": "今後の変更",
+    "effective": "適用日"
+  },
+  "plan": {
+    "drop": "切り替えない",
+    "droppedToast": "切り替えません。{date}以降に終了します",
+    "confirm": "切り替えを確定",
+    "confirmedToast": "切り替えを確定しました"
+  },
+  "intro": {
+    "title": "初回特典",
+    "price": "特典価格",
+    "until": "特典終了",
+    "then": "その後"
+  },
+  "share": {
+    "open": "シェアを見る",
+    "owner": "共有\n主催（{count}/{seats}）",
+    "member": "共有\n参加中",
+    "payTo": "支払い先",
+    "host": "主催者",
+    "unnamed": "名前なし",
+    "me": "自分"
+  },
+  "charges": {
+    "recentN": "最新 {count} 件のみ",
+    "addShort": "記録",
+    "title": "請求",
+    "paidOn": "{date} 支払い",
+    "add": "記録を追加（返金、調整、請求失敗、カード上の金額など）",
+    "head": {
+      "service": "サービス期間",
+      "paid": "支払日",
+      "original": "元の請求額"
+    },
+    "to": "{date} まで"
+  },
+  "stats": {
+    "spent": "累計支出",
+    "count": {
+      "other": "{count}件の請求"
+    },
+    "owned": "購入から",
+    "subscribed": "登録期間",
+    "yearsMonths": "{years}年{months}か月",
+    "years": {
+      "other": "{count}年"
+    },
+    "months": {
+      "other": "{count}か月"
+    },
+    "days": {
+      "other": "{count}日"
+    },
+    "gaps": {
+      "other": "{count}回中断"
+    },
+    "perMonth": "実質月額",
+    "spentThisYear": "今年の支出",
+    "allTime": "累計 {amount}"
+  },
+  "tab": {
+    "charges": "請求履歴\n{count}",
+    "details": "詳細"
+  },
+  "kpi": {
+    "noGaps": "中断なし",
+    "startedToday": "今日から",
+    "expectedMonthly": "月あたりの見込み",
+    "amortizedCost": "按分コスト",
+    "perMonthValue": "{amount}/月",
+    "perDay": "1日 {amount}",
+    "thisYearMonthly": "今年の月平均",
+    "averageMonthly": "平均 {amount}/月",
+    "dailyAmount": "{amount}/日"
+  },
+  "chart": {
+    "title": "1 回の請求\n{ccy}",
+    "all": "すべて",
+    "y1": "1 年",
+    "m6": "6 か月",
+    "period": "期間",
+    "converted": "換算",
+    "net": "返金後",
+    "average": "平均",
+    "method": "支払い",
+    "paidOn": "支払日",
+    "bucket": {
+      "m1": "各棒は1か月の合計",
+      "m3": "各棒は四半期の合計",
+      "m12": "各棒は1年の合計"
+    },
+    "regular": "通常価格",
+    "saved": "初回割引",
+    "unknownEnd": "終了日不明のため、グラフは確認済みの支払い対象期間のみ表示"
+  },
+  "ev": {
+    "next": "次回の引き落とし",
+    "gap": "中断",
+    "start": "登録",
+    "switch": "プラン変更",
+    "price": "価格改定",
+    "introEnd": "通常価格に戻る",
+    "paused": "一時停止",
+    "ended": "終了",
+    "ending": "終了予定",
+    "phases": "{count} 期間",
+    "more": "以前の {count} 件を表示",
+    "shareStart": "シェア開始",
+    "list": "リスト",
+    "trend": "推移"
+  },
+  "stop": {
+    "title": "停止と返金",
+    "type": "停止の種類",
+    "paidThrough": "当初の支払済み期間の終了日",
+    "loss": "−{money} ({days})"
+  },
+  "timeline": {
+    "planned": "予定"
+  },
+  "period": {
+    "paid": "今期",
+    "trial": "トライアル",
+    "bonus": "特典期間",
+    "since": "{date}から",
+    "sub": "サブスク期間",
+    "collect": "集金期間"
+  },
+  "transfer": {
+    "title": "譲渡",
+    "held": "保有",
+    "net": "正味コスト",
+    "included": "譲渡を含む",
+    "kind": {
+      "label": "種類",
+      "buy": "買付",
+      "sell": "売却"
+    },
+    "hint": {
+      "buy": "前の持ち主から引き継いだときに支払った金額（上乗せ分を含む）。実際に支払った額を入力します。",
+      "sell": "他の人に譲ったときに受け取った金額。実際に受け取った額を入力します。残りの期間は支払済み未使用として数えません。"
+    },
+    "paid": "支払額",
+    "received": "受取額",
+    "addTitle": "譲渡を記録",
+    "editTitle": "譲渡を編集",
+    "saved": "譲渡を保存しました",
+    "deleted": "この譲渡を削除",
+    "foot": "中古で引き継いだり譲ったりしたときに実際にやり取りしたお金。正味コストとキャッシュフローに含め、月額コスト・更新予測・請求件数には含めません。",
+    "add": "記録",
+    "none": "譲渡の記録はまだありません",
+    "netGain": "正味の収入",
+    "head": {
+      "date": "日付",
+      "amount": "金額",
+      "base": "{ccy} 換算"
+    }
+  },
+  "billing": {
+    "postpaid": "後払い",
+    "nextBill": "次回の請求"
+  },
+  "meters": {
+    "title": "使用量の詳細",
+    "add": "使用量を追加",
+    "manage": "指標",
+    "manageTitle": "使用量の指標",
+    "addTitle": "使用量を記録",
+    "editTitle": "記録を編集",
+    "name": "名前",
+    "unit": "単位",
+    "namePh": "例：電力量、走行距離、通信量",
+    "unitPh": "例：kWh、km、GB",
+    "usage": "期間の使用量",
+    "reading": "累積の読み値",
+    "kindFoot": "期間の使用量：毎回その期間に使った量を入力します。累積の読み値：メーターの値（走行距離計など）を入力し、使用量は前回との差で計算します。",
+    "linkGroup": "他のサブスクリプションの指標をリンク",
+    "linkFoot": "どのサブスクリプションから記録しても、データは1か所に保存されます。リンクを解除してもデータは残ります。",
+    "linkFrom": "リンク元：「{name}」",
+    "linkGone": "リンク元のサブスクリプションまたは指標が削除されたため、表示できるデータがありません。",
+    "unlink": "リンクを解除",
+    "asOf": "{date} 時点",
+    "newMeter": "指標を追加",
+    "suggest": "他のサブスクで使用",
+    "removeConfirm": "{names}を削除すると記録済みの値も消去されます。続けますか？",
+    "dupName": "指標名は重複できません",
+    "valuesFoot": "単価 = その期の実費 ÷ 使用量。後払いの請求は精算対象の期に計上します。",
+    "saved": "使用量を保存しました",
+    "readingValue": "読み値 {v}",
+    "head": {
+      "date": "日付",
+      "usage": "使用量"
+    },
+    "readingsCount": "{n} 件の記録",
+    "deleteReadings": "{n} 件の記録を削除",
+    "removeMeters": "指標と記録済みの値を削除",
+    "latest": "最新",
+    "latestOf": "{name}の最新",
+    "average": "1期あたり平均",
+    "avgPrice": "平均単価",
+    "totalLabel": "累計",
+    "periods": "{n} 期",
+    "noTrend": "この期間はデータが2期未満のため推移を表示できません",
+    "latestPrice": "最新 {v}",
+    "since": "{date} から"
+  },
+  "settlement": {
+    "allocationPending": "{date} の支払いのうち {amount} は、請求予定の計算範囲を超えているため未割り当てです。",
+    "due": "未払い",
+    "overdue": "延滞",
+    "partial": "一部支払済",
+    "prepaid": "前払い済",
+    "this": "この支払い",
+    "earliest": "最も古い未払い",
+    "owed": "未払い {count} 期"
+  },
+  "bundle": {
+    "title": "関連サブスクリプション（{count}）",
+    "parentMissing": "親が見つかりません",
+    "parentPeriod": "親の請求期間",
+    "modeFollow": "親に連動",
+    "modeIndependent": "独立サイクル",
+    "upcoming": "開始予定",
+    "withParent": "{name} に付帯",
+    "fromFree": "{name} の特典",
+    "fromAddon": "{name} の追加オプション",
+    "parentStatus": "親：{status}"
+  },
+  "perk": {
+    "title": "付帯特典（{count}）",
+    "titleShort": "付帯特典",
+    "addTitle": "特典を追加",
+    "editTitle": "特典を編集",
+    "name": "特典名",
+    "namePlaceholder": "例：Colab 月2000時間、API $200枠、半額クーポン",
+    "cycle": "周期",
+    "followParent": "メインプランに連動",
+    "from": "開始日",
+    "until": "有効期限",
+    "datesHint": "空欄の場合はメインプランの有効期間に従います。",
+    "used": "使用済み",
+    "markUsed": "使用済みにする",
+    "unmarkUsed": "未使用に戻す",
+    "activate": "関連プランとして登録",
+    "activated": "関連サブスクリプションを作成しました",
+    "saved": "特典を保存しました",
+    "foot": "枠・APIクレジット・割引資格などを記録します。請求や公開ページには影響しません。",
+    "none": "特典はありません",
+    "untilShort": "{date} まで",
+    "fromShort": "{date} から",
+    "status": {
+      "active": "有効",
+      "used": "使用済み",
+      "expired": "期限切れ",
+      "paused": "一時停止",
+      "ended": "終了"
+    },
+    "oneOff": "1回限り"
+  },
+  "resale": {
+    "title": "転売収入",
+    "add": "転売を記録",
+    "addShort": "転売",
+    "addTitle": "転売収入を記録",
+    "editTitle": "転売記録を編集",
+    "item": "特典・項目",
+    "itemPlaceholder": "例：Colab 2000時間、付帯メンバーシップ",
+    "customItem": "カスタム項目",
+    "received": "受取額",
+    "date": "受取日",
+    "forDate": "対象日",
+    "dateHint": "月や年をまたぐ後払いの場合は対象日を入力できます。為替とキャッシュフローは受取日基準です。",
+    "owner": "計上先",
+    "pickOwner": "計上先を選択",
+    "ownerHint": "無料付帯プランの転売収入は通常メインプランのコスト相殺に計上されます。",
+    "ownerAmbiguous": "この日付はプラン変更や連携解除をまたぐため、計上先を明示的に選択してください。",
+    "creditedTo": "転売 {amount}（{name} に計上）",
+    "kpiNote": "支払 {service}\n転売 {recovered}",
+    "saved": "転売記録を保存しました",
+    "evTitle": "転売収入",
+    "foot": "特典や無料付帯プランの転売収入を記録します。定価・MRR・公開ページには影響しません。",
+    "none": "転売記録はありません",
+    "count": "{count}件"
+  },
+  "renew": {
+    "title": "手動更新を記録",
+    "confirm": "更新を記録",
+    "saved": "更新を記録しました",
+    "payDate": "支払日",
+    "anchor": "起算日",
+    "anchorSub": "元の期限：{date}",
+    "anchorPayDate": "支払日から起算",
+    "anchorDue": "元の期限から継続",
+    "periods": "更新期間数",
+    "periodUnit": "期",
+    "paidAmount": "実支払額",
+    "notePlaceholder": "更新メモ（任意）",
+    "previewManual": "対象期間：{start} – {until}、次回期限：{due}",
+    "previewAuto": "対象期間：{start} – {until}、{due} から自動更新",
+    "previewLifetime": "{start} に買い切りへ移行し、以降の更新はありません",
+    "previewGap": "{duration}の空白期間（{from} – {to}）をタイムラインに破線で表示します"
+  },
+  "priceChange": {
+    "title": "予定されている価格改定",
+    "impact": "年間差額"
+  }
+}

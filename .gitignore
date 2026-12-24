@@ -1,0 +1,25 @@
+# Node / Web / Wrangler
+node_modules
+dist
+.wrangler
+.dev.vars
+*.local
+seed/
+local/
+.preview/
+/build
+
+# Android (Kotlin / Gradle)
+android/.gradle/
+android/.idea/
+android/local.properties
+android/**/build/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.claude/

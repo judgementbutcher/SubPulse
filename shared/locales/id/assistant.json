@@ -1,0 +1,316 @@
+{
+  "imagesSent": "{count} gambar terkirim",
+  "clearChatsHint": "Menghapus semua percakapan di server dan perangkat ini. Tidak bisa dibatalkan.",
+  "clearChats": "Hapus semua obrolan",
+  "clearChatsConfirm": "Hapus semua obrolan? Tidak bisa dibatalkan.",
+  "clearChatsDone": "Semua obrolan dihapus",
+  "title": "Asisten AI",
+  "backToAdd": "Kembali ke tambah langganan",
+  "new": "Obrolan baru",
+  "settings": "Pengaturan AI",
+  "toBottom": "Ke bawah",
+  "welcome": {
+    "variants": {
+      "v1": {
+        "title": "Kirim tagihan dan tangkapan layar di sini",
+        "body": "Tempel struk App Store, SMS tagihan, tangkapan layar langganan, atau teks apa pun. Saya akan membuat draf langganan untuk Anda konfirmasi. Anda juga bisa bertanya soal pengeluaran."
+      },
+      "v2": {
+        "title": "Ke mana uang Anda bulan ini?",
+        "body": "Tanyakan tagihan bulan ini, biaya yang paling besar, atau total pengeluaran tahun ini. Saya akan mencarinya di buku catatan Anda."
+      },
+      "v3": {
+        "title": "Ada notifikasi tagihan? Kirim saja",
+        "body": "Tempel notifikasi tagihan dari bank, dompet digital, atau operator. Saya akan mengenali langganan dan jumlahnya, lalu mencatatnya."
+      },
+      "v4": {
+        "title": "Satu tangkapan layar untuk satu halaman langganan",
+        "body": "Kirim tangkapan layar daftar langganan App Store atau halaman keanggotaan. Saya akan membuat draf terpisah untuk setiap langganan agar bisa Anda konfirmasi."
+      },
+      "v5": {
+        "title": "Harga naik? Beri tahu mulai kapan",
+        "body": "Katakan “Netflix jadi 17.99 mulai bulan depan”. Saya akan mengubah harga sejak tanggal itu. Tagihan sebelumnya tetap seperti semula."
+      },
+      "v6": {
+        "title": "Tidak ingin lanjut? Tinggal bilang",
+        "body": "Tidak memperpanjang, berhenti sekarang, atau akun diblokir penyedia: saya bisa membedakannya dan sekaligus mencatat pengembalian dana."
+      },
+      "v7": {
+        "title": "Saya hitungkan biaya paket bersama",
+        "body": "Berbagi paket keluarga? Beri tahu bagian tiap orang dan siapa yang sudah membayar. Saya akan mencatat anggota dan pembayaran agar sisa tagihan tiap orang terlihat jelas."
+      },
+      "v8": {
+        "title": "Menemukan tabel tagihan setahun?",
+        "body": "Tempel tabel tagihan bulanan. Saya akan membuat satu langganan per kolom dan mencatat jumlah aktual setiap bulan dalam riwayatnya."
+      },
+      "v9": {
+        "title": "Langganan mana yang bisa dihentikan?",
+        "body": "Tanyakan langganan yang tidak dipakai, duplikat, atau paling banyak naik harga. Saya akan mencarinya di catatan Anda dan membuat daftar yang bisa dibatalkan."
+      },
+      "v10": {
+        "title": "Apa saja tagihan minggu depan?",
+        "body": "Tanyakan tagihan beberapa hari ke depan atau sisa bulan ini. Saya akan mengurutkannya berdasarkan tanggal agar Anda bisa menyiapkan dana."
+      },
+      "v11": {
+        "title": "Langganan mata uang asing juga beres",
+        "body": "Harga toko Turki atau Nigeria tetap dicatat dalam mata uang aslinya. Saya konversi ke mata uang utama dengan kurs hari itu, dan bisa mencatat jumlah yang benar-benar ditagih ke kartu Anda."
+      },
+      "v12": {
+        "title": "Struk lewat email? Salin semuanya",
+        "body": "Tak perlu memilah detail struk Apple, Google, atau Spotify. Tempel seluruh email dan saya akan menemukan jumlah, siklus, serta tanggalnya."
+      },
+      "v13": {
+        "title": "Tambahkan langganan yang sudah bertahun-tahun",
+        "body": "Katakan “Sejak 2021, awalnya 8, sekarang 18”. Saya akan melengkapi riwayat harga agar total pengeluaran Anda akurat."
+      },
+      "v14": {
+        "title": "Berapa biaya langganan tahun ini?",
+        "body": "Tanyakan pengeluaran langganan tahun ini, tahun lalu, atau periode apa pun. Saya akan merincinya menurut kategori atau metode pembayaran."
+      },
+      "v15": {
+        "title": "Jangan lupa batalkan masa uji coba",
+        "body": "Beri tahu kapan masa uji coba berakhir. Saya akan mencatatnya agar Anda mendapat pengingat sebelum mulai berbayar."
+      },
+      "v16": {
+        "title": "Membayari orang lain? Tetap tercatat",
+        "body": "Beri tahu jika Anda membayar langganan untuk orang lain. Saya akan mencatat uang yang Anda bayarkan dan yang sudah dikembalikan secara terpisah."
+      },
+      "v17": {
+        "title": "Ganti wilayah atau paket?",
+        "body": "Pindah dari toko AS ke Turki, atau beralih ke paket keluarga? Beri tahu kapan. Saya akan melanjutkan dengan paket baru sambil menyimpan riwayat lama."
+      },
+      "v18": {
+        "title": "Tanya saja dengan santai",
+        "body": "“Langganan mana yang paling lama saya pakai?” “Kartu mana yang paling banyak ditagih?” Tinggal tanya, saya akan memeriksa catatan Anda."
+      },
+      "v19": {
+        "title": "Setiap perubahan perlu konfirmasi Anda",
+        "body": "Saya hanya membuat draf. Langganan baru, perubahan harga, dan pembatalan muncul sebagai kartu. Tidak ada yang disimpan sebelum Anda mengonfirmasi."
+      },
+      "v20": {
+        "title": "Mulai catatan Anda di sini",
+        "body": "Kirim struk, tangkapan layar, atau cukup ceritakan langganan Anda. Sisanya saya yang urus."
+      }
+    }
+  },
+  "suggest": {
+    "receipt": {
+      "title": "Tempel struk",
+      "hint": "App Store, Google Play, atau email tagihan",
+      "text": "Tolong catat struk ini sebagai langganan:\n"
+    },
+    "screenshot": {
+      "title": "Kirim tangkapan layar",
+      "hint": "Halaman langganan atau tagihan, bisa langsung ditempel",
+      "text": "Tolong kenali langganan di tangkapan layar ini:"
+    },
+    "month": {
+      "title": "Bulan ini bayar berapa?",
+      "hint": "Sisa tagihan bulan ini, urut tanggal",
+      "text": "Langganan apa saja yang masih akan ditagih bulan ini, dan totalnya berapa?"
+    },
+    "hikes": {
+      "title": "Apa yang naik harga?",
+      "hint": "Langganan yang naik harga dalam setahun terakhir",
+      "text": "Langganan apa saja yang naik harga dalam setahun terakhir, dan naik berapa?"
+    }
+  },
+  "placeholder": "Tempel teks atau tangkapan layar, atau tanyakan apa saja…",
+  "placeholderSetup": "Atur kunci API AI terlebih dahulu",
+  "addImage": "Tambah gambar",
+  "removeImage": "Hapus gambar",
+  "send": "Kirim",
+  "stop": "Berhenti",
+  "imageFailed": "Gagal membaca gambar",
+  "disclaimer": "Dibuat oleh AI. Periksa jumlah dan tanggal sebelum menambahkan.",
+  "thinking": "Berpikir…",
+  "thought": {
+    "other": "Berpikir selama {count} detik"
+  },
+  "stopped": "Dihentikan",
+  "copy": "Salin",
+  "copied": "Disalin",
+  "regenerate": "Buat ulang",
+  "retry": "Coba lagi",
+  "applied": "Sudah dicatat",
+  "tool": {
+    "running": "Berjalan",
+    "done": "Selesai",
+    "error": "Gagal",
+    "input": "Masukan",
+    "output": "Hasil"
+  },
+  "card": {
+    "draft": "Draf langganan",
+    "start": "Tanggal mulai",
+    "today": "Hari ini",
+    "next": "Tagihan berikutnya",
+    "add": "Tambah",
+    "confirm": "Konfirmasi",
+    "edit": "Edit dulu",
+    "dismiss": "Abaikan",
+    "dismissed": "Diabaikan",
+    "superseded": "Digantikan",
+    "added": "Ditambahkan",
+    "done": "Selesai",
+    "view": "Lihat",
+    "missing": "{fields} tidak terbaca, nilai bawaan dipakai, mohon periksa",
+    "sep": ", ",
+    "filled": "Ikon dan tautan dilengkapi dari App Store",
+    "pendingCount": {
+      "other": "{count} draf menunggu konfirmasi"
+    },
+    "applyAll": "Konfirmasi semua",
+    "history": "Riwayat tagihan",
+    "historyCount": "{count} tagihan",
+    "changes": "Pratinjau perubahan dan referensi",
+    "unverified": "Periksa hasil"
+  },
+  "error": {
+    "auth": "API Key tidak valid",
+    "balance": "Saldo akun AI tidak mencukupi",
+    "rate": "Terlalu banyak permintaan, coba lagi sebentar lagi",
+    "params": "Permintaan ditolak",
+    "server": "Layanan AI sedang bermasalah",
+    "network": "Gagal terhubung ke jaringan",
+    "config": "API Key belum diatur"
+  },
+  "setup": {
+    "title": "Pengaturan asisten AI",
+    "intro": "Menggunakan kunci API Anda sendiri; pemakaian ditagihkan langsung ke akun penyedia Anda.",
+    "keySaved": "Tersimpan ({hint}), biarkan kosong agar tidak berubah",
+    "baseHint": "Terisi otomatis dengan endpoint resmi; ubah jika memakai proxy atau relay.",
+    "model": "Model",
+    "modelHint": "Membaca gambar butuh model yang mendukung visi.",
+    "effort": "Tingkat berpikir",
+    "effort_none": "Mati",
+    "effort_noneHint": "Paling cepat, cukup untuk struk sederhana",
+    "effort_low": "Ringan",
+    "effort_lowHint": "Disarankan: cepat dan akurat",
+    "effort_high": "Mendalam",
+    "effort_highHint": "Lebih andal untuk tagihan rumit, lebih lambat",
+    "saved": "Tersimpan",
+    "clear": "Hapus Key",
+    "cleared": "API Key dihapus",
+    "cta": "Atur penyedia AI",
+    "ctaHint": "Cukup sekali; Key hanya disimpan di server Anda",
+    "privacy": "Kunci hanya disimpan di server Anda — tidak pernah dikirim ke browser atau dimasukkan ke cadangan. Teks dan gambar yang Anda kirim diteruskan ke penyedia AI yang dikonfigurasi melalui server Anda.",
+    "fetching": "Mengambil daftar model…",
+    "fetched": "{count} model tersedia.",
+    "fetchHint": "Isi Base URL dan API key, model yang tersedia akan dimuat otomatis.",
+    "noModels": "Layanan tidak mengembalikan daftar model. Kamu bisa mengetik namanya.",
+    "refresh": "Muat ulang",
+    "retry": "Coba lagi",
+    "manual": "Ketik manual",
+    "pickList": "Pilih dari daftar",
+    "notInList": "Tidak ada di daftar",
+    "getKey": "Dapatkan kunci di",
+    "provider": "Penyedia",
+    "group_major": "Penyedia utama",
+    "group_cn": "Tiongkok",
+    "group_gateway": "Gateway & lokal",
+    "group_custom": "Kustom",
+    "customOpenai": "Kustom (kompatibel OpenAI)",
+    "customAnthropic": "Kustom (kompatibel Anthropic)",
+    "keyOptional": "Opsional untuk layanan lokal",
+    "baseHintCustom": "Masukkan URL dasar API (biasanya diakhiri /v1).",
+    "baseResolved": "Jalur dilengkapi otomatis: {url}",
+    "probe": "Uji model",
+    "probeOk": "Terhubung — model merespons normal"
+  },
+  "f": {
+    "member": "Anggota",
+    "amount": "Jumlah",
+    "date": "Tanggal",
+    "paidUntil": "Lunas hingga",
+    "fee": "Iuran",
+    "joined": "Bergabung",
+    "left": "Keluar",
+    "contact": "Kontak",
+    "role": "Peran",
+    "seats": "Kursi (termasuk saya)",
+    "ownerName": "Pengelola",
+    "since": "Bersama sejak",
+    "newPrice": "Harga baru",
+    "from": "Tanggal berlaku",
+    "action": "Tindakan",
+    "kind": "Jenis",
+    "effect": "Dampak",
+    "name": "Nama",
+    "category": "Kategori",
+    "tags": "Tag",
+    "url": "Situs web",
+    "manage_url": "Tautan kelola",
+    "notes": "Catatan",
+    "method": "Metode pembayaran",
+    "region": "Wilayah",
+    "remind_days": "Ingatkan (hari sebelumnya)",
+    "end": "Tidak diperpanjang setelah",
+    "next_due": "Tagihan berikutnya",
+    "trial_end": "Uji coba berakhir",
+    "expires": "Layanan berakhir",
+    "price": "Harga",
+    "currency": "Mata uang",
+    "cycle": "Siklus tagihan",
+    "note": "Catatan",
+    "planned": "Rencana",
+    "phases": "Fase",
+    "payments": "Tagihan tercatat",
+    "spent": "Total pengeluaran",
+    "changes": "Kolom berubah",
+    "funding": "Dibayar dengan",
+    "bundle": "Tertaut ke",
+    "settled": "Jumlah terbayar"
+  },
+  "v": {
+    "exempt": "Tidak membayar",
+    "owner": "Saya pengelola",
+    "member": "Saya bergabung",
+    "unshare": "Berhenti berbagi",
+    "pause": "Jeda",
+    "cancel": "Batalkan langganan",
+    "reactivate": "Lanjutkan",
+    "charge": "Tagihan",
+    "deleteAll": "Menghapus langganan beserta semua tagihannya. Tidak dapat dibatalkan.",
+    "dateUnknown": "Tanggal tidak diketahui",
+    "terminate": "Dihentikan penyedia",
+    "unlinked": "Mandiri (tidak tertaut)"
+  },
+  "interrupted": "Balasan terputus sebelum selesai.",
+  "saveUnknown": "Tidak dapat memastikan apakah perubahan tersimpan. Periksa buku sebelum mencoba lagi.",
+  "savedUnverified": "Tersimpan, tetapi hasilnya tidak dapat diverifikasi. Periksa buku sebelum melanjutkan.",
+  "savedRefreshFailed": "Perubahan tersimpan, tetapi halaman gagal dimuat ulang. Muat ulang sebelum mengonfirmasi draf lain.",
+  "outcome": {
+    "partial": "Beberapa langkah belum selesai",
+    "limit": "Batas panggilan alat tercapai",
+    "review": "Draf belum disimpan. Tinjau draf yang siap dan langkah yang belum selesai sebelum melanjutkan."
+  },
+  "addAttachment": "Lampirkan gambar atau PDF",
+  "widget": {
+    "previewImage": "Pratinjau gambar",
+    "previewFile": "Pratinjau",
+    "collapse": "Tampilkan lebih sedikit",
+    "showAll": "Tampilkan semua {count}",
+    "spending": "Pengeluaran",
+    "overview": "Ringkasan buku",
+    "mrr": "Bulanan (MRR)",
+    "yearly": "Tahunan",
+    "active": "Aktif",
+    "monthReport": "Laporan bulanan",
+    "scopeReport": "Laporan cakupan",
+    "total": "Total",
+    "paid": "Dibayar",
+    "upcoming": "Mendatang",
+    "knownTotal": "Total diketahui",
+    "charges": "Tagihan",
+    "other": "Lainnya",
+    "incompleteFx": "Kurs belum lengkap",
+    "subscriptions": "Langganan",
+    "nextCharge": "Tagihan berikutnya",
+    "plan": "Paket saat ini",
+    "carpool": "Paket bersama",
+    "pendingDues": "Tagihan tertunda",
+    "nextCollection": "Penagihan berikutnya",
+    "settled": "Lunas"
+  }
+}

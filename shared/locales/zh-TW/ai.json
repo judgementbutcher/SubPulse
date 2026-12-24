@@ -1,0 +1,151 @@
+{
+  "title": "連接 AI 助手",
+  "newConnection": "新增連接",
+  "mcpUrl": "MCP 網址",
+  "urlCopied": "網址已複製",
+  "copy": "複製",
+  "copied": "已複製",
+  "copyFailed": "複製失敗",
+  "neverUsed": "從未使用",
+  "tokenPlaceholder": "<你的權杖>",
+  "connected": {
+    "other": "已連接\n{count} 個"
+  },
+  "noConnections": "還沒有連接的 AI 助理。",
+  "lastUsed": "最近使用 {time}",
+  "confirmRevoke": "撤銷「{name}」？使用它的 AI 助理會立即失去存取權限。",
+  "revoke": "撤銷",
+  "revoked": "已撤銷",
+  "agents": "支援的 AI 工具",
+  "tools": {
+    "other": "可用工具\n{count} 個"
+  },
+  "clientOther": "其他",
+  "scope": {
+    "write": "讀寫",
+    "read": "唯讀",
+    "label": "權限",
+    "writeDesc": "可以查詢和管理訂閱、扣款、收款、錢包、人員、分類及帳本設定。",
+    "readDesc": "只能查詢，不能修改任何資料。"
+  },
+  "created": {
+    "title": "權杖已建立",
+    "saved": "我已儲存",
+    "foot": "權杖只會顯示這一次，關閉後就無法再查看；遺失了就撤銷後重新建立。",
+    "tokenCopied": "權杖已複製"
+  },
+  "cancel": "取消",
+  "generate": "建立",
+  "name": "名稱",
+  "namePlaceholder": "要給哪個 AI 使用",
+  "pickClient": "選擇你的 AI 助理",
+  "tokensHint": "建議每個助理使用一個獨立的權杖，需要時可以單獨撤銷。",
+  "toolsHint": "AI 助理能對帳本做的事。唯讀權杖只能看到讀取類工具。",
+  "toolsRead": "讀取",
+  "toolsWrite": "修改",
+  "experimental": "實驗性",
+  "copiedWithToken": "已複製，已包含權杖",
+  "installIn": "新增到 {name}",
+  "createdAt": "建立於 {time}",
+  "where": {
+    "terminal": "在終端機中執行。",
+    "codex": "在終端機中執行。把 export 那一行加到 shell 設定檔裡，重新啟動後權杖仍然有效。",
+    "file": "新增到 {path}。",
+    "grokbot": "在 Grok Bot 開啟 設定 → Plugins，新增 MCP 伺服器，依下方填寫名稱、位址和請求標頭。Grok Bot 在雲端執行，位址需要公開網路可存取。",
+    "http": "任何支援 Streamable HTTP 的 MCP 用戶端都可以。下方是一則測試請求。",
+    "claude": "開啟 Claude 設定 → 連接器，新增自訂連接器，名稱填 Calends，網址填下面這行。",
+    "chatgpt": "開啟 ChatGPT 設定 → 應用程式 → 進階設定，開啟開發者模式後建立應用程式，名稱填 Calends，網址填下面這行。",
+    "antigravity": "在 Antigravity 的 MCP 伺服器管理中點「View raw config」，加入下面的設定。"
+  },
+  "via": {
+    "command": "終端機指令",
+    "install": "一鍵安裝",
+    "file": "設定檔",
+    "settings": "App 內設定",
+    "http": "任何用戶端"
+  },
+  "step": {
+    "token": "權杖",
+    "send": "傳給 {name}",
+    "add": "在 {name} 中新增",
+    "authorize": "授權",
+    "done": "完成",
+    "waiting": "等待授權",
+    "linked": "已連接 {name}"
+  },
+  "status": {
+    "on": "AI 存取已開啟",
+    "off": "AI 存取已關閉",
+    "onHint": "已授權的 AI 助理可依授權權限存取帳本。",
+    "offHint": "重新開啟前，所有 MCP 請求都會被拒絕。"
+  },
+  "promptLabel": "提示詞",
+  "copyConfigOnly": "只複製設定",
+  "configCopied": "設定已複製",
+  "agentPrompt": "請把我的 Calends 訂閱帳本接入為你的 MCP 伺服器，名稱叫 calends。{where}\n\n{code}\n\n設定好後呼叫 {verify} 工具驗證一下，再告訴我現在有幾個使用中的訂閱。",
+  "col": {
+    "name": "名稱",
+    "created": "建立",
+    "lastUsed": "最近使用",
+    "credential": "憑證"
+  },
+  "domain": {
+    "overview": "概覽與統計",
+    "subs": "訂閱與方案",
+    "charges": "扣款紀錄",
+    "wallet": "錢包與付款方式",
+    "people": "合租與代付",
+    "categories": "分類",
+    "settings": "設定",
+    "other": "其他",
+    "files": "檔案中心"
+  },
+  "skill": {
+    "title": "Agent Skill（Skills over MCP）",
+    "hint": "已隨 /mcp 原生提供，支援 SEP-2640 的用戶端會自動載入；其他用戶端可複製或下載 SKILL.md，讓外部 AI 更準確理解帳本規則。",
+    "copy": "複製 SKILL.md",
+    "download": "下載 SKILL.md",
+    "copied": "SKILL.md 已複製"
+  },
+  "oauth": {
+    "confirmRevoke": "撤銷「{name}」的授權？其存取權杖與重新整理權杖會立即失效。",
+    "title": "授權應用程式連線",
+    "subtitle": "「{name}」要求透過 MCP 存取你的 Calends 帳本。",
+    "clientLabel": "應用程式",
+    "callbackLabel": "回呼網址",
+    "dynamicClient": "動態註冊用戶端",
+    "customSchemeHint": "此應用程式使用自訂 URL 協議回呼（常見於 iOS/macOS 原生應用程式），請確認這是由你本人發起的請求。",
+    "deny": "拒絕",
+    "allow": "允許連線",
+    "approving": "授權中…",
+    "errorTitle": "無法完成授權",
+    "invalidRequest": "授權請求參數無效或不完整。",
+    "loadFailed": "無法驗證此授權請求，請稍後再試。",
+    "aiDisabled": "AI 連線目前已關閉，請先在 AI 連線頁面重新開啟。",
+    "readonly": "唯讀模式下無法進行 OAuth 授權。",
+    "backHome": "返回 Calends",
+    "returnToApp": "返回應用程式",
+    "err": {
+      "invalidClient": "此應用程式尚未註冊，或無法驗證其用戶端中繼資料。",
+      "invalidRedirect": "回呼網址與此應用程式已註冊的 redirect_uri 不符。",
+      "invalidTarget": "要求的 MCP 服務網址與目前的 Calends 執行個體不符。"
+    }
+  },
+  "agentPromptOAuth": "請把我的 Calends 訂閱帳本接入為你的 MCP 伺服器，名稱叫 calends。{where}\n\n{code}\n\n新增好後提醒我完成授權：{auth}\n\n授權後呼叫 {verify} 工具驗證一下，再告訴我現在有幾個使用中的訂閱。",
+  "auth": {
+    "claudeCode": "在 Claude Code 中輸入 /mcp，選擇 calends 並登入。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "codex": "第二行指令會開啟瀏覽器。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "cursor": "在 Cursor 設定的 MCP 清單中，點 calends 旁的登入按鈕。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "claude": "點「連接」。網頁、桌面和手機端共用這個連接器。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "chatgpt": "驗證方式選 OAuth，點「建立」。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "gemini": "在 Gemini CLI 中輸入 /mcp auth calends。瀏覽器開啟 Calends 授權頁後，點「允許接入」。",
+    "antigravity": "儲存後在 Antigravity 的 MCP 清單中登入 calends。瀏覽器開啟 Calends 授權頁後，點「允許接入」。"
+  },
+  "method": {
+    "label": "授權方式",
+    "oauth": "授權登入（OAuth）",
+    "oauthDesc": "在 AI 應用程式中開啟 Calends 授權頁，點「允許接入」就能連上，不用複製金鑰。需要應用程式支援，例如 Claude、ChatGPT、Cursor。",
+    "token": "權杖",
+    "tokenDesc": "產生一串金鑰，貼到 AI 應用程式的設定中，任何應用程式都能用。金鑰只顯示一次，需要自行妥善保管。"
+  }
+}
