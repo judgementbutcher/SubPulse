@@ -163,7 +163,7 @@ test('CSV 导出导入保留合同期，认不出的合同期在预览里拦下'
     ],
     methods: [],
   });
-  assert.match(csv.split('\n')[0], /Contract Start,Contract Term,Contract Renews,Contract Notice Days$/);
+  assert.match(csv.split('\n')[0], /Contract Start,Contract Term,Contract Renews,Contract Notice Days(,Manage URL,Datacenter,Plan to Drop,Remind Schedule)?$/);
   const result = prepareImport(readImportCsv(csv, [], '2026-11-19'), [], '2026-11-19');
   assert.deepEqual(result.issues, []);
   assert.deepEqual(

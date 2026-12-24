@@ -1,5 +1,6 @@
 import { validatePeopleAvatars } from './avatar.ts';
 import { CURRENCY_CODE, newShapeError } from './billing.ts';
+import { MAX_REMIND_DAY, MAX_REMIND_SCHEDULE_LEN, normalizeRemindSchedule, remindScheduleError } from './reminders.ts';
 // Ledger references and non-secret settings. Pure functions; no storage or platform APIs.
 import { categoryList, cleanCategories, renameInSubs, type Category } from './categories.ts';
 import { mergePeople, refsFor, syncPerson } from './people.ts';
@@ -46,6 +47,12 @@ export const SETTINGS_FIELDS = objectSchema({
     maximum: 365,
     description: 'Default reminder lead days; -1 disables reminders for subscriptions without their own.',
   },
+  remindSchedule: nullable({
+    type: 'array',
+    items: { type: 'integer', minimum: 0, maximum: MAX_REMIND_DAY },
+    maxItems: MAX_REMIND_SCHEDULE_LEN,
+    description: 'Default multi-node reminder lead days (e.g. [30, 7, 3, 0]); empty array disables reminders; null falls back to remindDays.',
+  }),
   notifyHour: { type: 'integer', minimum: 0, maximum: 23 },
   timezone: textSchema,
   monthlyDigest: { type: 'boolean' },
@@ -245,6 +252,10 @@ export function checkSettings(st: Pick<AppState, 'fx' | 'methods' | 'subscriptio
     throw new Error(t('mcp.error.invalidInput', { field: 'startPage' }));
   if (next.avatar && changed('avatar') && (!/^(https?:\/\/|data:image\/(png|jpeg|webp|gif|svg\+xml);base64,)/.test(next.avatar) || next.avatar.length > 300000))
     throw new Error(t('server.invalidAvatar'));
+  if (changed('remindSchedule')) {
+    const err = remindScheduleError(next.remindSchedule);
+    if (err) throw new Error(err);
+  }
 }
 export function settingsEdit(
   st: AppState,
@@ -258,6 +269,7 @@ export function settingsEdit(
   const patched = { ...DEFAULT_SETTINGS, ...applyFields(st.settings, normalized) };
   // 先校验本次改动（新加的非法值报错），再剔除早已失效的旧引用
   checkSettings(st, prev, patched);
+  if (patched.remindSchedule !== undefined) patched.remindSchedule = normalizeRemindSchedule(patched.remindSchedule);
   const settings = pruneSettingsRefs(patched, st.subscriptions, st.methods);
   if (switches.length) {
     const channels = channelsOf(settings);

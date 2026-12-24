@@ -212,6 +212,9 @@ const full = {
     ['forName'],
   ),
   remindDays: { type: 'integer', minimum: -1 },
+  remindSchedule: list({ type: 'integer', minimum: 0, maximum: 365 }),
+  datacenter: text,
+  planToDrop: bool,
   expires: {
     ...day,
     description: 'Deprecated legacy field; do not set for service expiry or end dates (use end, bonus, or chargeLeadDays instead). Omit or pass null.',

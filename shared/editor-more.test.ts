@@ -25,10 +25,11 @@ const empty: Subscription = {
   cycle: { unit: 'month', every: 1 },
 };
 const fields: Partial<Subscription>[] = [
-  { intro: { price: 1, until: '2026-11-01' } },
   { bonus: { from: '2026-11-01', until: '2026-12-01' } },
   { remindDays: 0 },
   { remindDays: -1 },
+  { remindSchedule: [30, 7, 3, 0] },
+  { remindSchedule: [] },
   { chargeLeadDays: 1 },
   { cancelLeadDays: 2 },
   { contract: { start: '2026-01-17', term: { unit: 'year', every: 1 } } },
@@ -50,10 +51,9 @@ test('existing subscription expands for every filled More field, but not default
     {},
     { url: ' ', manageUrl: '\t', icon: '', notes: ' ' },
     { chargeLeadDays: 0, cancelLeadDays: 0, transfers: [] },
-    { account: 'fiction@example.test', region: 'US', methodId: 'fictional-card', showOnPublic: true },
+    { account: 'fiction@example.test', region: 'US', methodId: 'fictional-card', intro: { price: 1, until: '2026-11-01' }, datacenter: 'Tokyo IIJ', planToDrop: true },
   ])
     assert.equal(editorMoreOpen({ ...empty, ...extra }, false), false, JSON.stringify(extra));
-  assert.equal(editorMoreOpen({ ...empty, showOnPublic: true }, false, true), true);
 });
 test('hidden lifetime/proxy fields do not force expansion and summaries share the same predicate', () => {
   const lifetime = { ...empty, cycle: { unit: 'lifetime', every: 1 } as const, intro: { price: 1, until: '2026-11-01' }, remindDays: 0, cancelLeadDays: 1 };

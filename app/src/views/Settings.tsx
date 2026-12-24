@@ -10,7 +10,8 @@ import { readImportFile } from '../import-file.ts';
 import { ImportSheet } from './ImportSheet.tsx';
 import { AutoBackupCell, UnlockSheet } from './AutoBackup.tsx';
 import { isEncryptedBackup, type EncryptedBackup } from '../../../shared/backup-crypto.ts';
-import { avatarOf, REMIND_DAYS, type AppState } from '../../../shared/types.ts';
+import { avatarOf, REMIND_DAYS, REMIND_SCHEDULE_NODES, type AppState } from '../../../shared/types.ts';
+import { normalizeRemindSchedule, REMIND_SCHEDULE_PRESETS } from '../../../shared/reminders.ts';
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
 import { Icon } from '../components/icons.tsx';
 import { ask, LoadFailed, Sheet } from '../components/overlays.tsx';
@@ -430,7 +431,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           )}
         </Group>
 
-        <Group title={t('settings.remind.title')}>
+        <Group title={t('settings.remind.title')} foot={t('settings.remind.scheduleFoot')}>
           <Cell label={t('settings.remind.lead')}>
             <Picker
               value={s.remindDays}
@@ -442,6 +443,55 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
               ariaLabel={t('settings.remind.lead')}
             />
           </Cell>
+          <Cell label={t('settings.remind.schedule')}>
+            <div className="bonus-quick" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className={`chip-btn ${s.remindSchedule == null ? 'on' : ''}`}
+                onClick={() => run(() => saveSettings({ remindSchedule: undefined }))}
+              >
+                {t('settings.remind.scheduleOff')}
+              </button>
+              {(
+                [
+                  ['presetVps', REMIND_SCHEDULE_PRESETS.vpsDomain],
+                  ['presetKeepAlive', REMIND_SCHEDULE_PRESETS.keepAlive],
+                  ['presetStandard', REMIND_SCHEDULE_PRESETS.standard],
+                ] as const
+              ).map(([k, list]) => {
+                const on = s.remindSchedule != null && s.remindSchedule.join(',') === list.join(',');
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`chip-btn ${on ? 'on' : ''}`}
+                    onClick={() => run(() => saveSettings({ remindSchedule: [...list] }))}
+                  >
+                    {t(`editor.remind.${k}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </Cell>
+          <div className="cell bonus-quick">
+            {REMIND_SCHEDULE_NODES.map((day) => {
+              const active = s.remindSchedule?.includes(day) ?? false;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  className={`chip-btn ${active ? 'on' : ''}`}
+                  onClick={() => {
+                    const base = s.remindSchedule ?? [];
+                    const next = active ? base.filter((x) => x !== day) : normalizeRemindSchedule([...base, day]) ?? [];
+                    run(() => saveSettings({ remindSchedule: next.length ? next : undefined }));
+                  }}
+                >
+                  {day === 0 ? t('editor.remind.dayChipZero') : t('editor.remind.dayChip', { count: day })}
+                </button>
+              );
+            })}
+          </div>
           <Cell label={t('settings.remind.hour')}>
             <Picker
               value={s.notifyHour}

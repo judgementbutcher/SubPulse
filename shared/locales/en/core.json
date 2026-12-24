@@ -52,6 +52,7 @@
     "paymentCurrency": "Payment currency must match the plan currency",
     "start": "Invalid start date",
     "cycle": "Invalid billing cycle",
+    "remindSchedule": "Invalid reminder schedule: up to 8 whole numbers from 0 to 365 days",
     "refundAmount": "Enter a positive refund amount and a valid currency",
     "refundDate": "Set a leave date; the refund date cannot precede joining",
     "funding": "Invalid split payment: use at least two different payment methods with non-zero amounts, and no single payment method on the same charge",

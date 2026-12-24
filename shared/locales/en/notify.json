@@ -1,6 +1,6 @@
 {
   "previewEmpty": "No reminders to send today.",
-  "appName": "Calends",
+  "appName": "SubPulse",
   "trial": {
     "sub": "Trial ends {when} ({date}), then {price}",
     "headline": "{name} trial ends {when}"
@@ -11,7 +11,11 @@
     "billHeadline": "{name} bills {when}: {price}",
     "manualTag": "Manual renewal",
     "manualHeadline": "{name} expires {when} (manual renewal, {price})",
-    "manualTodayHeadline": "{name} expires today — manual renewal ({price})"
+    "manualTodayHeadline": "{name} expires today — manual renewal ({price})",
+    "dropTag": "Plan to drop",
+    "dropSub": "Planned to drop: confirm cancellation or back up data before expiry",
+    "dropHeadline": "[Plan to drop] {name} expires {when} — confirm cancellation / backup",
+    "dropTodayHeadline": "[Plan to drop] {name} expires today — confirm cancellation / backup"
   },
   "ending": {
     "sub": "Ends {when}, won't renew",
@@ -72,7 +76,7 @@
     "intro": "At your current subscriptions, that is about {arr} a year."
   },
   "email": {
-    "open": "Open Calends",
+    "open": "Open SubPulse",
     "footer": "You can change the reminder time and lead days in Settings.",
     "why": "You're receiving this because email reminders are turned on in {app}.",
     "off": "To stop them, turn off the email channel in Settings → Notification channels.",
@@ -121,7 +125,7 @@
     "emailNotConfigured": "Email isn't set up on this server (needs the EMAIL binding and MAIL_FROM on Cloudflare, or SMTP_HOST for Docker / self-hosted). Use another channel or see the self-hosting guide.",
     "invalidEmail": "Invalid recipient email address"
   },
-  "sender": "Calends",
+  "sender": "SubPulse",
   "contract": {
     "sub": "Contract renews {when} ({date})",
     "endSub": "Contract ends {when} ({date})",

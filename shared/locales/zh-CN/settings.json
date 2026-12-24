@@ -44,6 +44,9 @@
   "remind": {
     "title": "提醒",
     "lead": "默认提前",
+    "schedule": "多节点分级提醒",
+    "scheduleOff": "沿用单次提前",
+    "scheduleFoot": "开启多节点后将按选定天数（如 30/7/3/0）分别触发提醒，覆盖上方单一提前天数。",
     "sameDay": "到期当天",
     "never": "不提醒",
     "hour": "发送时间",

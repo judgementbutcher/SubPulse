@@ -417,6 +417,12 @@ export interface Subscription extends RenewalRules {
   proxy?: Proxy;
   /** 提前几天提醒；空则用全局设置，-1 关闭 */
   remindDays?: number;
+  /** 多节点分级提醒天数（如 [30, 7, 3, 0]）；空数组 [] 表示关闭，优先级高于 remindDays */
+  remindSchedule?: number[];
+  /** 机房 / 运营商 / 节点备注（如 Tokyo IIJ、Giffgaff UK、Cloudflare） */
+  datacenter?: string;
+  /** 计划到期放生：到期提醒转为确认取消 / 备份数据警示 */
+  planToDrop?: boolean;
   /** 服务到期日（如域名）；与扣款日不同，自动续费可能提前若干天扣款 */
   expires?: string;
   /** 由阶段展开时带上：这一段只是计划 */
@@ -576,6 +582,8 @@ export interface Settings {
   defaultMethodId?: string;
   notifyEmail: string;
   remindDays: number;
+  /** 全局默认多节点分级提醒天数（如 [30, 7, 3, 0]）；设置后优先于 remindDays */
+  remindSchedule?: number[];
   notifyHour: number;
   timezone: string;
   monthlyDigest: boolean;
@@ -642,6 +650,9 @@ export const avatarOf = (s: Pick<Settings, 'avatar'>) => s.avatar || '/icons/log
 
 /** 提前几天提醒的可选值：设置页的默认与订阅自己的提醒共用；-1 表示关闭 */
 export const REMIND_DAYS = [0, 1, 2, 3, 5, 7, 14, 30] as const;
+
+/** 多节点分级提醒常用提前天数选项（按从远到近排） */
+export const REMIND_SCHEDULE_NODES = [90, 60, 30, 14, 7, 3, 1, 0] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   baseCurrency: 'USD',

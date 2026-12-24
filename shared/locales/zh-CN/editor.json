@@ -30,10 +30,22 @@
     "m1": "每月",
     "m3": "每季度",
     "m6": "每半年",
+    "d90": "每 90 天（保活）",
+    "d180": "每 180 天（保活）",
     "y1": "每年",
     "y2": "每两年",
+    "y3": "每三年",
+    "y5": "每五年",
+    "y10": "每十年",
     "lt": "买断",
     "custom": "自定义…"
+  },
+  "template": {
+    "label": "快速模板",
+    "regular": "常规订阅",
+    "vps": "VPS / 服务器",
+    "domain": "域名",
+    "sim": "手机卡保活"
   },
   "unit": {
     "label": "单位",
@@ -81,6 +93,10 @@
     "optional": "可选",
     "url": "网站",
     "manageUrl": "管理页",
+    "datacenter": "机房 / 运营商",
+    "datacenterPlaceholder": "如 Tokyo IIJ、Giffgaff UK、Cloudflare",
+    "planToDrop": "计划到期放生",
+    "planToDropHint": "到期提醒改为确认取消与备份数据，避免遗忘扣款",
     "icon": "图标",
     "auto": "自动",
     "showDomain": "公开页显示域名",
@@ -141,9 +157,10 @@
     "summaryLt": "关联订阅、链接、标签、备注"
   },
   "intro": {
-    "has": "有首期优惠",
-    "price": "优惠价",
-    "until": "优惠截止"
+    "has": "首期优惠价 → 续费原价",
+    "price": "首期优惠价",
+    "until": "优惠截止",
+    "preview": "{date} 起按 {price} 续费"
   },
   "bonus": {
     "has": "有赠送时长",
@@ -165,7 +182,15 @@
     "defaultNever": "默认（不提醒）",
     "sameDay": "到期当天",
     "before": "提前 {count} 天",
-    "never": "不提醒"
+    "never": "不提醒",
+    "schedule": "多节点提醒",
+    "scheduleHint": "按所选提前天数逐次提醒，例如 30/7/3/0 天",
+    "followGlobal": "跟随全局",
+    "presetVps": "30/7/3/0",
+    "presetKeepAlive": "14/7/3/0",
+    "presetStandard": "7/3/1/0",
+    "dayChip": "{count}天",
+    "dayChipZero": "当天"
   },
   "name": {
     "placeholder": "名称，或粘贴 App Store 链接",

@@ -315,6 +315,8 @@ export function Detail({
             )}
             {isPostpaid(cur) && <span className="badge">{t('detail.billing.postpaid')}</span>}
             {isManual(cur) && <span className="badge">{t('editor.renewal.manual')}</span>}
+            {sub.planToDrop && !isStopped(st) && <span className="dt-badge warn">{t('list.badge.planToDrop')}</span>}
+            {sub.datacenter && <span className="badge">{sub.datacenter}</span>}
             {sub.category && <CatChip cat={sub.category} />}
           </>
         }

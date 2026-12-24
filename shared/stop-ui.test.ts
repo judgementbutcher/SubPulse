@@ -20,7 +20,9 @@ import * as metrics from './metrics.ts';
 import * as fx from './fx.ts';
 import * as carpool from './carpool.ts';
 import { flatten, intlLocale, setLocale, t } from './i18n.ts';
-import { DEFAULT_SETTINGS, REMIND_DAYS, type Subscription } from './types.ts';
+import { DEFAULT_SETTINGS, REMIND_DAYS, REMIND_SCHEDULE_NODES, type Subscription } from './types.ts';
+import { normalizeRemindSchedule, REMIND_SCHEDULE_PRESETS } from './reminders.ts';
+import { applySubTemplate, isAssetLikeSub, SUB_TEMPLATES } from './templates.ts';
 
 const messages = {};
 for (const ns of ['core', 'common', 'editor', 'list', 'detail', 'overview', 'report'])
@@ -575,6 +577,12 @@ function editorRuntime(
       Pencil: 'Pencil',
       Plus: 'Plus',
       REMIND_DAYS,
+      REMIND_SCHEDULE_NODES,
+      REMIND_SCHEDULE_PRESETS,
+      normalizeRemindSchedule,
+      SUB_TEMPLATES,
+      applySubTemplate,
+      isAssetLikeSub,
       ClearablePreview: 'ClearablePreview',
       LinkInput: 'LinkInput',
       isDataIcon: () => false,

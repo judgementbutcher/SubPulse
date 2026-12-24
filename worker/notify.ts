@@ -26,6 +26,7 @@ import {
   type Runway,
 } from '../shared/billing.ts';
 import { contractEvents } from '../shared/contract.ts';
+import { effectiveRemindSchedule, matchesRemindDay } from '../shared/reminders.ts';
 import { resolveState } from '../shared/bundle.ts';
 import { toBaseOrNaN } from '../shared/fx.ts';
 import { billLabel, cnDate, money, monthLabel, relDays } from '../shared/format.ts';
@@ -124,7 +125,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
   for (const s of state.subscriptions) {
     const raw = rawById.get(s.id) ?? s;
     const st = effectiveStatus(s, today);
-    const remind = s.remindDays ?? settings.remindDays;
+    const eff = effectiveRemindSchedule(s, settings);
     // 合同续约（或到期）提醒只看合同期自己的提前天数，与扣款提醒互不影响
     const notice = Math.max(-1, ...phaseSubs(s).map((p) => p.contract?.noticeDays ?? -1));
     // 续约按续约日倒数，到期按合同最后一天倒数，与详情页的提醒日一致
@@ -144,10 +145,10 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
       });
       headline.push(t(end ? 'notify.contract.endHeadline' : 'notify.contract.headline', { name: s.name, when: relDays(d) }));
     }
-    if (remind < 0) continue;
+    if (eff.mode === 'off') continue;
     if (st === 'trial' && raw.status === 'trial' && raw.trialEnd) {
       const d = diffDays(today, raw.trialEnd);
-      if (d === remind || d === 1 || d === 0) {
+      if (matchesRemindDay(d, s, settings, { includeZero: true }) || (eff.mode === 'legacy' && d === 1)) {
         trials.push({
           title: s.name,
           sub: t('notify.trial.sub', { when: relDays(d), date: cnDate(raw.trialEnd), price: money(s.price, s.currency) }),
@@ -165,35 +166,39 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
     const md = manualDue(s, today);
     if (md) {
       const d = diffDays(today, md.date);
-      // 手动续订：按 remindDays 提前提醒（提前 > 1 天时前一天再提醒一次）+ 到期当天提醒一次；逾期后不反复轰炸
-      if (d === remind || (remind > 1 && d === 1) || d === 0) {
+      // 手动续订：按多节点 remindSchedule 或旧 remindDays 提醒（旧模式在到期当天再提醒一次）；逾期后不反复轰炸
+      if (matchesRemindDay(d, s, settings, { includeZero: true })) {
         const method = state.methods.find((m) => m.id === cur.methodId);
         const price = priceAt(cur, md.date);
         const conv = cur.currency !== base ? `≈ ${money(convert(price, cur.currency, base, fx), base)}` : undefined;
-        const manualTag = t('notify.renew.manualTag');
+        const drop = !!s.planToDrop;
+        const tag = drop ? t('notify.renew.dropTag') : t('notify.renew.manualTag');
         renew.push({
           title: s.name,
-          sub: [relDays(d), cnDate(md.date, true), manualTag, method?.name].filter(Boolean).join(' · '),
+          sub: [relDays(d), cnDate(md.date, true), tag, s.datacenter, method?.name, drop ? t('notify.renew.dropSub') : ''].filter(Boolean).join(' · '),
           amount: money(price, cur.currency),
           amountSub: conv,
-          tone: d === 0 ? 'warn' : undefined,
+          tone: drop || d === 0 ? 'warn' : undefined,
           icon: iconOf(s),
           days: d,
-          detail: [cnDate(md.date, true), manualTag, method?.name].filter(Boolean).join(' · '),
+          detail: [cnDate(md.date, true), tag, s.datacenter, method?.name].filter(Boolean).join(' · '),
+          note: drop ? t('notify.renew.dropSub') : undefined,
         });
         headline.push(
-          t(d === 0 ? 'notify.renew.manualTodayHeadline' : 'notify.renew.manualHeadline', {
-            name: s.name,
-            when: relDays(d),
-            price: money(price, cur.currency),
-          }),
+          drop
+            ? t(d === 0 ? 'notify.renew.dropTodayHeadline' : 'notify.renew.dropHeadline', { name: s.name, when: relDays(d) })
+            : t(d === 0 ? 'notify.renew.manualTodayHeadline' : 'notify.renew.manualHeadline', {
+                name: s.name,
+                when: relDays(d),
+                price: money(price, cur.currency),
+              }),
         );
       }
     } else if (!isManual(cur) && (st === 'active' || st === 'ending' || (postpaid && ['ended', 'terminated', 'paused'].includes(st)))) {
       const n = nextCharge(s, today);
       if (n) {
         const d = diffDays(today, n);
-        if (d === remind || (remind > 1 && d === 1)) {
+        if (matchesRemindDay(d, s, settings, { includeZero: !!s.planToDrop })) {
           const method = state.methods.find((m) => m.id === s.methodId);
           // 后付费账单按所用那一期计价
           // 分开记时按这期还没缴的部分
@@ -201,18 +206,24 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
             postpaid || isSeparate(cur) ? (chargesBetween(s, n, n, today).find((c) => !c.kind && !c.paidOn)?.amount ?? priceAt(s, n)) : priceAt(s, n);
           const conv = s.currency !== base ? `≈ ${money(convert(price, s.currency, base, fx), base)}` : undefined;
           const introEnds = !(s.intro && s.intro.until > n) && !!s.intro && diffDays(s.intro.until, n) < 40;
+          const drop = !!s.planToDrop;
+          const dropTag = drop ? t('notify.renew.dropTag') : '';
+          const note = drop ? t('notify.renew.dropSub') : introEnds ? t('notify.renew.introEnds') : undefined;
           renew.push({
             title: s.name,
-            sub: [relDays(d), cnDate(n, true), method?.name, introEnds ? t('notify.renew.introEnds') : ''].filter(Boolean).join(' · '),
+            sub: [relDays(d), cnDate(n, true), dropTag, s.datacenter, method?.name, note ?? ''].filter(Boolean).join(' · '),
             amount: money(price, s.currency),
             amountSub: conv,
+            tone: drop ? 'warn' : undefined,
             icon: iconOf(s),
             days: d,
-            detail: [cnDate(n, true), method?.name].filter(Boolean).join(' · '),
-            note: introEnds ? t('notify.renew.introEnds') : undefined,
+            detail: [cnDate(n, true), dropTag, s.datacenter, method?.name].filter(Boolean).join(' · '),
+            note,
           });
           headline.push(
-            t(postpaid ? 'notify.renew.billHeadline' : 'notify.renew.headline', { name: s.name, when: relDays(d), price: money(price, s.currency) }),
+            drop
+              ? t(d === 0 ? 'notify.renew.dropTodayHeadline' : 'notify.renew.dropHeadline', { name: s.name, when: relDays(d) })
+              : t(postpaid ? 'notify.renew.billHeadline' : 'notify.renew.headline', { name: s.name, when: relDays(d), price: money(price, s.currency) }),
           );
         }
       }
@@ -221,7 +232,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
       const deadline = renewalDates(s, today).cancelBy;
       if (deadline) {
         const d = diffDays(today, deadline);
-        if (d === remind || (remind > 1 && d === 1) || d === 0) {
+        if (matchesRemindDay(d, s, settings, { includeZero: true })) {
           cancellation.push({
             title: s.name,
             sub: t('core.renewal.cancelReminder', { date: cnDate(deadline, true) }),
@@ -234,12 +245,24 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         }
       }
     }
-    // 与续费提醒同一口径：按订阅或全局的提前天数，提前多天时前一天再提醒一次
+    // 与续费提醒同一口径：按多节点 remindSchedule 或订阅/全局提前天数
     if (s.end && st === 'ending') {
       const d = diffDays(today, s.end);
-      if (d === remind || (remind > 1 && d === 1)) {
-        ending.push({ title: s.name, sub: t('notify.ending.sub', { when: relDays(d) }), amount: cnDate(s.end), tone: 'muted', icon: iconOf(s), days: d });
-        headline.push(t('notify.ending.headline', { name: s.name, when: relDays(d) }));
+      if (matchesRemindDay(d, s, settings, { includeZero: !!s.planToDrop })) {
+        const drop = !!s.planToDrop;
+        ending.push({
+          title: s.name,
+          sub: drop ? t('notify.renew.dropSub') : t('notify.ending.sub', { when: relDays(d) }),
+          amount: cnDate(s.end),
+          tone: drop ? 'warn' : 'muted',
+          icon: iconOf(s),
+          days: d,
+        });
+        headline.push(
+          drop
+            ? t(d === 0 ? 'notify.renew.dropTodayHeadline' : 'notify.renew.dropHeadline', { name: s.name, when: relDays(d) })
+            : t('notify.ending.headline', { name: s.name, when: relDays(d) }),
+        );
       }
     }
   }

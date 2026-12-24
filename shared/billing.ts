@@ -22,6 +22,7 @@ import { isSettled, settle, type Period } from './receivables.ts';
 import { transferError } from './transfers.ts';
 import { meterError } from './meters.ts';
 import { perkError, resaleError } from './perks.ts';
+import { remindScheduleError } from './reminders.ts';
 import {
   availActiveDays,
   availCoversDay,
@@ -222,6 +223,10 @@ export function subError(s: Subscription, subs?: readonly Subscription[]): strin
   }
   if (!s.cycle || !['day', 'week', 'month', 'year', 'lifetime'].includes(s.cycle.unit) || !Number.isInteger(s.cycle.every) || !(s.cycle.every >= 1))
     return t('core.subError.cycle');
+  const remindErr = remindScheduleError(s.remindSchedule);
+  if (remindErr) return remindErr;
+  if (s.datacenter != null && typeof s.datacenter !== 'string') return t('mcp.error.invalidInput', { field: 'datacenter' });
+  if (s.planToDrop != null && typeof s.planToDrop !== 'boolean') return t('mcp.error.invalidInput', { field: 'planToDrop' });
   if (s.billing != null && s.billing !== 'postpaid') return t('mcp.error.invalidInput', { field: 'billing' });
   if (s.renewal != null && s.renewal !== 'manual') return t('mcp.error.invalidInput', { field: 'renewal' });
   if (s.settlement != null && s.settlement !== 'separate') return t('mcp.error.invalidInput', { field: 'settlement' });
@@ -303,6 +308,10 @@ function shapeIssues(s: Subscription): Array<[key: string, error: string]> {
     add('pauses', s.pauses, t('mcp.error.invalidInput', { field: 'pauses' }));
   if (!Array.isArray(s.tags) || s.tags.some((x) => typeof x !== 'string')) add('tags', s.tags, t('mcp.error.invalidInput', { field: 'tags' }));
   if (s.settlement != null && s.settlement !== 'separate') add('settlement', s.settlement, t('mcp.error.invalidInput', { field: 'settlement' }));
+  const remindErr = remindScheduleError(s.remindSchedule);
+  if (remindErr) add('remindSchedule', s.remindSchedule, remindErr);
+  if (s.datacenter != null && typeof s.datacenter !== 'string') add('datacenter', s.datacenter, t('mcp.error.invalidInput', { field: 'datacenter' }));
+  if (s.planToDrop != null && typeof s.planToDrop !== 'boolean') add('planToDrop', s.planToDrop, t('mcp.error.invalidInput', { field: 'planToDrop' }));
   for (const p of [s, ...(Array.isArray(s.phases) ? s.phases : [])]) {
     if (!p || typeof p !== 'object') {
       add('phase', p, t('mcp.error.invalidInput', { field: 'phases' }));

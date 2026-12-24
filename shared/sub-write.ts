@@ -18,6 +18,7 @@ import { bundleHistoryError, bundleLinkError, bundleLinksOf } from './bundle.ts'
 import { meterLinkError } from './meters.ts';
 import { cleanPerks, cleanResales, newResaleRefError } from './perks.ts';
 import { closePause, statusChangeError } from './phases.ts';
+import { normalizeRemindSchedule, remindScheduleError } from './reminders.ts';
 import type { AppState, Subscription } from './types.ts';
 
 export function validSub(s: Subscription, subs?: readonly Subscription[]): string | undefined {
@@ -98,6 +99,17 @@ export function prepareSubWrite(
     sub = normalizeManual(sub, sub);
   }
   if (sub.tags == null) sub = { ...sub, tags: [] };
+  if (sub.remindSchedule !== undefined && !remindScheduleError(sub.remindSchedule)) {
+    sub = { ...sub, remindSchedule: normalizeRemindSchedule(sub.remindSchedule) };
+  }
+  if (typeof sub.datacenter === 'string') {
+    const trimmed = sub.datacenter.trim();
+    sub = trimmed ? { ...sub, datacenter: trimmed } : (({ datacenter: _d, ...rest }) => rest)(sub);
+  }
+  if (sub.planToDrop === false) {
+    const { planToDrop: _p, ...rest } = sub;
+    sub = rest;
+  }
   if (Array.isArray(sub.perks)) sub = { ...sub, perks: cleanPerks(sub.perks) };
   if (Array.isArray(sub.resales)) sub = { ...sub, resales: cleanResales(sub.resales) };
   // 分开记的追踪起点在写入时定下来存好，之后不随今天移动（网页、MCP 新建与整条保存都经过这里）

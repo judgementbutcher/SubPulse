@@ -1,6 +1,6 @@
 {
   "previewEmpty": "今天没有要发送的提醒",
-  "appName": "订阅账本",
+  "appName": "SubPulse",
   "trial": {
     "sub": "试用 {when}结束（{date}），之后按 {price} 扣费",
     "headline": "{name} 试用{when}结束"
@@ -11,7 +11,11 @@
     "billHeadline": "{name} {when}出账单 {price}",
     "manualTag": "手动续订",
     "manualHeadline": "{name} {when}到期（手动续订，{price}）",
-    "manualTodayHeadline": "{name} 今日到期，需手动续订（{price}）"
+    "manualTodayHeadline": "{name} 今日到期，需手动续订（{price}）",
+    "dropTag": "计划放生",
+    "dropSub": "计划放生：请确认已取消续费或及时备份数据",
+    "dropHeadline": "【放生提醒】{name} {when}到期，请确认取消/备份",
+    "dropTodayHeadline": "【放生提醒】{name} 今日到期，请确认取消/备份"
   },
   "ending": {
     "sub": "{when}到期，不会自动续费",
@@ -63,7 +67,7 @@
     "intro": "照现在的订阅，一年约花 {arr}。"
   },
   "email": {
-    "open": "打开订阅账本",
+    "open": "打开 SubPulse",
     "footer": "提醒时间与提前天数可在「设置」中调整。",
     "why": "你收到这封邮件，是因为在{app}中开启了邮件提醒。",
     "off": "不想再收到，可在「设置 → 通知渠道」中关闭邮件。",
@@ -112,7 +116,7 @@
     "emailNotConfigured": "这台服务器没有配置邮件发送（Cloudflare 需 EMAIL 绑定和 MAIL_FROM；Docker / 自托管需配置 SMTP_HOST），请改用其他渠道，或参照自托管文档配置。",
     "invalidEmail": "收件邮箱格式不正确"
   },
-  "sender": "订阅账本",
+  "sender": "SubPulse",
   "contract": {
     "sub": "合同{when}续约（{date}）",
     "endSub": "合同{when}到期（{date}）",

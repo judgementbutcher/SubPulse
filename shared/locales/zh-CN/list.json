@@ -59,7 +59,8 @@
     "parallel": "并行",
     "included": "附赠",
     "addon": "加购",
-    "manual": "手动续订"
+    "manual": "手动续订",
+    "planToDrop": "计划放生"
   },
   "col": {
     "name": "订阅",

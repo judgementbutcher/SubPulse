@@ -27,13 +27,14 @@ import {
 import { bundleView, followsParent, hasAnyBundleLink, isFreeBundlePhase, linkableParents } from '../../../../shared/bundle.ts';
 import { cnDateFull, flow, money } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
-import { REMIND_DAYS, type Contract, type Cycle, type SubStatus, type Subscription } from '../../../../shared/types.ts';
+import { REMIND_DAYS, REMIND_SCHEDULE_NODES, type Contract, type Cycle, type SubStatus, type Subscription } from '../../../../shared/types.ts';
+import { normalizeRemindSchedule, REMIND_SCHEDULE_PRESETS } from '../../../../shared/reminders.ts';
+import { isAssetLikeSub } from '../../../../shared/templates.ts';
 import { DatePicker } from '../../components/DatePicker.tsx';
 import { CatIcon, PerkIcon, SubIcon } from '../../components/marks.tsx';
 import { Cell, Group } from '../../components/ui.tsx';
 import { Icon } from '../../components/icons.tsx';
 import { ClearablePreview, LinkInput, NoteInput, NumInput, Seg, Stepper, Toggle } from '../../components/inputs.tsx';
-import { isDomainCat } from '../../derive.ts';
 
 import { stopForm } from '../../../../shared/stop-form.ts';
 import { reactivate, syncPhase } from '../../../../shared/phases.ts';
@@ -194,7 +195,43 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
             </Cell>
           )}
           {f.cycle.unit !== 'lifetime' && (
-            <Cell label={t('editor.field.billing')}>
+            <>
+              <Cell
+                label={
+                  <span className="row" style={{ gap: 6 }}>
+                    <Icon name="leaf" /> {t('editor.intro.has')}
+                  </span>
+                }
+                sub={
+                  f.intro
+                    ? t('editor.intro.preview', {
+                        date: cnDateFull(f.intro.until),
+                        price: `${money(f.price, f.currency)}/${perLabel(f)}`,
+                      })
+                    : undefined
+                }
+              >
+                <Toggle
+                  label={t('editor.intro.has')}
+                  checked={!!f.intro}
+                  onChange={(v) =>
+                    up({
+                      intro: v ? { price: f.price, until: nthCharge(f.start, f.cycle, 1) } : undefined,
+                    })
+                  }
+                />
+              </Cell>
+              {f.intro && (
+                <>
+                  <Cell label={t('editor.intro.price')}>
+                    <NumInput ccy={f.currency} className="num" value={f.intro.price} onValue={(n) => up({ intro: { ...f.intro!, price: n ?? 0 } })} />
+                  </Cell>
+                  <Cell label={t('editor.intro.until')}>
+                    <DatePicker value={f.intro.until} onChange={(v) => up({ intro: { ...f.intro!, until: v ?? today } })} />
+                  </Cell>
+                </>
+              )}
+              <Cell label={t('editor.field.billing')}>
               <Seg
                 small
                 value={f.billing ?? 'prepaid'}
@@ -210,6 +247,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                 ]}
               />
             </Cell>
+            </>
           )}
           {f.cycle.unit !== 'lifetime' && f.billing !== 'postpaid' && f.settlement !== 'separate' && (
             <Cell label={t('editor.field.renewal')}>
@@ -322,6 +360,24 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
           onChange={(e) => up({ account: e.target.value || undefined })}
         />
       </Cell>
+      {isAssetLikeSub(f) && (
+        <>
+          <Cell label={t('editor.field.datacenter')}>
+            <input
+              value={f.datacenter ?? ''}
+              placeholder={t('editor.field.datacenterPlaceholder')}
+              onChange={(e) => up({ datacenter: e.target.value || undefined })}
+            />
+          </Cell>
+          <Cell label={t('editor.field.manageUrl')}>
+            <input
+              value={f.manageUrl ?? ''}
+              placeholder={t('editor.field.optional')}
+              onChange={(e) => up({ manageUrl: e.target.value || undefined })}
+            />
+          </Cell>
+        </>
+      )}
     </Group>
   );
 }
@@ -353,6 +409,11 @@ export function StatusFields({ context }: { context: ReturnType<typeof useEditor
       {!stop && f.status === 'paused' && (
         <Cell label={t('editor.field.pausedAt')}>
           <DatePicker value={f.pausedAt ?? pauseDay(f, today)} onChange={(v) => up({ pausedAt: v ?? pauseDay(f, today) })} />
+        </Cell>
+      )}
+      {!stop && (f.status === 'active' || f.status === 'trial') && (
+        <Cell label={t('editor.field.planToDrop')} sub={t('editor.field.planToDropHint')}>
+          <Toggle label={t('editor.field.planToDrop')} checked={!!f.planToDrop} onChange={(v) => up({ planToDrop: v || undefined })} />
         </Cell>
       )}
       {stop && <StopFields sub={bundleView(syncPhase(f, today), state.subscriptions)} today={today} value={stop} onChange={setStop} />}
@@ -614,36 +675,6 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
         )}
         {!lt && (
           <>
-            <Group title={t('editor.more.intro')}>
-              <Cell
-                label={
-                  <span className="row" style={{ gap: 6 }}>
-                    <Icon name="leaf" /> {t('editor.intro.has')}
-                  </span>
-                }
-              >
-                <Toggle
-                  checked={!!f.intro}
-                  onChange={(v) =>
-                    up({
-                      intro: v
-                        ? { price: f.price, until: nthCharge(f.start, f.cycle.unit === 'lifetime' ? { unit: 'year', every: 1 } : f.cycle, 1) }
-                        : undefined,
-                    })
-                  }
-                />
-              </Cell>
-              {f.intro && (
-                <>
-                  <Cell label={t('editor.intro.price')}>
-                    <NumInput ccy={f.currency} className="num" value={f.intro.price} onValue={(n) => up({ intro: { ...f.intro!, price: n ?? 0 } })} />
-                  </Cell>
-                  <Cell label={t('editor.intro.until')}>
-                    <DatePicker value={f.intro.until} onChange={(v) => up({ intro: { ...f.intro!, until: v ?? today } })} />
-                  </Cell>
-                </>
-              )}
-            </Group>
             <Group title={t('editor.more.bonus')} foot={f.bonus ? t('editor.bonus.resume', { date: cnDateFull(f.bonus.until) }) : undefined}>
               <Cell
                 label={
@@ -728,7 +759,7 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                 ))}
             </Group>
             <ContractFields f={f} up={up} today={today} />
-            <Group title={t('editor.more.remind')}>
+            <Group title={t('editor.more.remind')} foot={t('editor.remind.scheduleHint')}>
               <Cell
                 label={
                   <span className="row" style={{ gap: 6 }}>
@@ -737,8 +768,8 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                 }
               >
                 <Picker
-                  value={f.remindDays == null ? '' : String(f.remindDays)}
-                  onChange={(v) => up({ remindDays: v === '' ? undefined : Number(v) })}
+                  value={f.remindSchedule != null ? '' : f.remindDays == null ? '' : String(f.remindDays)}
+                  onChange={(v) => up({ remindDays: v === '' ? undefined : Number(v), remindSchedule: undefined })}
                   options={[
                     {
                       value: '',
@@ -755,6 +786,60 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                   ariaLabel={t('editor.more.remind')}
                 />
               </Cell>
+              <div className="cell bonus-quick">
+                <button
+                  type="button"
+                  className={`chip-btn ${f.remindSchedule == null && f.remindDays == null ? 'on' : ''}`}
+                  onClick={() => up({ remindSchedule: undefined, remindDays: undefined })}
+                >
+                  {t('editor.remind.followGlobal')}
+                </button>
+                {(
+                  [
+                    ['presetVps', REMIND_SCHEDULE_PRESETS.vpsDomain],
+                    ['presetKeepAlive', REMIND_SCHEDULE_PRESETS.keepAlive],
+                    ['presetStandard', REMIND_SCHEDULE_PRESETS.standard],
+                  ] as const
+                ).map(([k, list]) => {
+                  const on = f.remindSchedule != null && f.remindSchedule.join(',') === list.join(',');
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      className={`chip-btn ${on ? 'on' : ''}`}
+                      onClick={() => up({ remindSchedule: [...list], remindDays: undefined })}
+                    >
+                      {t(`editor.remind.${k}`)}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={`chip-btn ${f.remindSchedule != null && f.remindSchedule.length === 0 ? 'on' : ''}`}
+                  onClick={() => up({ remindSchedule: [], remindDays: undefined })}
+                >
+                  {t('editor.remind.never')}
+                </button>
+              </div>
+              <div className="cell bonus-quick">
+                {REMIND_SCHEDULE_NODES.map((day) => {
+                  const active = f.remindSchedule?.includes(day) ?? false;
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      className={`chip-btn ${active ? 'on' : ''}`}
+                      onClick={() => {
+                        const base = f.remindSchedule ?? [];
+                        const next = active ? base.filter((x) => x !== day) : normalizeRemindSchedule([...base, day]) ?? [];
+                        up({ remindSchedule: next, remindDays: undefined });
+                      }}
+                    >
+                      {day === 0 ? t('editor.remind.dayChipZero') : t('editor.remind.dayChip', { count: day })}
+                    </button>
+                  );
+                })}
+              </div>
             </Group>
           </>
         )}
@@ -792,15 +877,21 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
           <Cell label={t('editor.field.url')}>
             <input value={f.url ?? ''} onChange={(e) => up({ url: val(e) || undefined })} />
           </Cell>
-          <Cell label={t('editor.field.manageUrl')}>
-            <input value={f.manageUrl ?? ''} placeholder={t('editor.field.optional')} onChange={(e) => up({ manageUrl: val(e) || undefined })} />
-          </Cell>
-          <IconField f={f} up={up} pick={iconPick} />
-          {isDomainCat(f.category) && (
-            <Cell label={t('editor.field.showDomain')} sub={t(f.showOnPublic ? 'editor.field.showDomainOn' : 'editor.field.showDomainOff')}>
-              <Toggle label={t('editor.field.showDomain')} checked={!!f.showOnPublic} onChange={(v) => up({ showOnPublic: v || undefined })} />
-            </Cell>
+          {!isAssetLikeSub(f) && (
+            <>
+              <Cell label={t('editor.field.manageUrl')}>
+                <input value={f.manageUrl ?? ''} placeholder={t('editor.field.optional')} onChange={(e) => up({ manageUrl: val(e) || undefined })} />
+              </Cell>
+              <Cell label={t('editor.field.datacenter')}>
+                <input
+                  value={f.datacenter ?? ''}
+                  placeholder={t('editor.field.datacenterPlaceholder')}
+                  onChange={(e) => up({ datacenter: val(e) || undefined })}
+                />
+              </Cell>
+            </>
           )}
+          <IconField f={f} up={up} pick={iconPick} />
         </Group>
         <Group title={t('editor.group.tags')}>
           <Cell label={t('editor.more.tags')}>

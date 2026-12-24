@@ -36,8 +36,13 @@ export const CYCLES: Array<[string, Cycle]> = [
   ['m1', { unit: 'month', every: 1 }],
   ['m3', { unit: 'month', every: 3 }],
   ['m6', { unit: 'month', every: 6 }],
+  ['d90', { unit: 'day', every: 90 }],
+  ['d180', { unit: 'day', every: 180 }],
   ['y1', { unit: 'year', every: 1 }],
   ['y2', { unit: 'year', every: 2 }],
+  ['y3', { unit: 'year', every: 3 }],
+  ['y5', { unit: 'year', every: 5 }],
+  ['y10', { unit: 'year', every: 10 }],
 ];
 /** 周期选项的文字（w1、m1……lt、custom） */
 export const cycleName = (k: string) => t(`editor.cycle.${k}`);

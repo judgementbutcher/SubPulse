@@ -22,11 +22,11 @@ export const SYNC_SETTINGS: readonly string[] = [
   'weekStart',
   'timezone',
   'remindDays',
+  'remindSchedule',
   'notifyHour',
   'monthlyDigest',
   'displayName',
   'avatar',
-  'publicHidden',
 ];
 const SYNC_SETTINGS_SET = new Set(SYNC_SETTINGS);
 export const isSyncedSetting = (k: string) => SYNC_SETTINGS_SET.has(k);
@@ -53,7 +53,9 @@ export const PATCH_FIELDS = {
     methodId: 'method',
     region: 'region',
     remindDays: 'remind_days',
-    showOnPublic: 'show_on_public',
+    remindSchedule: 'remind_schedule',
+    datacenter: 'datacenter',
+    planToDrop: 'plan_to_drop',
     account: 'account',
     notes: 'notes',
     expires: 'expires',

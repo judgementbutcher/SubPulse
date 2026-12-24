@@ -11,6 +11,7 @@ import {
   phaseSubs,
   uid,
 } from '../../shared/billing.ts';
+import { MAX_REMIND_DAY, MAX_REMIND_SCHEDULE_LEN, normalizeRemindSchedule, remindScheduleError } from '../../shared/reminders.ts';
 import {
   editPhase,
   removePhase,
@@ -174,6 +175,15 @@ export const create_subscription: Tool = {
       },
       region: { type: 'string', description: 'ISO country code for region-priced stores (App Store TR, NG…).' },
       url: { type: 'string' },
+      manage_url: { type: 'string', description: 'Direct renewal / account management URL.' },
+      datacenter: { type: 'string', description: 'Datacenter, node, carrier, or registrar note (e.g. Tokyo IIJ, Giffgaff UK, Cloudflare).' },
+      plan_to_drop: { type: 'boolean', description: 'Mark as planned to drop at expiry; reminders warn to confirm cancellation / back up data.' },
+      remind_schedule: {
+        type: 'array',
+        items: { type: 'integer', minimum: 0, maximum: MAX_REMIND_DAY },
+        maxItems: MAX_REMIND_SCHEDULE_LEN,
+        description: 'Multi-stage reminder lead days (e.g. [30, 7, 3, 0]). Empty array disables reminders.',
+      },
       icon: { type: 'string', description: ICON_DESCRIPTION },
       notes: { type: 'string' },
       perks: PERKS_INPUT,
@@ -265,6 +275,10 @@ export const create_subscription: Tool = {
       : undefined;
     const freeBundle = isFreeBundlePhase({ bundle, price, intro });
     const perks = perksInput(st, a.perks);
+    const remindErr = remindScheduleError(a.remind_schedule);
+    if (remindErr) throw new Error(remindErr);
+    const remindSchedule = a.remind_schedule === undefined ? undefined : normalizeRemindSchedule(a.remind_schedule);
+    const datacenter = str(a.datacenter)?.trim() || undefined;
     let sub: Subscription = {
       // 确认草稿时沿用草稿里生成的 id，后续基于它的草稿（合租、成员）才能对上
       id: str(a.id) && !st.subscriptions.some((s) => s.id === str(a.id)) ? str(a.id)! : uid(),
@@ -286,6 +300,10 @@ export const create_subscription: Tool = {
       methodId: a.method === null ? undefined : a.method !== undefined ? methodRef(st, a.method) : freeBundle ? undefined : st.settings.defaultMethodId,
       region: str(a.region)?.toUpperCase(),
       url: str(a.url) ?? service?.url,
+      manageUrl: str(a.manage_url),
+      datacenter,
+      ...(a.plan_to_drop === true ? { planToDrop: true as const } : {}),
+      ...(remindSchedule !== undefined ? { remindSchedule } : {}),
       icon: service?.icon ?? iconInput(a.icon),
       notes: str(a.notes),
       account,
@@ -490,6 +508,14 @@ export const update_subscription: Tool = {
         tags: { type: 'array', items: { type: 'string' } },
         url: { type: 'string' },
         manage_url: { type: 'string' },
+        datacenter: { type: 'string', description: 'Datacenter, node, carrier, or registrar note; empty string clears.' },
+        plan_to_drop: { type: 'boolean', description: 'Mark as planned to drop at expiry; false clears.' },
+        remind_schedule: {
+          type: ['array', 'null'],
+          items: { type: 'integer', minimum: 0, maximum: MAX_REMIND_DAY },
+          maxItems: MAX_REMIND_SCHEDULE_LEN,
+          description: 'Multi-stage reminder lead days (e.g. [30, 7, 3, 0]); [] disables reminders; null restores remind_days / global default.',
+        },
         notes: { type: 'string' },
         account: { type: 'string', description: 'Login account (email / phone / username).' },
         method: { type: ['string', 'null'], description: 'Payment method id or name.' },
@@ -560,6 +586,17 @@ export const update_subscription: Tool = {
     if ('tags' in set) put('tags', Array.isArray(set.tags) ? set.tags.map(String) : []);
     if ('url' in set) put('url', str(set.url));
     if ('manage_url' in set) put('manageUrl', str(set.manage_url), 'manage_url');
+    if ('datacenter' in set) put('datacenter', str(set.datacenter)?.trim() || undefined);
+    if ('plan_to_drop' in set) put('planToDrop', set.plan_to_drop === true ? true : undefined, 'plan_to_drop');
+    if ('remind_schedule' in set) {
+      if (set.remind_schedule == null) {
+        put('remindSchedule', undefined, 'remind_schedule');
+      } else {
+        const err = remindScheduleError(set.remind_schedule);
+        if (err) throw new Error(err);
+        put('remindSchedule', normalizeRemindSchedule(set.remind_schedule), 'remind_schedule');
+      }
+    }
     if ('notes' in set) put('notes', str(set.notes));
     if ('account' in set) put('account', str(set.account));
     if ('method' in set) put('methodId', methodRef(st, set.method), 'method');

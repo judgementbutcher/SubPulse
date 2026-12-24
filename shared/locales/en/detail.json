@@ -40,6 +40,9 @@
     "endedOn": "Ended on",
     "trialEnd": "Trial ends",
     "region": "Region",
+    "datacenter": "Datacenter / Carrier",
+    "planToDrop": "At expiry",
+    "planToDropValue": "Plan to drop (remind to cancel / back up)",
     "period": "Subscribed",
     "present": "present",
     "endedUnknown": "Ended; date unknown"

@@ -36,7 +36,7 @@ export interface SyncOp {
 
 export type OpResult = { ok: true; rotate?: boolean } | { ok: false; code: RejectCode; detail: string };
 
-const GENERIC = ['noop', 'patch', 'create', 'delete', 'replace', 'set_member', 'fx_fill', 'import_ledger'];
+const GENERIC = ['noop', 'patch', 'create', 'delete', 'replace', 'fx_fill', 'import_ledger'];
 
 /**
  * 可作为同步意图的写工具：sync-design 4.2 的显式清单。新增 MCP 写工具不会自动进入同步；
@@ -77,10 +77,11 @@ export function privateSettingsArg(a: unknown): string | undefined {
 
 /** update_subscription 的 set 键 → 订阅文档字段 */
 const SUB_SET_KEYS: Record<string, string> = {
-  show_on_public: 'showOnPublic',
   manage_url: 'manageUrl',
   method: 'methodId',
   remind_days: 'remindDays',
+  remind_schedule: 'remindSchedule',
+  plan_to_drop: 'planToDrop',
   next_due: 'nextDue',
   trial_end: 'trialEnd',
 };
@@ -155,7 +156,7 @@ export const OP_VERSIONS: Record<string, [number, number]> = Object.fromEntries(
  * 其余（名称、分类、标签、公开页开关，以及支付方式的 logoWide、order）必须给具体值，null 先判 invalid
  */
 const NULLABLE = {
-  sub: ['icon', 'url', 'manageUrl', 'methodId', 'region', 'remindDays', 'account', 'notes', 'expires', 'trialEnd', 'chargeLeadDays', 'cancelLeadDays'],
+  sub: ['icon', 'url', 'manageUrl', 'datacenter', 'planToDrop', 'methodId', 'region', 'remindDays', 'remindSchedule', 'account', 'notes', 'expires', 'trialEnd', 'chargeLeadDays', 'cancelLeadDays'],
   method: ['color', 'region', 'notes', 'lowRunwayDays', 'brand', 'logo', 'bank', 'network', 'phone', 'url', 'balanceExpires'],
 } as const;
 
@@ -163,7 +164,7 @@ const NULLABLE = {
 const SUB_DEFAULTS: Record<string, unknown> = { chargeLeadDays: 0, cancelLeadDays: 0 };
 
 /** 订阅补丁清空时传给 update_subscription 的值：文本字段的 schema 只收字符串（空串 = 清除） */
-const SUB_CLEAR: Record<string, unknown> = { ...SUB_DEFAULTS, url: '', manageUrl: '', notes: '', account: '', region: '' };
+const SUB_CLEAR: Record<string, unknown> = { ...SUB_DEFAULTS, url: '', manageUrl: '', datacenter: '', planToDrop: false, notes: '', account: '', region: '' };
 
 export function parseOpName(name: unknown): { base: string; version: number } | undefined {
   const m = typeof name === 'string' ? name.match(/^([a-z_]+)@(\d+)$/) : null;
@@ -271,8 +272,6 @@ export class SyncExec {
         return this.remove(op, today);
       case 'replace':
         return this.replace(op);
-      case 'set_member':
-        return this.setMember(op);
       case 'fx_fill':
         return this.fxFill(op);
       case 'import_ledger':
@@ -641,19 +640,6 @@ export class SyncExec {
     if (cur !== undefined && norm(cur) === norm(k.kind === 'kv' && k.id === 'settings' ? projectSettings(op.doc as Record<string, unknown>) : op.doc))
       return OK;
     return this.writeDoc(k.kind, k.id, op.doc, op.at!.date!);
-  }
-
-  // —— set_member@1：集合字段加减成员（publicHidden） ——
-
-  private async setMember(op: SyncOp): Promise<OpResult> {
-    if (op.target !== 'kv/settings' || op.field !== 'publicHidden' || (typeof op.add !== 'string') === (typeof op.remove !== 'string'))
-      return reject('invalid', 'set_member');
-    const s = this.settings();
-    const list = Array.isArray(s.publicHidden) ? (s.publicHidden as string[]) : [];
-    const next = op.add ? (list.includes(op.add) ? list : [...list, op.add]) : list.filter((x) => x !== op.remove);
-    if (next === list || next.length === list.length) return OK;
-    this.store.apply({ upserts: [], deletes: [], kv: [{ key: 'settings', value: JSON.stringify({ ...s, publicHidden: next }) }] });
-    return OK;
   }
 
   // —— fx_fill@1：补一天历史汇率，同日期服务器胜 ——

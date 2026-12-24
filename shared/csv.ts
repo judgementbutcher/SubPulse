@@ -1,5 +1,6 @@
 import type { AppState, Contract, Cycle, MethodKind, PaymentMethod, Subscription } from './types.ts';
 import { isManual, manualDueOf, phaseSubs, uid } from './billing.ts';
+import { normalizeRemindSchedule } from './reminders.ts';
 import { t } from './i18n.ts';
 
 export function parseCsv(text: string): string[][] {
@@ -70,6 +71,7 @@ export function exportCycle(c: Cycle): string {
 export function exportSubscriptionsCsv(state: Pick<AppState, 'subscriptions' | 'methods'>): string {
   const head = ['Name', 'Currency', 'Price', 'Category', 'Cycle', 'Starts', 'Ends', 'Tags', 'Payment Account', 'URL', 'Notes', 'Renewal', 'Next Due'];
   const contractHead = ['Contract Start', 'Contract Term', 'Contract Renews', 'Contract Notice Days'];
+  const assetHead = ['Manage URL', 'Datacenter', 'Plan to Drop', 'Remind Schedule'];
   const rows = state.subscriptions.map((x) => {
     const last = phaseSubs(x).at(-1) ?? x;
     const due = isManual(last) ? (manualDueOf(last) ?? '') : '';
@@ -91,9 +93,13 @@ export function exportSubscriptionsCsv(state: Pick<AppState, 'subscriptions' | '
       x.contract ? exportCycle(x.contract.term) : '',
       x.contract ? (x.contract.renew === 'none' ? 'No' : 'Yes') : '',
       x.contract?.noticeDays ?? '',
+      x.manageUrl ?? '',
+      x.datacenter ?? '',
+      x.planToDrop ? 'Yes' : '',
+      x.remindSchedule ? x.remindSchedule.join('/') : '',
     ];
   });
-  return toCsv([[...head, ...contractHead], ...rows]);
+  return toCsv([[...head, ...contractHead, ...assetHead], ...rows]);
 }
 
 function mdy(s: string): string | undefined {
@@ -204,6 +210,16 @@ export function importSubscriptionsCsv(text: string, existing: PaymentMethod[], 
               ...(notice ? { noticeDays: /^\d+$/.test(notice) ? Number(notice) : NaN } : {}),
             }
           : undefined;
+      const rawSchedule = col(r, 'remind schedule');
+      const parsedSchedule = rawSchedule
+        ? normalizeRemindSchedule(
+            rawSchedule
+              .split(/[\s,/|]+/)
+              .filter(Boolean)
+              .map(Number),
+          )
+        : undefined;
+      const planToDrop = /^(yes|true|1)$/i.test(col(r, 'plan to drop'));
       const sub: ImportedSubscription = {
         id: uid(),
         name: col(r, 'name'),
@@ -218,6 +234,10 @@ export function importSubscriptionsCsv(text: string, existing: PaymentMethod[], 
         status: end && end < today ? 'cancelled' : 'active',
         methodId: methodFor(col(r, 'payment account', 'payment method'), ccy),
         url: col(r, 'url') || undefined,
+        manageUrl: col(r, 'manage url') || undefined,
+        datacenter: col(r, 'datacenter') || undefined,
+        ...(planToDrop ? { planToDrop: true as const } : {}),
+        ...(parsedSchedule?.length ? { remindSchedule: parsedSchedule } : {}),
         notes: col(r, 'notes') || undefined,
         region: REGION_BY_CCY[ccy] !== 'CN' && REGION_BY_CCY[ccy] !== 'US' ? REGION_BY_CCY[ccy] : undefined,
         ...(col(r, 'renewal').toLowerCase() === 'manual' && cycle?.unit !== 'lifetime' ? { renewal: 'manual' as const } : {}),

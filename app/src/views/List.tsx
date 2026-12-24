@@ -441,6 +441,7 @@ export function List({
                   </div>
                   <div className="sc-meta">
                     <CatChip cat={s.category} />
+                    {s.datacenter && <span className="badge">{s.datacenter}</span>}
                     <PayBadge m={m} />
                   </div>
                   <div className="sc-price-row">
@@ -906,6 +907,7 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
       ) : isManual(cur) && !isStopped(st) ? (
         <span className="badge">{t('list.badge.manual')}</span>
       ) : null}
+      {s.planToDrop && !isStopped(st) && <span className="badge orange">{t('list.badge.planToDrop')}</span>}
       {children}
       {freeBundle && <span className="badge blue">{t('list.badge.included')}</span>}
       {!freeBundle && cur.bundle?.parentId && <span className="badge">{t('list.badge.addon')}</span>}
@@ -958,6 +960,19 @@ function cardBadges(state: AppState, s: Subscription, today: string): Array<{ ke
       label,
       node: (
         <span key="manual-due" className="badge orange">
+          {label}
+        </span>
+      ),
+    });
+  }
+
+  if (s.planToDrop && !isStopped(st)) {
+    const label = t('list.badge.planToDrop');
+    out.push({
+      key: 'plan-to-drop',
+      label,
+      node: (
+        <span key="plan-to-drop" className="badge orange">
           {label}
         </span>
       ),

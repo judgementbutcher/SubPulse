@@ -45,6 +45,9 @@
   "remind": {
     "title": "Reminders",
     "lead": "Remind me",
+    "schedule": "Multi-stage reminders",
+    "scheduleOff": "Single lead day",
+    "scheduleFoot": "When enabled, reminders fire on each chosen lead day (e.g. 30/7/3/0), overriding the single lead day above.",
     "sameDay": "On the day",
     "never": "Never",
     "hour": "Send at",

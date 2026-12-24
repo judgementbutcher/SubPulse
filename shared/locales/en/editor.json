@@ -31,10 +31,22 @@
     "m1": "Monthly",
     "m3": "Quarterly",
     "m6": "Every 6 months",
+    "d90": "Every 90 days (keep-alive)",
+    "d180": "Every 180 days (keep-alive)",
     "y1": "Yearly",
     "y2": "Every 2 years",
+    "y3": "Every 3 years",
+    "y5": "Every 5 years",
+    "y10": "Every 10 years",
     "lt": "Lifetime",
     "custom": "Custom…"
+  },
+  "template": {
+    "label": "Quick template",
+    "regular": "Regular",
+    "vps": "VPS / Server",
+    "domain": "Domain",
+    "sim": "SIM keep-alive"
   },
   "unit": {
     "label": "Unit",
@@ -94,6 +106,10 @@
     "optional": "Optional",
     "url": "Website",
     "manageUrl": "Manage page",
+    "datacenter": "Datacenter / Carrier",
+    "datacenterPlaceholder": "e.g. Tokyo IIJ, Giffgaff UK, Cloudflare",
+    "planToDrop": "Plan to drop",
+    "planToDropHint": "Switch expiry alerts to cancel & backup reminders",
     "icon": "Icon",
     "auto": "Automatic",
     "showDomain": "Show domain on public page",
@@ -154,9 +170,10 @@
     "summaryLt": "Linked subscriptions, links, tags, notes"
   },
   "intro": {
-    "has": "Intro offer",
+    "has": "Intro price → regular renewal",
     "price": "Intro price",
-    "until": "Offer ends"
+    "until": "Offer ends",
+    "preview": "Renews at {price} from {date}"
   },
   "bonus": {
     "has": "Free time",
@@ -184,7 +201,15 @@
       "one": "{count} day before",
       "other": "{count} days before"
     },
-    "never": "Never"
+    "never": "Never",
+    "schedule": "Multi-stage schedule",
+    "scheduleHint": "Send reminders on each selected lead day, e.g. 30/7/3/0",
+    "followGlobal": "Follow default",
+    "presetVps": "30/7/3/0",
+    "presetKeepAlive": "14/7/3/0",
+    "presetStandard": "7/3/1/0",
+    "dayChip": "{count}d",
+    "dayChipZero": "Day 0"
   },
   "name": {
     "placeholder": "Name, or paste an App Store link",

@@ -53,6 +53,8 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
         )}
         {/* 试用中顶部已写试用结束后的首次扣款，这里不再单列试用截止 */}
         {sub.trialEnd && st !== 'trial' && <Prop k={t('detail.field.trialEnd')}>{cnDateFull(sub.trialEnd)}</Prop>}
+        {sub.datacenter && <Prop k={t('detail.field.datacenter')}>{sub.datacenter}</Prop>}
+        {sub.planToDrop && <Prop k={t('detail.field.planToDrop')}>{t('detail.field.planToDropValue')}</Prop>}
         {/* 加入别人的合租只有「付给谁」一项，放在详情里，不单独成卡 */}
         {sub.share?.role === 'member' && <Prop k={t('detail.share.payTo')}>{sub.share.ownerName ?? t('detail.share.host')}</Prop>}
       </dl>

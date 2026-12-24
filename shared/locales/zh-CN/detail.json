@@ -40,6 +40,9 @@
     "endedOn": "结束于",
     "trialEnd": "试用截止",
     "region": "地区",
+    "datacenter": "机房 / 运营商",
+    "planToDrop": "到期处理",
+    "planToDropValue": "计划到期放生（提醒确认取消/备份）",
     "period": "订阅期间",
     "present": "至今",
     "endedUnknown": "已停用，日期未知"

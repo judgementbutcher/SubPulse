@@ -65,7 +65,8 @@
     "parallel": "Overlap",
     "included": "Included",
     "addon": "Add-on",
-    "manual": "Manual"
+    "manual": "Manual",
+    "planToDrop": "Plan to drop"
   },
   "col": {
     "name": "Subscription",

@@ -14,6 +14,7 @@ import {
 } from '../shared/billing.ts';
 import { resolveState } from '../shared/bundle.ts';
 import { contractEvents } from '../shared/contract.ts';
+import { icsRemindDays } from '../shared/reminders.ts';
 import { cnDateFull, money } from '../shared/format.ts';
 import { t } from '../shared/i18n.ts';
 import type { AppState, Subscription } from '../shared/types.ts';
@@ -79,7 +80,8 @@ export function buildIcs(state: AppState, siteUrl: string): string {
     'X-PUBLISHED-TTL:PT6H',
   ];
   for (const s of state.subscriptions) {
-    const remind = s.remindDays ?? state.settings.remindDays;
+    const alarmDays = icsRemindDays(s, state.settings);
+    const dropPrefix = s.planToDrop ? `[${t('notify.renew.dropTag')}] ` : '';
     const seen = new Map<string, number>();
     // 扣款失败没有动钱，不进日历
     for (const c of icsCharges(s, from, to, today).filter((x) => x.kind !== 'failed')) {
@@ -96,34 +98,39 @@ export function buildIcs(state: AppState, siteUrl: string): string {
         `DTEND;VALUE=DATE:${addDays(c.date, 1).replace(/-/g, '')}`,
         // 退款、补差写明类型：「X 退款 ₺1,470.07」，不和扣款混成一笔「X −₺1,470.07」
         fold(
-          `SUMMARY:${icsText(`${s.icon && !isImageIcon(s.icon) ? s.icon + ' ' : ''}${s.name} ${c.kind ? `${t(`core.paymentKind.${c.kind}`)} ` : ''}${money(c.kind === 'refund' ? -c.amount : c.amount, c.currency)}`)}`,
+          `SUMMARY:${icsText(`${dropPrefix}${s.icon && !isImageIcon(s.icon) ? s.icon + ' ' : ''}${s.name} ${c.kind ? `${t(`core.paymentKind.${c.kind}`)} ` : ''}${money(c.kind === 'refund' ? -c.amount : c.amount, c.currency)}`)}`,
         ),
-        fold(`DESCRIPTION:${icsText([method ? t('server.ics.method', { name: method.name }) : '', s.category, `${siteUrl}/`].filter(Boolean).join('\n'))}`),
+        fold(
+          `DESCRIPTION:${icsText([s.planToDrop ? t('notify.renew.dropSub') : '', s.datacenter ?? '', method ? t('server.ics.method', { name: method.name }) : '', s.category, s.manageUrl ?? '', `${siteUrl}/`].filter(Boolean).join('\n'))}`,
+        ),
         'TRANSP:TRANSPARENT',
       );
       // 只给真正要扣的钱提醒；记在未来的退款、补差不是账单
-      if (remind >= 0 && c.projected && !c.kind && c.unpaid !== 'overdue') {
-        // 相对全天事件起点提前 N 天再加 9 小时；实际提醒时刻由日历客户端解释。
-        const trigger = remind === 0 ? 'PT9H' : `-P${remind - 1}DT15H`;
-        lines.push(
-          'BEGIN:VALARM',
-          'ACTION:DISPLAY',
-          fold(`DESCRIPTION:${icsText(t('server.ics.alarm', { name: s.name }))}`),
-          `TRIGGER:${trigger}`,
-          'END:VALARM',
-        );
-      }
-      const cancelLead = renewalRuleAt(c.sub, c.date).cancelLeadDays;
-      if (remind >= 0 && c.projected && !c.kind && c.unpaid !== 'overdue' && cancelLead > 0) {
-        const deadline = addDays(c.date, -cancelLead);
-        if (deadline >= today)
+      if (alarmDays.length && c.projected && !c.kind && c.unpaid !== 'overdue') {
+        for (const lead of alarmDays) {
+          // 相对全天事件起点提前 N 天再加 9 小时；实际提醒时刻由日历客户端解释。
+          const trigger = lead === 0 ? 'PT9H' : `-P${lead - 1}DT15H`;
           lines.push(
             'BEGIN:VALARM',
             'ACTION:DISPLAY',
-            fold(`DESCRIPTION:${icsText(t('core.renewal.cancelReminder', { date: cnDateFull(deadline) }))}`),
-            `TRIGGER:-P${cancelLead + remind - 1}DT15H`,
+            fold(`DESCRIPTION:${icsText(s.planToDrop ? `${s.name}: ${t('notify.renew.dropSub')}` : t('server.ics.alarm', { name: s.name }))}`),
+            `TRIGGER:${trigger}`,
             'END:VALARM',
           );
+        }
+      }
+      const cancelLead = renewalRuleAt(c.sub, c.date).cancelLeadDays;
+      if (alarmDays.length && c.projected && !c.kind && c.unpaid !== 'overdue' && cancelLead > 0) {
+        const deadline = addDays(c.date, -cancelLead);
+        if (deadline >= today)
+          for (const lead of alarmDays)
+            lines.push(
+              'BEGIN:VALARM',
+              'ACTION:DISPLAY',
+              fold(`DESCRIPTION:${icsText(t('core.renewal.cancelReminder', { date: cnDateFull(deadline) }))}`),
+              `TRIGGER:-P${cancelLead + lead - 1}DT15H`,
+              'END:VALARM',
+            );
       }
       lines.push('END:VEVENT');
     }
@@ -141,20 +148,24 @@ export function buildIcs(state: AppState, siteUrl: string): string {
         `DTSTART;VALUE=DATE:${d}`,
         `DTEND;VALUE=DATE:${addDays(md.date, 1).replace(/-/g, '')}`,
         fold(
-          `SUMMARY:${icsText(`${s.icon && !isImageIcon(s.icon) ? s.icon + ' ' : ''}${t('server.ics.manualRenew', { name: s.name, price: money(price, cur.currency) })}`)}`,
+          `SUMMARY:${icsText(`${dropPrefix}${s.icon && !isImageIcon(s.icon) ? s.icon + ' ' : ''}${t('server.ics.manualRenew', { name: s.name, price: money(price, cur.currency) })}`)}`,
         ),
-        fold(`DESCRIPTION:${icsText([method ? t('server.ics.method', { name: method.name }) : '', s.category, `${siteUrl}/`].filter(Boolean).join('\n'))}`),
+        fold(
+          `DESCRIPTION:${icsText([s.planToDrop ? t('notify.renew.dropSub') : '', s.datacenter ?? '', method ? t('server.ics.method', { name: method.name }) : '', s.category, s.manageUrl ?? '', `${siteUrl}/`].filter(Boolean).join('\n'))}`,
+        ),
         'TRANSP:TRANSPARENT',
       );
-      if (remind >= 0 && md.date >= today) {
-        const trigger = remind === 0 ? 'PT9H' : `-P${remind - 1}DT15H`;
-        lines.push(
-          'BEGIN:VALARM',
-          'ACTION:DISPLAY',
-          fold(`DESCRIPTION:${icsText(t('server.ics.manualAlarm', { name: s.name }))}`),
-          `TRIGGER:${trigger}`,
-          'END:VALARM',
-        );
+      if (alarmDays.length && md.date >= today) {
+        for (const lead of alarmDays) {
+          const trigger = lead === 0 ? 'PT9H' : `-P${lead - 1}DT15H`;
+          lines.push(
+            'BEGIN:VALARM',
+            'ACTION:DISPLAY',
+            fold(`DESCRIPTION:${icsText(s.planToDrop ? `${s.name}: ${t('notify.renew.dropSub')}` : t('server.ics.manualAlarm', { name: s.name }))}`),
+            `TRIGGER:${trigger}`,
+            'END:VALARM',
+          );
+        }
       }
       lines.push('END:VEVENT');
     }

@@ -2,9 +2,10 @@ import { useEditorFields } from './useEditorFields.ts';
 import { BillingFields, StatusFields, SharingFields, MoreFields } from './Sections.tsx';
 
 import { copyParts } from '../../components/copy.tsx';
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { t } from '../../../../shared/i18n.ts';
+import { applySubTemplate, SUB_TEMPLATES, type SubTemplateId } from '../../../../shared/templates.ts';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 
 import { SubIcon } from '../../components/marks.tsx';
@@ -58,6 +59,7 @@ export function Form({
   onStart: (start: string, nextStart: string) => void;
 }) {
   const context = useEditorFields({ isNew, stop, setStop, f, setF, up, linked, setLinked, state, today, history });
+  const [activeTpl, setActiveTpl] = useState<SubTemplateId>('regular');
   const pick = useIconUpload(up);
   useEffect(() => {
     onIconBusy?.(pick.busy);
@@ -88,6 +90,23 @@ export function Form({
   };
   return (
     <div className="ed">
+      {isNew && (
+        <div className="ed-templates" role="group" aria-label={t('editor.template.label')}>
+          {SUB_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.id}
+              type="button"
+              className={`chip-btn ${activeTpl === tpl.id ? 'on' : ''}`}
+              onClick={() => {
+                setActiveTpl(tpl.id);
+                setF(applySubTemplate(f, tpl.id, context.catOptions));
+              }}
+            >
+              {t(`editor.template.${tpl.id}`)}
+            </button>
+          ))}
+        </div>
+      )}
       {/* 一、是什么：图标 + 名称（输入时联想 App Store）+ 分类 */}
       <div className="ed-id">
         {/*
