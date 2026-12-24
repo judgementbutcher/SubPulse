@@ -1,6 +1,7 @@
 package dev.subpulse.app
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -26,6 +27,7 @@ class PermissionScannerActivityTest {
     @Test fun denyingSystemPermissionReturnsToScannerWithoutLeavingTheApp() {
         val app = compose.activity.application as SubPulseApp
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        assertFalse("The test device must be unlocked before launching the scanner", app.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
         app.secureStore.biometricLockEnabled = false
         assertEquals("Run this test on a fresh install, before granting camera access", PackageManager.PERMISSION_DENIED,
             ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA))

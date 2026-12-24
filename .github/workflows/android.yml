@@ -84,8 +84,13 @@ jobs:
             adb shell svc power stayon true
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
-            adb shell locksettings set-pin 1234
             gradle -p android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.subpulse.app.PermissionScannerActivityTest --no-daemon
+            adb shell locksettings set-pin 1234
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell input keyevent KEYCODE_MENU
+            adb shell input text 1234
+            adb shell input keyevent KEYCODE_ENTER
+            adb shell input keyevent KEYCODE_HOME
             gradle -p android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.subpulse.app.PermissionScannerActivityTest --no-daemon
 
       - name: Upload interaction reports
