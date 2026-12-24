@@ -24,6 +24,8 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import dev.subpulse.app.data.model.FxTableDto
@@ -44,6 +47,7 @@ import dev.subpulse.app.data.sync.PairingParser
 import dev.subpulse.app.data.sync.SyncResult
 import dev.subpulse.app.data.sync.SyncWorker
 import dev.subpulse.app.reminder.ReminderScheduler
+import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.security.AppLockState
 import dev.subpulse.app.security.BiometricGuard
 import dev.subpulse.app.ui.components.LocalServerUrl
@@ -150,6 +154,7 @@ class MainActivity : FragmentActivity() {
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             val snackbar = remember { SnackbarHostState() }
             val pendingCount = outbox.count { it.status == "pending" }
+            val missingCurrencies = remember(subs, fx, settings.baseCurrency) { BillingEngine.missingCurrencies(subs, settings.baseCurrency, fx) }
             val detailSub = detailSubId?.let { id -> subs.find { it.id == id } }
 
             val runSync: () -> Unit = {
@@ -399,6 +404,11 @@ class MainActivity : FragmentActivity() {
 
                             Scaffold(
                                 snackbarHost = { SnackbarHost(snackbar) },
+                                bottomBar = {
+                                    if (missingCurrencies.isNotEmpty()) Surface {
+                                        Text("汇率缺失：${missingCurrencies.joinToString("、")}。跨币种合计仅含可换算部分。", modifier = Modifier.padding(12.dp))
+                                    }
+                                },
                             ) { innerPadding ->
                                 Box(
                                     modifier = Modifier

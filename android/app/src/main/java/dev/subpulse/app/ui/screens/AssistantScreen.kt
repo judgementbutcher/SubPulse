@@ -70,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,8 +111,11 @@ import dev.subpulse.app.ui.components.EmptyStateCard
 import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubPulseCard
 import dev.subpulse.app.ui.components.SubPulseTopBar
+import dev.subpulse.app.ui.components.imageSampleSize
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -157,6 +161,10 @@ fun AssistantScreen(
     var inputText by remember { mutableStateOf("") }
     var pendingImages by remember { mutableStateOf<List<String>>(emptyList()) }
     var streaming by remember { mutableStateOf(false) }
+    var streamJob by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(client) {
+        onDispose { client.cancelActiveStream() }
+    }
     var showHistorySheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -248,16 +256,20 @@ fun AssistantScreen(
         }
         streaming = true
 
-        scope.launch {
-            var newHistory = apiHistory
+        val threadId = activeThreadId
+        val historyBefore = apiHistory
+        streamJob = scope.launch {
+            try {
+            var newHistory = historyBefore
             client.streamChat(
                 serverUrl = baseUrl,
                 token = token,
-                historyJson = apiHistory,
+                historyJson = historyBefore,
                 text = textToSend,
                 images = imgsToSend,
-                sessionId = activeThreadId,
+                sessionId = threadId,
             ).collect { ev ->
+                if (activeThreadId != threadId) return@collect
                 messages = messages.map { m ->
                     if (m.id != assistantMsgId) return@map m
                     when (ev) {
@@ -286,16 +298,24 @@ fun AssistantScreen(
                         is AssistantStreamEvent.Error -> m.copy(error = ev.message, streaming = false)
                         is AssistantStreamEvent.Done -> {
                             if (ev.addedMessagesJson.isNotEmpty()) {
-                                newHistory = apiHistory + ev.addedMessagesJson
+                                newHistory = historyBefore + ev.addedMessagesJson
                             }
                             m.copy(streaming = false)
                         }
                     }
                 }
             }
+            if (activeThreadId != threadId) return@launch
             apiHistory = newHistory
-            streaming = false
-            threads = persistCurrentThread(activeThreadId, messages, apiHistory, threads)
+            threads = persistCurrentThread(threadId, messages, apiHistory, threads)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                if (activeThreadId == threadId) {
+                    streaming = false
+                    messages = messages.map { if (it.id == assistantMsgId) it.copy(streaming = false) else it }
+                }
+            }
         }
     }
 
@@ -315,8 +335,8 @@ fun AssistantScreen(
         scope.launch {
             val res = client.applyProposal(baseUrl, token, proposal.tool, proposal.argsJson, proposal.idempotencyKey)
             res.fold(
-                onSuccess = {
-                    updateProposal { it.copy(state = "applied", error = null) }
+                onSuccess = { response ->
+                    updateProposal { it.copy(state = "applied", error = AssistantClient.verificationWarning(response)) }
                     val confirmNote = """{"role":"user","content":"[note] The user confirmed ${proposal.tool} (${proposal.id})."}"""
                     apiHistory = apiHistory + confirmNote
                     threads = persistCurrentThread(activeThreadId, messages, apiHistory, threads)
@@ -352,10 +372,10 @@ fun AssistantScreen(
                 }
                 val res = client.applyProposal(baseUrl, token, p.tool, p.argsJson, p.idempotencyKey)
                 res.fold(
-                    onSuccess = {
+                    onSuccess = { response ->
                         anyApplied = true
                         messages = messages.map { m ->
-                            if (m.id != msgId) m else m.copy(proposals = m.proposals.map { if (it.id == p.id) it.copy(state = "applied") else it })
+                            if (m.id != msgId) m else m.copy(proposals = m.proposals.map { if (it.id == p.id) it.copy(state = "applied", error = AssistantClient.verificationWarning(response)) else it })
                         }
                         apiHistory = apiHistory + """{"role":"user","content":"[note] The user confirmed ${p.tool} (${p.id})."}"""
                     },
@@ -394,7 +414,8 @@ fun AssistantScreen(
                 }
                 CircleActionButton(
                     onClick = {
-                        if (streaming) client.cancelActiveStream()
+                        streamJob?.cancel()
+                        client.cancelActiveStream()
                         streaming = false
                         activeThreadId = UUID.randomUUID().toString()
                         messages = emptyList()
@@ -660,6 +681,9 @@ fun AssistantScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (t.id == activeThreadId) sp.accentSoft else sp.card2)
                             .clickable {
+                                streamJob?.cancel()
+                                client.cancelActiveStream()
+                                streaming = false
                                 activeThreadId = t.id
                                 messages = t.messages
                                 apiHistory = t.apiHistoryJson
@@ -1016,9 +1040,14 @@ private fun SimpleMarkdownText(raw: String) {
 }
 
 private fun encodeImageUriToDataUrl(context: Context, uri: Uri): String? = runCatching {
-    val input = context.contentResolver.openInputStream(uri) ?: return null
-    val original = input.use { BitmapFactory.decodeStream(it) } ?: return null
     val maxEdge = 1280
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val boundsInput = context.contentResolver.openInputStream(uri) ?: return null
+    boundsInput.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val sample = imageSampleSize(bounds.outWidth, bounds.outHeight, maxEdge) ?: return null
+    val original = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: return null
     val scale = minOf(1f, maxEdge.toFloat() / maxOf(original.width, original.height).coerceAtLeast(1))
     val scaled = if (scale < 0.99f) {
         Bitmap.createScaledBitmap(original, (original.width * scale).toInt().coerceAtLeast(1), (original.height * scale).toInt().coerceAtLeast(1), true)

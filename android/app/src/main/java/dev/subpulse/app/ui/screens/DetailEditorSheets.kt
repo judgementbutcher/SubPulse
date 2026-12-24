@@ -474,32 +474,34 @@ fun SubscriptionEditorSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEdit = initial != null
 
+    val initialPhase = remember(initial) { initial?.let { BillingEngine.currentPhase(it, LocalDate.now()) } }
     var template by remember { mutableStateOf(BillingEngine.Template.REGULAR) }
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var iconText by remember { mutableStateOf(initial?.icon.orEmpty()) }
     var urlText by remember { mutableStateOf(initial?.url.orEmpty()) }
     var category by remember { mutableStateOf(initial?.category ?: BillingEngine.Template.REGULAR.categoryZh) }
-    var parentId by remember { mutableStateOf(initial?.bundle?.parentId) }
-    var bundleFollow by remember { mutableStateOf(initial?.bundle?.follow != false) }
-    var priceText by remember { mutableStateOf(initial?.price?.let { if (it == 0.0) "" else it.toString() }.orEmpty()) }
-    var currency by remember { mutableStateOf(initial?.currency ?: defaultCurrency) }
-    var cycle by remember { mutableStateOf(initial?.cycle ?: CycleDto("month", 1)) }
-    var billing by remember { mutableStateOf(initial?.billing ?: "prepaid") } // "prepaid" | "postpaid"
-    var manual by remember { mutableStateOf(initial?.renewal == "manual") }
+    var parentId by remember { mutableStateOf(initialPhase?.bundle?.parentId) }
+    var bundleFollow by remember { mutableStateOf(initialPhase?.bundle?.follow != false) }
+    var priceText by remember { mutableStateOf(initialPhase?.price?.let { if (it == 0.0) "" else it.toString() }.orEmpty()) }
+    var currency by remember { mutableStateOf(initialPhase?.currency ?: defaultCurrency) }
+    var cycle by remember { mutableStateOf(initialPhase?.cycle ?: CycleDto("month", 1)) }
+    var billing by remember { mutableStateOf(initialPhase?.billing ?: "prepaid") }
+    var manual by remember { mutableStateOf(initialPhase?.renewal == "manual") }
     var startDate by remember { mutableStateOf(initial?.start ?: BillingEngine.formatDate(LocalDate.now())) }
-    var nextDueText by remember { mutableStateOf(initial?.nextDue.orEmpty()) }
-    var methodId by remember { mutableStateOf(initial?.methodId ?: if (isEdit) null else defaultMethodId) }
-    var hasIntro by remember { mutableStateOf(initial?.intro != null) }
-    var introPriceText by remember { mutableStateOf(initial?.intro?.price?.toString().orEmpty()) }
-    var introUntilText by remember { mutableStateOf(initial?.intro?.until.orEmpty()) }
-    var region by remember { mutableStateOf(initial?.region.orEmpty()) }
+    var nextDueText by remember { mutableStateOf(initialPhase?.nextDue.orEmpty()) }
+    var methodId by remember { mutableStateOf(initialPhase?.methodId ?: if (isEdit) null else defaultMethodId) }
+    var hasIntro by remember { mutableStateOf(initialPhase?.intro != null) }
+    var introPriceText by remember { mutableStateOf(initialPhase?.intro?.price?.toString().orEmpty()) }
+    var introUntilText by remember { mutableStateOf(initialPhase?.intro?.until.orEmpty()) }
+    var region by remember { mutableStateOf(initialPhase?.region.orEmpty()) }
     var account by remember { mutableStateOf(initial?.account.orEmpty()) }
     var status by remember {
         mutableStateOf(
             when (initial?.status) {
                 "trial" -> "trial"
                 "paused" -> "paused"
-                "cancelled", "terminated" -> "cancelled"
+                "cancelled" -> "cancelled"
+                "terminated" -> "terminated"
                 else -> "active"
             },
         )
@@ -1127,7 +1129,7 @@ fun SubscriptionEditorSheet(
                             status = status,
                             trialEnd = if (status == "trial") BillingEngine.parseDate(trialEndText)?.let { BillingEngine.formatDate(it) } else null,
                             pausedAt = if (status == "paused") (BillingEngine.parseDate(pausedAtText)?.let { BillingEngine.formatDate(it) } ?: BillingEngine.formatDate(today)) else null,
-                            end = if (status == "cancelled") BillingEngine.parseDate(endDateText)?.let { BillingEngine.formatDate(it) } else null,
+                            end = if (status == initial?.status) initial.end else if (status == "cancelled") BillingEngine.parseDate(endDateText)?.let { BillingEngine.formatDate(it) } else null,
                             methodId = methodId,
                             region = region.trim().ifEmpty { null },
                             icon = iconText.trim().ifEmpty { null },

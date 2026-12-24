@@ -28,6 +28,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import okhttp3.ResponseBody
 
 /**
  * Full-featured subscription icon & favicon loader matching Web `shared/icon.ts` and `worker/favicon.ts`:
@@ -271,9 +272,8 @@ object SubIconLoader {
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
-            val bytes = resp.body?.bytes() ?: return@use null
-            val cap = minOf(bytes.size, 256 * 1024)
-            String(bytes, 0, cap, Charsets.UTF_8)
+            val bytes = resp.body?.let { readBounded(it, 256 * 1024) } ?: return@use null
+            String(bytes, Charsets.UTF_8)
         }
     }.getOrNull()
 
@@ -293,8 +293,8 @@ object SubIconLoader {
         http.newCall(builder.build()).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
             val contentType = resp.header("Content-Type").orEmpty().lowercase()
-            val bytes = resp.body?.bytes() ?: return@use null
-            if (bytes.size < 20 || bytes.size > 4 * 1024 * 1024) return@use null
+            val bytes = resp.body?.let { readBounded(it, 4 * 1024 * 1024) } ?: return@use null
+            if (bytes.size < 20) return@use null
             val bmp = decodeImageBytes(bytes, contentType, url) ?: return@use null
             if (bmp.width < minEdgePx && bmp.height < minEdgePx) return@use null
             bmp
@@ -302,6 +302,7 @@ object SubIconLoader {
     }.getOrNull()
 
     private fun decodeDataUrl(dataUrl: String): Bitmap? = runCatching {
+        if (dataUrl.length > 6 * 1024 * 1024) return null
         val comma = dataUrl.indexOf(',')
         if (comma <= 0) return null
         val header = dataUrl.substring(0, comma).lowercase()
@@ -329,12 +330,24 @@ object SubIconLoader {
             return renderSvg(String(bytes, Charsets.UTF_8))
         }
         // Standard raster decode (PNG, JPEG, WebP, GIF, BMP, single-entry ICO on newer Android)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { return it }
+        decodeRaster(bytes)?.let { return it }
         // Multi-entry or BMP-packed `.ico` container fallback
         if (isIcoHeader(bytes)) {
             decodeIco(bytes)?.let { return it }
         }
         return null
+    }
+
+    private fun readBounded(body: ResponseBody, limit: Int): ByteArray? {
+        if (body.contentLength() > limit) return null
+        return body.byteStream().use { readLimitedBytes(it, limit) }
+    }
+
+    private fun decodeRaster(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val sample = imageSampleSize(bounds.outWidth, bounds.outHeight, RENDER_PX) ?: return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     private fun renderSvg(svgText: String): Bitmap? = runCatching {
@@ -383,7 +396,7 @@ object SubIconLoader {
                 b[dataOff + 2].toInt() == 0x4E &&
                 b[dataOff + 3].toInt() == 0x47
             val decoded = if (isPng) {
-                BitmapFactory.decodeByteArray(b, dataOff, dataSize)
+                decodeRaster(b.copyOfRange(dataOff, dataOff + dataSize))
             } else {
                 decodeIcoDib(b, dataOff, dataSize, w, h)
             }

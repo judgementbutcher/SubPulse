@@ -4,10 +4,35 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SubPulseDao {
+    @Transaction
+    suspend fun applySyncPage(
+        full: Boolean,
+        subscriptions: List<SubscriptionEntity>,
+        deletedSubscriptions: List<String>,
+        methods: List<MethodEntity>,
+        deletedMethods: List<String>,
+        kv: List<KvEntity>,
+        deletedKv: List<String>,
+    ) {
+        if (full) {
+            clearSubscriptions()
+            clearMethods()
+            deleteKv("settings")
+            deleteKv("people")
+            deleteKv("fx_history")
+        }
+        subscriptions.forEach { upsertSubscription(it) }
+        deletedSubscriptions.forEach { deleteSubscription(it) }
+        methods.forEach { upsertMethod(it) }
+        deletedMethods.forEach { deleteMethod(it) }
+        deletedKv.forEach { deleteKv(it) }
+        kv.forEach { putKv(it) }
+    }
     @Query("SELECT * FROM subscriptions ORDER BY name COLLATE NOCASE")
     fun observeSubscriptions(): Flow<List<SubscriptionEntity>>
 

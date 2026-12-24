@@ -634,10 +634,13 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
 const CHAT_MAX_BYTES = 1_800_000;
 
 /** 全部对话，按开始时间从早到晚 */
-export async function listChats(env: Env): Promise<unknown[]> {
-  const rows = (await env.DB.prepare('SELECT id, data FROM chats').all<{ id: string; data: string }>()).results;
+export async function listChats(env: Env, owner = ''): Promise<unknown[]> {
+  const query = owner
+    ? env.DB.prepare('SELECT id, data FROM chats WHERE substr(id, 1, ?1) = ?2').bind(owner.length, owner)
+    : env.DB.prepare("SELECT id, data FROM chats WHERE substr(id, 1, 5) <> 'sync:'");
+  const rows = (await query.all<{ id: string; data: string }>()).results;
   return rows
-    .map((r) => ({ id: r.id, ...(JSON.parse(r.data) as { createdAt?: string }) }))
+    .map((r) => ({ ...(JSON.parse(r.data) as { createdAt?: string }), id: r.id.slice(owner.length) }))
     .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
 }
 
@@ -654,6 +657,7 @@ export async function saveChat(env: Env, id: string, body: unknown): Promise<voi
     .run();
 }
 
-export async function clearChats(env: Env): Promise<void> {
-  await env.DB.prepare('DELETE FROM chats').run();
+export async function clearChats(env: Env, owner = ''): Promise<void> {
+  if (owner) await env.DB.prepare('DELETE FROM chats WHERE substr(id, 1, ?1) = ?2').bind(owner.length, owner).run();
+  else await env.DB.prepare("DELETE FROM chats WHERE substr(id, 1, 5) <> 'sync:'").run();
 }

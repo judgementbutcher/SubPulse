@@ -7,7 +7,7 @@ import { fallbackChain, isLocale, LOCALES, type Locale } from './i18n.ts';
 export const RELEASE_REPO = 'judgementbutcher/SubPulse';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
 /** 最近发布列表：当 latest 仅为移动端（APK）发版且不含 Web 改动时，回溯查找最近一个适用 Web 的版本 */
-export const RELEASES_LIST_API = `https://api.github.com/repos/${RELEASE_REPO}/releases?per_page=10`;
+export const RELEASES_LIST_API = `https://api.github.com/repos/${RELEASE_REPO}/releases?per_page=100`;
 /** 全部版本列表：跨了几个版本升级时，中间版本的说明只能去这里看 */
 export const RELEASES_PAGE = `https://github.com/${RELEASE_REPO}/releases`;
 /** 每台设备自动检查的最短间隔：每 6 小时最多一次，避免频繁请求 GitHub 接口，同时当天内能看到新版本 */
@@ -445,10 +445,13 @@ export function parseRelease(json: unknown): ReleaseInfo | null {
   };
   if (r.draft === true || r.prerelease === true) return null;
   if (typeof r.tag_name !== 'string' || typeof r.html_url !== 'string') return null;
-  const v = parseVersion(r.tag_name);
+  const androidOnlyTag = r.tag_name.startsWith('android-v');
+  const tag = androidOnlyTag ? r.tag_name.slice('android-'.length) : r.tag_name;
+  const v = parseVersion(tag);
   if (!v || v.pre.length) return null;
   if (!r.html_url.startsWith(`https://github.com/${RELEASE_REPO}/releases/`)) return null;
-  const info: ReleaseInfo = { version: plainVersion(r.tag_name).replace(/\+.*$/, ''), url: r.html_url };
+  const info: ReleaseInfo = { version: plainVersion(tag).replace(/\+.*$/, ''), url: r.html_url };
+  if (androidOnlyTag) info.webApplicable = false;
   if (typeof r.published_at === 'string' && r.published_at.trim()) info.publishedAt = r.published_at.trim();
   const body = typeof r.body === 'string' ? r.body : '';
   if (body) {
@@ -483,11 +486,12 @@ export function parseRelease(json: unknown): ReleaseInfo | null {
 /** 从 GitHub releases 列表里挑出最新一个适用于 Web 端的正式版（跳过仅含移动端 APK 的发版） */
 export function parseLatestWebRelease(listJson: unknown): ReleaseInfo | null {
   if (!Array.isArray(listJson)) return null;
+  let latest: ReleaseInfo | null = null;
   for (const item of listJson) {
     const parsed = parseRelease(item);
-    if (parsed && parsed.webApplicable !== false) return parsed;
+    if (parsed && parsed.webApplicable !== false && (!latest || isNewer(parsed.version, latest.version))) latest = parsed;
   }
-  return null;
+  return latest;
 }
 
 /** 设备上缓存的检查结果：checkedAt 是最近一次尝试（成功或失败）的时间，latest 是最近一次成功读到的版本 */

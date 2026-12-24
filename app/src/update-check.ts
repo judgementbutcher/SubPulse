@@ -1,17 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import {
-  autoCheckDue,
-  isNewer,
-  LATEST_RELEASE_API,
-  nextUpdateCache,
-  parseLatestWebRelease,
-  parseRelease,
-  parseUpdateCache,
-  parseVersion,
-  RELEASES_LIST_API,
-  type UpdateCache,
-  UPDATE_CHECK_INTERVAL,
-} from '../../shared/version.ts';
+import { autoCheckDue, isNewer, nextUpdateCache, parseUpdateCache, parseVersion, type UpdateCache, UPDATE_CHECK_INTERVAL } from '../../shared/version.ts';
+import { fetchLatestWebRelease } from '../../shared/release-fetch.ts';
 import { readStored, storageKey } from './base.ts';
 
 /**
@@ -44,28 +33,7 @@ function save(cache: UpdateCache) {
 }
 
 async function fetchLatest() {
-  const res = await fetch(LATEST_RELEASE_API, {
-    headers: { accept: 'application/vnd.github+json' },
-    credentials: 'omit',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(String(res.status));
-  const latest = parseRelease(await res.json());
-  if (!latest) throw new Error('bad release');
-  if (latest.webApplicable !== false) return latest;
-  // 最新 Release 仅为移动端发版（未改动 Web）：回溯查最近一个适用 Web 的版本
-  const listRes = await fetch(RELEASES_LIST_API, {
-    headers: { accept: 'application/vnd.github+json' },
-    credentials: 'omit',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-  if (listRes?.ok) {
-    const webLatest = parseLatestWebRelease(await listRes.json().catch(() => null));
-    if (webLatest) return webLatest;
-  }
-  return latest;
+  return fetchLatestWebRelease();
 }
 
 // 自动检查还在途中时用户点了「检查更新」：复用这次请求，结束时按手动检查显示失败

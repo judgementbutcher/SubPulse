@@ -212,20 +212,25 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   // App 用同步令牌直接用这台服务器配好的 AI 助手：请求体与流格式同 /api/assistant/chat、/apply
   const syncAi = path.match(/^\/api\/sync\/v1\/assistant\/(config|chat|apply|chats)(?:\/([\w-]{1,40}))?$/);
   if (syncAi) {
-    if (!(await authenticateSync(req, env)))
-      return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+    const identity = await authenticateSync(req, env);
+    if (!identity) return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
     const sub = syncAi[1];
     const chatId = syncAi[2];
     if (sub === 'config' && !chatId) {
       if (method !== 'GET') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET' } });
-      return json(await viewConfig(env));
+      const { configured, provider, model } = await viewConfig(env);
+      return json({ configured, provider, model });
     }
     if (sub === 'chats') {
-      if (!chatId && method === 'GET') return json(await listChats(env));
-      if (!chatId && method === 'DELETE') return (await clearChats(env), json({ ok: true }));
+      // A paired device must not read, overwrite or erase Web/other-device history.
+      if (!identity.sub) return bad('missing sync identity', 403);
+      const owner = `sync:${identity.sub}:`;
+      if (!chatId && method === 'GET') return json(await listChats(env, owner));
+      if (identity.canWrite === false && method !== 'GET') return bad('read-only token', 403);
+      if (!chatId && method === 'DELETE') return (await clearChats(env, owner), json({ ok: true }));
       if (chatId && method === 'PUT') {
         try {
-          await saveChat(env, chatId, await readJson(req));
+          await saveChat(env, owner + chatId, await readJson(req));
           return json({ ok: true });
         } catch (e) {
           return bad(e instanceof Error ? e.message : String(e));

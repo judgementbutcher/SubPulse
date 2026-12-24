@@ -6,8 +6,9 @@ import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.domain.BillingEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -27,6 +28,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
+import java.io.IOException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -97,18 +101,12 @@ sealed class AssistantStreamEvent {
 /**
  * Streaming SSE & proposal-execution client for SubPulse Worker `/api/sync/v1/assistant/` endpoints.
  */
-class AssistantClient {
+class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
     val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
         explicitNulls = false
     }
-
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(240, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     @Volatile
@@ -167,7 +165,7 @@ class AssistantClient {
         text: String,
         images: List<String>,
         sessionId: String,
-    ): Flow<AssistantStreamEvent> = flow {
+    ): Flow<AssistantStreamEvent> = callbackFlow {
         val base = serverUrl.trimEnd('/')
         val bodyObj = buildJsonObject {
             put("history", buildJsonArray {
@@ -192,20 +190,32 @@ class AssistantClient {
 
         val call = http.newCall(req)
         activeCall = call
-        try {
-            call.execute().use { resp ->
+        fun publish(event: AssistantStreamEvent) {
+            if (trySendBlocking(event).isFailure) throw IOException("stream closed")
+        }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, error: IOException) {
+                if (call.isCanceled()) trySend(AssistantStreamEvent.Done(emptyList(), aborted = true))
+                else trySend(AssistantStreamEvent.Error(error.message ?: "连接中断"))
+                close()
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use { resp ->
                 if (!resp.isSuccessful) {
                     val errText = resp.body?.string().orEmpty().take(240)
                     val msg = runCatching {
                         json.parseToJsonElement(errText).jsonObject["error"]?.jsonPrimitive?.contentOrNull
                     }.getOrNull() ?: "请求失败 (HTTP ${resp.code})"
-                    emit(AssistantStreamEvent.Error(msg))
-                    return@flow
+                    publish(AssistantStreamEvent.Error(msg))
+                    return
                 }
                 val body = resp.body ?: run {
-                    emit(AssistantStreamEvent.Error("空响应流"))
-                    return@flow
+                    publish(AssistantStreamEvent.Error("空响应流"))
+                    return
                 }
+                var completed = false
                 val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
@@ -219,15 +229,15 @@ class AssistantClient {
                     when (type) {
                         "reasoning" -> {
                             val d = ev["delta"]?.jsonPrimitive?.contentOrNull ?: ev["text"]?.jsonPrimitive?.contentOrNull
-                            if (!d.isNullOrEmpty()) emit(AssistantStreamEvent.Reasoning(d))
+                            if (!d.isNullOrEmpty()) publish(AssistantStreamEvent.Reasoning(d))
                         }
                         "text" -> {
                             val d = ev["delta"]?.jsonPrimitive?.contentOrNull ?: ev["text"]?.jsonPrimitive?.contentOrNull
-                            if (!d.isNullOrEmpty()) emit(AssistantStreamEvent.TextDelta(d))
+                            if (!d.isNullOrEmpty()) publish(AssistantStreamEvent.TextDelta(d))
                         }
-                        "step" -> emit(AssistantStreamEvent.Step)
+                        "step" -> publish(AssistantStreamEvent.Step)
                         "tool" -> {
-                            emit(
+                            publish(
                                 AssistantStreamEvent.ToolUpdate(
                                     id = ev["id"]?.jsonPrimitive?.contentOrNull ?: UUID.randomUUID().toString(),
                                     name = ev["name"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -237,7 +247,7 @@ class AssistantClient {
                             )
                         }
                         "proposal" -> {
-                            emit(
+                            publish(
                                 AssistantStreamEvent.Proposal(
                                     id = ev["id"]?.jsonPrimitive?.contentOrNull ?: UUID.randomUUID().toString(),
                                     tool = ev["tool"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -247,7 +257,7 @@ class AssistantClient {
                             )
                         }
                         "error" -> {
-                            emit(
+                            publish(
                                 AssistantStreamEvent.Error(
                                     message = ev["message"]?.jsonPrimitive?.contentOrNull ?: "助手出错",
                                     kind = ev["kind"]?.jsonPrimitive?.contentOrNull,
@@ -255,25 +265,30 @@ class AssistantClient {
                             )
                         }
                         "done" -> {
+                            completed = true
                             val added = ev["messages"]?.let { m ->
                                 if (m is JsonArray) m.map { it.toString() } else emptyList()
                             } ?: emptyList()
                             val aborted = ev["aborted"]?.jsonPrimitive?.booleanOrNull == true
-                            emit(AssistantStreamEvent.Done(added, aborted))
+                            publish(AssistantStreamEvent.Done(added, aborted))
                         }
                     }
                 }
+                if (!completed && !call.isCanceled()) publish(AssistantStreamEvent.Error("连接中断，回复未完成"))
+                    }
+                } catch (error: Exception) {
+                    if (call.isCanceled()) trySend(AssistantStreamEvent.Done(emptyList(), aborted = true))
+                    else trySend(AssistantStreamEvent.Error(error.message ?: "连接中断"))
+                } finally {
+                    close()
+                }
             }
-        } catch (e: Exception) {
-            if (!call.isCanceled()) {
-                emit(AssistantStreamEvent.Error(e.message ?: "连接中断"))
-            } else {
-                emit(AssistantStreamEvent.Done(emptyList(), aborted = true))
-            }
-        } finally {
+        })
+        awaitClose {
+            call.cancel()
             if (activeCall === call) activeCall = null
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     suspend fun applyProposal(
         serverUrl: String,
@@ -351,6 +366,19 @@ class AssistantClient {
     }
 
     companion object {
+        fun verificationWarning(response: String): String? = runCatching {
+            val result = Json.parseToJsonElement(response).jsonObject
+            val verification = result["verification"] as? JsonObject
+            if (verification?.get("status")?.jsonPrimitive?.contentOrNull == "unverified")
+                "服务端已执行，但保存结果尚未核实，请同步后检查账本。" else null
+        }.getOrElse { "服务端已响应，请同步后检查保存结果。" }
+
+        private fun defaultHttp() = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(240, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+
         fun toolLabelZh(tool: String): String = when (tool) {
             "create_subscription" -> "新建订阅"
             "update_subscription" -> "修改订阅"

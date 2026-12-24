@@ -37,14 +37,14 @@ jobs:
             exit 0
           fi
 
-          PREV_TAG="$(git tag --list 'v*' --sort=-creatordate | grep -vxF "$TAG" | head -n1 || true)"
+          PREV_TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null || true)"
           if [ -z "$PREV_TAG" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             echo "web_changed=true" >> "$GITHUB_OUTPUT"
             echo "android_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          CHANGED="$(git diff --name-only "$PREV_TAG..HEAD" -- app shared worker docker scripts wrangler.jsonc || true)"
+          CHANGED="$(git diff --name-only "$PREV_TAG..HEAD" -- app shared worker docker scripts package.json package-lock.json wrangler.jsonc .github/workflows/release.yml)"
           if [ -n "$CHANGED" ]; then
             echo "web_changed=true" >> "$GITHUB_OUTPUT"
           else
@@ -76,11 +76,11 @@ jobs:
             --tarball "$TARBALL" \
             --version "$VER" \
             --out build/release/release-manifest.json
-          if [ -n "$RELEASE_SIGNING_KEY" ]; then
-            node scripts/release-manifest.mjs sign \
-              --manifest build/release/release-manifest.json \
-              --out build/release/release-manifest.json.sig
-          fi
+          test -n "$RELEASE_SIGNING_KEY" || { echo 'Missing release signing key'; exit 1; }
+          node scripts/release-manifest.mjs sign \
+            --manifest build/release/release-manifest.json \
+            --out build/release/release-manifest.json.sig
+          node scripts/release-manifest.mjs verify --manifest build/release/release-manifest.json
 
       - uses: actions/upload-artifact@v4
         with:

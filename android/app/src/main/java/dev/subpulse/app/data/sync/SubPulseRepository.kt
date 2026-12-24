@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -56,6 +58,8 @@ class SubPulseRepository(
     private val dao: SubPulseDao,
     private val secureStore: SecureStore,
 ) {
+    private val syncMutex = Mutex()
+    private val mutationMutex = Mutex()
     val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -279,16 +283,26 @@ class SubPulseRepository(
      * `change_price@1` / `change_plan@1`, and `set_status@1` if status changed).
      */
     suspend fun updateSubscriptionOffline(previous: SubscriptionDto, updated: SubscriptionDto) {
-        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
+        val today = BillingEngine.todayIn(getSettings().timezone)
+        val todayStr = BillingEngine.formatDate(today)
+        val current = BillingEngine.currentPhase(previous, today)
         val rawObj = dao.getSubscription(previous.id)
             ?.let { runCatching { json.parseToJsonElement(it.json).jsonObject }.getOrNull() }
-        val stamped = updated.copy(updatedAt = todayStr)
-        dao.upsertSubscription(stamped.toEntity())
+        val stamped = applyPhaseForm(previous, updated, today).copy(updatedAt = todayStr)
+        saveSubscriptionLocal(stamped)
 
         val setMap = linkedMapOf<String, JsonElement>()
         val expectMap = linkedMapOf<String, JsonElement>()
         fun rawField(key: String): JsonElement = rawObj?.get(key) ?: JsonNull
 
+        if (previous.start != updated.start && previous.phases.isNullOrEmpty()) {
+            setMap["start"] = JsonPrimitive(updated.start)
+            expectMap["start"] = rawField("start")
+        }
+        if (previous.end != updated.end && previous.status == updated.status) {
+            setMap["end"] = updated.end?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["end"] = rawField("end")
+        }
         if (previous.name != updated.name) {
             setMap["name"] = JsonPrimitive(updated.name)
             expectMap["name"] = rawField("name")
@@ -378,8 +392,37 @@ class SubPulseRepository(
             expectMap["intro"] = rawField("intro")
         }
 
-        if (setMap.isNotEmpty()) {
-            val op = buildJsonObject {
+        if (!previous.phases.isNullOrEmpty()) {
+            val phaseSet = linkedMapOf<String, JsonElement>()
+            val beforePhase = json.encodeToJsonElement(SubscriptionDto.serializer(), current).jsonObject
+            val form = json.encodeToJsonElement(SubscriptionDto.serializer(), updated).jsonObject
+            val fields = mapOf("price" to "price", "currency" to "currency", "cycle" to "cycle", "billing" to "billing",
+                "renewal" to "renewal", "methodId" to "method", "region" to "region", "nextDue" to "nextDue", "intro" to "intro", "bundle" to "bundle")
+            for ((field, arg) in fields) {
+                if (beforePhase[field] != form[field]) {
+                    phaseSet[arg] = if (field == "bundle") updated.bundle?.let { b -> buildJsonObject {
+                        put("parent", b.parentId)
+                        if (b.follow == false) put("follow", false)
+                    } } ?: JsonNull else form[field] ?: JsonNull
+                }
+            }
+            for (arg in listOf("billing", "renewal", "method", "region", "next_due", "intro", "bundle")) setMap.remove(arg)
+            for (field in listOf("billing", "renewal", "methodId", "region", "nextDue", "intro", "bundle")) expectMap.remove(field)
+            if (phaseSet.isNotEmpty()) enqueueOp(buildJsonObject {
+                put("name", "change_plan@1")
+                put("target", "sub/${previous.id}")
+                put("at", buildJsonObject { put("date", todayStr) })
+                put("expect", buildJsonObject { put("phases", rawField("phases")) })
+                put("args", buildJsonObject {
+                    put("subscription", previous.id)
+                    put("action", "edit")
+                    put("at", current.start)
+                    put("set", JsonObject(phaseSet))
+                })
+            })
+        }
+        val descriptiveOp = if (setMap.isNotEmpty()) {
+            buildJsonObject {
                 put("name", "update_subscription@1")
                 put("target", "sub/${previous.id}")
                 put("at", buildJsonObject { put("date", todayStr) })
@@ -390,10 +433,9 @@ class SubPulseRepository(
                     put("set", JsonObject(setMap))
                 })
             }
-            enqueueOp(op)
-        }
+        } else null
 
-        if (previous.price != updated.price || previous.currency != updated.currency || previous.cycle != updated.cycle) {
+        if (previous.phases.isNullOrEmpty() && (previous.price != updated.price || previous.currency != updated.currency || previous.cycle != updated.cycle)) {
             val planKeys = listOf(
                 "price", "currency", "cycle", "billing", "start", "end",
                 "stop", "status", "priceHistory", "phases", "methodId", "region", "planned",
@@ -410,8 +452,8 @@ class SubPulseRepository(
                     })
                     put("args", buildJsonObject {
                         put("subscription", previous.id)
-                        put("price", updated.price)
-                        put("effective", todayStr)
+                        put("amount", updated.price)
+                        put("from", todayStr)
                     })
                 }
                 enqueueOp(priceOp)
@@ -440,6 +482,8 @@ class SubPulseRepository(
                 enqueueOp(planOp)
             }
         }
+
+        descriptiveOp?.let { enqueueOp(it) }
 
         if (previous.status != updated.status) {
             val action = when (updated.status) {
@@ -490,7 +534,7 @@ class SubPulseRepository(
             end = if (action == "cancel" || action == "terminate") todayStr else if (action == "reactivate") null else current.end,
             updatedAt = todayStr,
         )
-        dao.upsertSubscription(updated.toEntity())
+        saveSubscriptionLocal(updated)
         val op = buildJsonObject {
             put("name", "set_status@1")
             put("target", "sub/$subId")
@@ -510,7 +554,7 @@ class SubPulseRepository(
         val current = getSubscriptionById(subId) ?: return
         val fromVal = current.planToDrop ?: false
         val updated = current.copy(planToDrop = if (nextValue) true else null)
-        dao.upsertSubscription(updated.toEntity())
+        saveSubscriptionLocal(updated)
         val op = buildJsonObject {
             put("name", "patch@1")
             put("target", "sub/$subId")
@@ -536,7 +580,7 @@ class SubPulseRepository(
         val todayStr = BillingEngine.formatDate(today)
         val payDate = BillingEngine.nextDueDate(current, today) ?: today
         val payAmount = BillingEngine.priceAt(curPhase, payDate)
-        val newPayments = (curPhase.payments ?: emptyList()) + PaymentDto(date = todayStr, amount = payAmount)
+        val newPayments = (curPhase.payments ?: emptyList()) + PaymentDto(date = todayStr, amount = payAmount, serviceDate = BillingEngine.formatDate(payDate))
 
         val updated = if (curPhase.renewal == "manual" && curPhase.cycle.unit != "lifetime") {
             val planKeys = listOf(
@@ -596,7 +640,7 @@ class SubPulseRepository(
                 current.copy(phases = updatedPhases, updatedAt = todayStr)
             }
         }
-        dao.upsertSubscription(updated.toEntity())
+        saveSubscriptionLocal(updated)
         return updated
     }
 
@@ -795,16 +839,23 @@ class SubPulseRepository(
     }
 
     private suspend fun enqueueOp(op: JsonObject) {
-        val mid = secureStore.allocateMid()
-        dao.insertOutbox(OutboxEntity(mid = mid, opJson = op.toString(), createdAtMs = System.currentTimeMillis()))
+        mutationMutex.withLock {
+            val mid = maxOf(secureStore.nextLocalMid, dao.maxOutboxMid() + 1L, secureStore.ackedMid + 1L)
+            dao.insertOutbox(OutboxEntity(mid = mid, opJson = op.toString(), createdAtMs = System.currentTimeMillis()))
+            secureStore.nextLocalMid = mid + 1L
+        }
     }
 
     /** Full bidirectional sync (push queued offline mutations + paginated pull). */
     suspend fun syncNow(): SyncResult = withContext(Dispatchers.IO) {
-        val base = secureStore.serverUrl ?: return@withContext SyncResult.Error("尚未配对服务器")
-        val token = secureStore.syncToken ?: return@withContext SyncResult.Error("缺少同步令牌")
+        syncMutex.withLock { syncLocked() }
+    }
 
-        runCatching {
+    private suspend fun syncLocked(): SyncResult {
+        val base = secureStore.serverUrl ?: return SyncResult.Error("尚未配对服务器")
+        val token = secureStore.syncToken ?: return SyncResult.Error("缺少同步令牌")
+
+        return runCatching {
             if (secureStore.ledgerId == null) {
                 val reg = postSync(
                     base, token,
@@ -814,18 +865,19 @@ class SubPulseRepository(
                         register = true,
                     ),
                 )
+                applyResponsePage(reg)
                 secureStore.ledgerId = reg.ledgerId
                 secureStore.drEpoch = reg.drEpoch
                 reg.cookie?.let {
                     secureStore.cookieGen = it.gen
                     secureStore.cookieSeq = it.seq
                 }
-                applyResponsePage(reg)
             }
 
             var updated = 0
             var rejected = 0
             var loopGuard = 0
+            var complete = false
             while (loopGuard < 20) {
                 loopGuard++
                 val pending = dao.pendingOutbox(300)
@@ -872,8 +924,13 @@ class SubPulseRepository(
                     secureStore.cookieGen = it.gen
                     secureStore.cookieSeq = it.seq
                 }
-                if (!resp.more) break
+                if (!resp.more && dao.pendingOutbox(1).isEmpty()) {
+                    complete = true
+                    break
+                }
             }
+
+            if (!complete) return@runCatching SyncResult.Error("同步尚未完成，请继续同步")
 
             secureStore.lastSyncedAtMs = System.currentTimeMillis()
             // Refresh hello capabilities opportunistically so assistant availability stays up to date
@@ -884,19 +941,23 @@ class SubPulseRepository(
         }
     }
 
-    private suspend fun applyResponsePage(resp: SyncResponseDto): Int {
+    internal suspend fun applyResponsePage(resp: SyncResponseDto): Int {
         var count = 0
+        val subscriptions = mutableListOf<SubscriptionEntity>()
+        val deletedSubscriptions = mutableListOf<String>()
+        val methods = mutableListOf<MethodEntity>()
+        val deletedMethods = mutableListOf<String>()
+        val kv = mutableListOf<KvEntity>()
+        val deletedKv = mutableListOf<String>()
         var fxHistoryMap: MutableMap<String, Map<String, Double>>? = null
         var fxHistoryDirty = false
 
         if (resp.full) {
-            dao.clearSubscriptions()
-            dao.clearMethods()
             fxHistoryMap = linkedMapOf()
             fxHistoryDirty = true
         }
         resp.fx?.let { fx ->
-            dao.putKv(KvEntity(KV_FX, json.encodeToString(fx)))
+            kv.add(KvEntity(KV_FX, json.encodeToString(fx)))
         }
         for (pair in resp.objects) {
             if (pair.size < 2) continue
@@ -908,30 +969,30 @@ class SubPulseRepository(
             val id = key.substring(slash + 1)
             when (kind) {
                 "sub" -> {
-                    if (doc is JsonNull) dao.deleteSubscription(id)
+                    if (doc is JsonNull) deletedSubscriptions.add(id)
                     else {
                         val dto = json.decodeFromJsonElement(SubscriptionDto.serializer(), doc)
-                        dao.upsertSubscription(dto.toEntity())
+                        subscriptions.add(dto.toEntity().copy(json = doc.toString()))
                         count++
                     }
                 }
                 "method" -> {
-                    if (doc is JsonNull) dao.deleteMethod(id)
+                    if (doc is JsonNull) deletedMethods.add(id)
                     else {
                         val dto = json.decodeFromJsonElement(PaymentMethodDto.serializer(), doc)
-                        dao.upsertMethod(dto.toEntity())
+                        methods.add(dto.toEntity().copy(json = doc.toString()))
                         count++
                     }
                 }
                 "kv" -> {
                     when (id) {
                         "settings" -> {
-                            if (doc is JsonNull) dao.deleteKv(KV_SETTINGS)
-                            else dao.putKv(KvEntity(KV_SETTINGS, doc.toString()))
+                            if (doc is JsonNull) deletedKv.add(KV_SETTINGS)
+                            else kv.add(KvEntity(KV_SETTINGS, doc.toString()))
                         }
                         "people" -> {
-                            if (doc is JsonNull) dao.deleteKv(KV_PEOPLE)
-                            else dao.putKv(KvEntity(KV_PEOPLE, doc.toString()))
+                            if (doc is JsonNull) deletedKv.add(KV_PEOPLE)
+                            else kv.add(KvEntity(KV_PEOPLE, doc.toString()))
                         }
                     }
                 }
@@ -959,8 +1020,9 @@ class SubPulseRepository(
             }
         }
         if (fxHistoryDirty && fxHistoryMap != null) {
-            dao.putKv(KvEntity(KV_FX_HISTORY, json.encodeToString(fxHistorySerializer, fxHistoryMap)))
+            kv.add(KvEntity(KV_FX_HISTORY, json.encodeToString(fxHistorySerializer, fxHistoryMap)))
         }
+        dao.applySyncPage(resp.full, subscriptions, deletedSubscriptions, methods, deletedMethods, kv, deletedKv)
         return count
     }
 
@@ -978,6 +1040,14 @@ class SubPulseRepository(
             }
             return json.decodeFromString(text)
         }
+    }
+
+    private suspend fun saveSubscriptionLocal(updated: SubscriptionDto) {
+        val raw = dao.getSubscription(updated.id)?.json?.let { json.parseToJsonElement(it) }
+        val before = raw?.let { json.decodeFromJsonElement(SubscriptionDto.serializer(), it) }
+        val merged = if (before != null) mergeJsonChanges(raw, json.encodeToJsonElement(SubscriptionDto.serializer(), before),
+            json.encodeToJsonElement(SubscriptionDto.serializer(), updated)) else null
+        dao.upsertSubscription(updated.toEntity().copy(json = merged?.toString() ?: json.encodeToString(updated)))
     }
 
     private fun SubscriptionDto.toEntity() = SubscriptionEntity(

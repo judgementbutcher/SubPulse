@@ -527,10 +527,27 @@ object BillingEngine {
         if (from.equals(to, ignoreCase = true)) return amount
         val f = from.uppercase()
         val t = to.uppercase()
-        val fromRate = if (f.equals(fx.base, true)) 1.0 else fx.rates[f] ?: FALLBACK_RATES[f] ?: return amount
-        val toRate = if (t.equals(fx.base, true)) 1.0 else fx.rates[t] ?: FALLBACK_RATES[t] ?: return amount
-        if (fromRate <= 0.0 || toRate <= 0.0) return amount
+        val fromRate = if (f.equals(fx.base, true)) 1.0 else fx.rates[f] ?: FALLBACK_RATES[f] ?: return 0.0
+        val toRate = if (t.equals(fx.base, true)) 1.0 else fx.rates[t] ?: FALLBACK_RATES[t] ?: return 0.0
+        if (!fromRate.isFinite() || !toRate.isFinite() || fromRate <= 0.0 || toRate <= 0.0) return 0.0
         return amount / fromRate * toRate
+    }
+
+    /** Missing currencies are excluded from cross-currency sums and reported to the user. */
+    fun missingCurrencies(subs: List<SubscriptionDto>, base: String, fx: FxTableDto): List<String> {
+        val currencies = mutableSetOf<String>()
+        for (sub in subs) {
+            phaseSubs(sub).forEach { phase ->
+                currencies.add(phase.currency.uppercase())
+                phase.payments.orEmpty().forEach { it.settled?.let { paid -> currencies.add(paid.currency.uppercase()) } }
+            }
+            sub.transfers.orEmpty().forEach { currencies.add(it.currency.uppercase()) }
+            sub.resales.orEmpty().forEach { currencies.add(it.currency.uppercase()) }
+        }
+        if (currencies.any { it != base.uppercase() }) currencies.add(base.uppercase())
+        return currencies.filter { c ->
+            c != fx.base.uppercase() && (fx.rates[c] ?: FALLBACK_RATES[c])?.let { it.isFinite() && it > 0 } != true
+        }.sorted()
     }
 
     fun convertOn(
@@ -2170,6 +2187,8 @@ object BillingEngine {
             if (sub.proxy != null) continue
             for (phase in phaseSubs(sub)) {
                 val st = phase.stop ?: continue
+                // Selling transfers the unused service to its buyer, rather than wasting it.
+                if (phase.transfers.orEmpty().any { it.kind == "sell" && it.date == st.date }) continue
                 val stopDate = parseDate(st.date) ?: continue
                 val paidThrough = parseDate(st.paidThrough) ?: stopDate
                 if (stopDate.isAfter(today)) continue
@@ -2177,7 +2196,7 @@ object BillingEngine {
                 if (to != null && stopDate.isAfter(to)) continue
 
                 val factor = myShareFactor(phase, stopDate)
-                val lookback = today.minusYears(3).let { if (it.isBefore(parseDate(phase.start) ?: it)) parseDate(phase.start) ?: it else it }
+                val lookback = stopDate.minusYears(maxOf(3L, phase.cycle.every.toLong() + 1L)).let { if (it.isBefore(parseDate(phase.start) ?: it)) parseDate(phase.start) ?: it else it }
                 val lastCharge = chargesSingle(phase.copy(stop = null, end = null, status = "active"), lookback, stopDate, stopDate, availForPhase(phase, availMap))
                     .filter { it.kind == null && it.amount > 0 }
                     .lastOrNull()
