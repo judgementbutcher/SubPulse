@@ -284,7 +284,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           <Cell label={t('settings.general.language')}>
             <Picker
               value={isLocale(s.language) ? s.language : ''}
-              onChange={(v) => run(() => saveSettings({ language: v || undefined }))}
+              onChange={(v) => run(() => saveSettings({ language: (v || null) as unknown as string | undefined }))}
               options={[
                 { value: '', label: t('settings.general.followSystem'), hint: LOCALES.find((l) => l.code === preferredLocale())?.name },
                 ...LOCALES.map((l) => ({
@@ -498,6 +498,26 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
               onChange={(h) => run(() => saveSettings({ notifyHour: h }))}
               options={Array.from({ length: 24 }, (_, h) => ({ value: h, label: hour(h) }))}
               ariaLabel={t('settings.remind.hour')}
+              search={false}
+            />
+          </Cell>
+          <Cell label={t('settings.remind.language')}>
+            <Picker
+              value={isLocale(s.language) ? s.language : ''}
+              onChange={(v) => run(() => saveSettings({ language: (v || null) as unknown as string | undefined }))}
+              options={[
+                { value: '', label: t('settings.general.followSystem'), hint: LOCALES.find((l) => l.code === preferredLocale())?.name },
+                ...LOCALES.map((l) => ({
+                  value: l.code as string,
+                  label: l.name,
+                  icon: (
+                    <span className="cp-flag">
+                      <img src={base(`/flags/${l.flag}.png`)} alt="" />
+                    </span>
+                  ),
+                })),
+              ]}
+              ariaLabel={t('settings.remind.language')}
               search={false}
             />
           </Cell>

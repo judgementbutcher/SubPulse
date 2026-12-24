@@ -51,6 +51,7 @@
     "sameDay": "On the day",
     "never": "Never",
     "hour": "Send at",
+    "language": "Reminder language",
     "monthly": "Monthly preview on the 1st",
     "test": "Send a test reminder to all channels",
     "testFailed": "Couldn't send",

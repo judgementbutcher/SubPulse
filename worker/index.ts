@@ -95,7 +95,7 @@ import { cleanCounts } from '../shared/telemetry.ts';
 import { apply, applyErrorStatus, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { WriteConflict, withWriteGuard } from './write-guard.ts';
-import { t } from '../shared/i18n.ts';
+import { isLocale, t } from '../shared/i18n.ts';
 import { ensureMigrated } from './migrate.ts';
 import { HttpError, readJson } from './http.ts';
 import { applyHtmlSecurityHeaders } from './security-headers.ts';
@@ -282,7 +282,16 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   const authed = dev || (await isAuthed(req, env));
   if (!authed) return bad('unauthorized', 401);
   if (path === '/api/rev' && method === 'GET') return json({ rev: await getRev(env) });
-  if (path === '/api/state' && method === 'GET') return json(await loadState(env));
+  if (path === '/api/state' && method === 'GET') {
+    const state = await loadState(env);
+    const seen = req.headers.get('x-locale');
+    if (isLocale(seen) && state.settings.languageSeen !== seen) {
+      const next = { ...state.settings, languageSeen: seen };
+      await putKv(env, 'settings', next);
+      state.settings = next;
+    }
+    return json(state);
+  }
   if (method !== 'GET' && !dev && !sameOrigin(req)) return bad('forbidden', 403);
   if (method === 'GET' || UNGUARDED.has(path)) return routes(req, env, path);
   // 读改写守卫（write-guard.ts）：别处抢先写入时整段重读重算一次，仍冲突返回 409
