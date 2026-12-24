@@ -35,6 +35,7 @@ object BiometricGuard {
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
+            .setConfirmationRequired(false)
             .setAllowedAuthenticators(ALLOWED)
             .build()
         BiometricPrompt(activity, executor, callback).authenticate(promptInfo)

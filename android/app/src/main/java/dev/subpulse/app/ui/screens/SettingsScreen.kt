@@ -471,9 +471,10 @@ fun SettingsScreen(
 }
 
 @Composable
-fun PrivacyLockOverlay(onUnlock: () -> Unit) {
+fun PrivacyLockOverlay(showRetry: Boolean, error: String?, onUnlock: () -> Unit) {
     val sp = LocalSubPulseColors.current
     Surface(modifier = Modifier.fillMaxSize(), color = sp.bg) {
+        if (!showRetry) return@Surface
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -481,7 +482,7 @@ fun PrivacyLockOverlay(onUnlock: () -> Unit) {
             ) {
                 SubPulseLogoMark(size = 68.dp)
                 Text("SubPulse 已锁定", style = MaterialTheme.typography.headlineSmall, color = sp.label)
-                Text("验证身份以查看订阅账本", style = MaterialTheme.typography.bodySmall, color = sp.label2)
+                Text(error ?: "验证身份以查看订阅账本", style = MaterialTheme.typography.bodySmall, color = sp.label2)
                 Spacer(Modifier.height(6.dp))
                 PrimaryPillButton(
                     text = "生物识别解锁",

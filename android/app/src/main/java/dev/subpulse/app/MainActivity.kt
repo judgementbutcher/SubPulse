@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,11 +26,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,9 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
@@ -47,6 +44,7 @@ import dev.subpulse.app.data.sync.SyncResult
 import dev.subpulse.app.data.sync.SyncWorker
 import dev.subpulse.app.reminder.ReminderScheduler
 import dev.subpulse.app.security.BiometricGuard
+import dev.subpulse.app.security.AppLockState
 import dev.subpulse.app.ui.components.LocalServerUrl
 import dev.subpulse.app.ui.components.NavRoute
 import dev.subpulse.app.ui.components.QrScannerOverlay
@@ -76,26 +74,27 @@ import kotlinx.coroutines.withContext
 class MainActivity : FragmentActivity() {
     private var pendingDeepLink by mutableStateOf<String?>(null)
     private var pendingSubId by mutableStateOf<String?>(null)
-    private var locked by mutableStateOf(false)
-    private var lockCycle by mutableIntStateOf(0)
-    private var windowHasFocus by mutableStateOf(false)
+    private var appLock by mutableStateOf(AppLockState())
+    private var activityResumed = false
+    private var externalUiInFlight = false
+    private val unlockHandler = Handler(Looper.getMainLooper())
+    private val automaticUnlock = Runnable { requestUnlock(automatic = true) }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        windowHasFocus = hasFocus
+        if (hasFocus) scheduleAutomaticUnlock()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as SubPulseApp
-        locked = app.secureStore.biometricLockEnabled
+        appLock = AppLockState(locked = app.secureStore.biometricLockEnabled)
         pendingDeepLink = intent?.dataString
         pendingSubId = intent?.getStringExtra(ReminderScheduler.EXTRA_SUB_ID)
 
         setContent {
             val scope = rememberCoroutineScope()
-            val lifecycleOwner = LocalLifecycleOwner.current
             val subs by app.repository.subscriptionsFlow.collectAsState(initial = emptyList())
             val methods by app.repository.methodsFlow.collectAsState(initial = emptyList())
             val settings by app.repository.settingsFlow.collectAsState(initial = SyncedSettingsDto())
@@ -128,10 +127,6 @@ class MainActivity : FragmentActivity() {
                     ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
                 )
             }
-
-            var isResumed by remember { mutableStateOf(false) }
-            var promptedLockCycle by remember { mutableIntStateOf(-1) }
-            var promptInFlight by remember { mutableStateOf(false) }
 
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             val snackbar = remember { SnackbarHostState() }
@@ -185,9 +180,14 @@ class MainActivity : FragmentActivity() {
 
             // Register ActivityResultLaunchers at top level of Activity composition (never conditionally!)
             val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                externalUiInFlight = false
                 hasCameraPerm = granted
+                showQr = true
+                scheduleAutomaticUnlock()
             }
             val qrGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                externalUiInFlight = false
+                scheduleAutomaticUnlock()
                 if (uri == null) return@rememberLauncherForActivityResult
                 scope.launch {
                     val decoded = withContext(Dispatchers.IO) { decodeQrFromUri(this@MainActivity, uri) }
@@ -200,17 +200,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Track Activity ON_RESUME / ON_PAUSE
-            DisposableEffect(lifecycleOwner) {
-                val observer = LifecycleEventObserver { _, event ->
-                    when (event) {
-                        Lifecycle.Event.ON_RESUME -> isResumed = true
-                        Lifecycle.Event.ON_PAUSE -> isResumed = false
-                        else -> Unit
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            val requestCameraPermission: () -> Unit = {
+                externalUiInFlight = true
+                cameraPermLauncher.launch(Manifest.permission.CAMERA)
             }
 
             // Dynamic status/navigation bar icon colors matching light/dark theme
@@ -233,46 +225,6 @@ class MainActivity : FragmentActivity() {
                         SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     },
                 )
-            }
-
-            val triggerBiometric: (allowAutoRetry: Boolean) -> Unit = { allowAutoRetry ->
-                if (!promptInFlight) {
-                    if (BiometricGuard.canAuthenticate(this@MainActivity)) {
-                        promptInFlight = true
-                        BiometricGuard.prompt(
-                            activity = this@MainActivity,
-                            onSuccess = {
-                                promptInFlight = false
-                                locked = false
-                            },
-                            onError = { errorCode, _ ->
-                                promptInFlight = false
-                                // On cold launch, Android may emit ERROR_CANCELED (5) while splash exits; retry once automatically.
-                                if (allowAutoRetry && errorCode == BiometricPrompt.ERROR_CANCELED && locked) {
-                                    scope.launch {
-                                        delay(320L)
-                                        if (locked && isResumed && windowHasFocus) {
-                                            promptedLockCycle = -1
-                                        }
-                                    }
-                                }
-                            },
-                        )
-                    } else {
-                        locked = false
-                    }
-                }
-            }
-
-            // Wait for BOTH ON_RESUME AND onWindowFocusChanged(true) so cold launch auto-triggers reliably!
-            LaunchedEffect(locked, isResumed, windowHasFocus, lockCycle, promptedLockCycle) {
-                if (locked && isResumed && windowHasFocus && promptedLockCycle != lockCycle && !promptInFlight) {
-                    promptedLockCycle = lockCycle
-                    delay(120L)
-                    if (locked && isResumed && windowHasFocus) {
-                        triggerBiometric(true)
-                    }
-                }
             }
 
             val checkUpdates: (manual: Boolean) -> Unit = { manual ->
@@ -337,13 +289,20 @@ class MainActivity : FragmentActivity() {
                 redGain = settings.gainColor == "red",
             ) {
                 CompositionLocalProvider(LocalServerUrl provides serverUrl) {
-                    if (locked) {
-                        PrivacyLockOverlay(onUnlock = { triggerBiometric(false) })
+                    if (appLock.locked) {
+                        PrivacyLockOverlay(
+                            showRetry = appLock.showFallback,
+                            error = appLock.error,
+                            onUnlock = { requestUnlock(automatic = false) },
+                        )
                     } else if (showQr) {
                         QrScannerOverlay(
                             hasCameraPermission = hasCameraPerm,
-                            onRequestCameraPermission = { cameraPermLauncher.launch(Manifest.permission.CAMERA) },
-                            onPickFromGallery = { qrGalleryLauncher.launch("image/*") },
+                            onRequestCameraPermission = requestCameraPermission,
+                            onPickFromGallery = {
+                                externalUiInFlight = true
+                                qrGalleryLauncher.launch("image/*")
+                            },
                             onResult = { raw ->
                                 showQr = false
                                 handlePairingUri(raw)
@@ -515,7 +474,7 @@ class MainActivity : FragmentActivity() {
                                                     this@MainActivity,
                                                     Manifest.permission.CAMERA,
                                                 ) == PackageManager.PERMISSION_GRANTED
-                                                showQr = true
+                                                if (hasCameraPerm) showQr = true else requestCameraPermission()
                                             },
                                             onPairWithCode = pairWithServerCode,
                                             onManualConnect = { url, token ->
@@ -688,9 +647,51 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         val app = application as SubPulseApp
-        if (app.secureStore.biometricLockEnabled) {
-            locked = true
-            lockCycle++
+        appLock = appLock.backgrounded(app.secureStore.biometricLockEnabled)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        activityResumed = true
+        scheduleAutomaticUnlock()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        unlockHandler.removeCallbacks(automaticUnlock)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        unlockHandler.removeCallbacks(automaticUnlock)
+        super.onDestroy()
+    }
+
+    private fun scheduleAutomaticUnlock(delayMs: Long = 120L) {
+        if (!activityResumed || externalUiInFlight || !appLock.autoPromptPending) return
+        unlockHandler.removeCallbacks(automaticUnlock)
+        unlockHandler.postDelayed(automaticUnlock, delayMs)
+    }
+
+    private fun requestUnlock(automatic: Boolean) {
+        if (externalUiInFlight) return
+        val started = appLock.beginPrompt(activityResumed, window.decorView.hasWindowFocus(), automatic) ?: return
+        appLock = started
+        try {
+            if (!BiometricGuard.canAuthenticate(this)) {
+                appLock = appLock.failed("系统身份验证不可用，请检查手机的指纹、面容或屏幕锁设置", retryAutomatically = false)
+                return
+            }
+            BiometricGuard.prompt(
+                activity = this,
+                onSuccess = { appLock = appLock.authenticated() },
+                onError = { errorCode, message ->
+                    appLock = appLock.failed(message, retryAutomatically = automatic && errorCode == BiometricPrompt.ERROR_CANCELED)
+                    if (appLock.autoPromptPending) scheduleAutomaticUnlock(320L)
+                },
+            )
+        } catch (error: RuntimeException) {
+            appLock = appLock.failed(error.localizedMessage ?: "无法启动系统身份验证，请重试", retryAutomatically = false)
         }
     }
 }

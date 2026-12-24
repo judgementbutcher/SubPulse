@@ -53,22 +53,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -80,10 +83,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /**
- * Full-screen, zero-Dialog, zero-CameraX QR scanner built directly on Android's native
- * Camera2 API (TextureView + ImageReader YUV_420_888) + ZXing Core.
- * Runs inside the main Activity window (never a Dialog) so OEM SurfaceView/CameraX/R8
- * crashes are completely eliminated.
+ * Camera2 + ZXing scanner in the Activity window. Permission requests are owned by
+ * the Activity; camera resources exist only while this screen is resumed.
  */
 @Composable
 fun QrScannerOverlay(
@@ -93,7 +94,8 @@ fun QrScannerOverlay(
     onResult: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
     var torchOn by remember { mutableStateOf(false) }
@@ -101,17 +103,13 @@ fun QrScannerOverlay(
 
     BackHandler(onBack = onDismiss)
 
-    LaunchedEffect(Unit) {
-        if (!hasCameraPermission) {
-            onRequestCameraPermission()
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumed = true
+            if (event == Lifecycle.Event.ON_PAUSE) resumed = false
         }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching { controller?.release() }
-            controller = null
-        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(
@@ -120,25 +118,18 @@ fun QrScannerOverlay(
             .background(Color.Black),
     ) {
         if (hasCameraPermission && cameraError == null) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    TextureView(ctx).also { tv ->
-                        val ctrl = Camera2QrController(
-                            context = ctx.applicationContext,
-                            textureView = tv,
-                            onQrDecoded = onResult,
-                            onError = { msg -> cameraError = msg },
-                        )
-                        controller = ctrl
-                        ctrl.attach()
-                    }
-                },
-                update = {
-                    // Keep retryTick observable if user taps retry
-                    if (retryTick < 0) Unit
-                },
-            )
+            if (resumed) {
+                key(retryTick) {
+                    CameraPreview(
+                        onResult = onResult,
+                        onError = { cameraError = it },
+                        onControllerChanged = {
+                            controller = it
+                            torchOn = false
+                        },
+                    )
+                }
+            }
 
             // Viewfinder Overlay
             Box(
@@ -292,6 +283,38 @@ fun QrScannerOverlay(
     }
 }
 
+@Composable
+private fun CameraPreview(
+    onResult: (String) -> Unit,
+    onError: (String) -> Unit,
+    onControllerChanged: (Camera2QrController?) -> Unit,
+) {
+    val currentResult by rememberUpdatedState(onResult)
+    val currentError by rememberUpdatedState(onError)
+    var controller by remember { mutableStateOf<Camera2QrController?>(null) }
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            TextureView(context).also { view ->
+                controller = Camera2QrController(
+                    context.applicationContext,
+                    view,
+                    onQrDecoded = { currentResult(it) },
+                    onError = { currentError(it) },
+                ).also {
+                    onControllerChanged(it)
+                    it.attach()
+                }
+            }
+        },
+        onRelease = {
+            controller?.release()
+            controller = null
+            onControllerChanged(null)
+        },
+    )
+}
+
 private class Camera2QrController(
     private val context: Context,
     private val textureView: TextureView,
@@ -301,13 +324,18 @@ private class Camera2QrController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val closed = AtomicBoolean(false)
     private val decoded = AtomicBoolean(false)
+    private val started = AtomicBoolean(false)
     private val reader = createQrReader()
 
     private var bgThread: HandlerThread? = null
     private var bgHandler: Handler? = null
     private var cameraDevice: CameraDevice? = null
+    private var cameraOpening = false
     private var captureSession: CameraCaptureSession? = null
     private var previewBuilder: CaptureRequest.Builder? = null
+    private var previewSurface: Surface? = null
+    @Volatile private var torchAvailable = false
+    @Volatile private var previewReady = false
     private var imageReader: ImageReader? = null
     private var previewSize: Size = Size(1280, 720)
     private var sensorOrientation: Int = 90
@@ -337,7 +365,7 @@ private class Camera2QrController(
 
     @SuppressLint("MissingPermission")
     private fun startCamera(surfaceTexture: SurfaceTexture, viewWidth: Int, viewHeight: Int) {
-        if (closed.get()) return
+        if (closed.get() || !started.compareAndSet(false, true)) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             reportError("未获得相机权限")
             return
@@ -347,7 +375,16 @@ private class Camera2QrController(
             bgThread = thread
             val handler = Handler(thread.looper)
             bgHandler = handler
+            handler.post { openCamera(surfaceTexture, viewWidth, viewHeight, handler) }
+        } catch (error: RuntimeException) {
+            reportError("相机初始化失败：${error.localizedMessage ?: "未知错误"}")
+        }
+    }
 
+    @SuppressLint("MissingPermission")
+    private fun openCamera(surfaceTexture: SurfaceTexture, viewWidth: Int, viewHeight: Int, handler: Handler) {
+        if (closed.get()) return
+        try {
             val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val cameraId = pickCameraId(manager) ?: run {
                 reportError("未检测到可用摄像头")
@@ -355,6 +392,7 @@ private class Camera2QrController(
             }
 
             val chars = manager.getCameraCharacteristics(cameraId)
+            torchAvailable = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
             sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val previewChoices = map?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
@@ -363,13 +401,14 @@ private class Camera2QrController(
             val analysisSize = chooseBestSize(yuvChoices, 960, 720)
 
             surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
-            mainHandler.post { configureTransform(viewWidth, viewHeight) }
+            mainHandler.post { if (!closed.get()) configureTransform(viewWidth, viewHeight) }
 
             val ir = ImageReader.newInstance(analysisSize.width, analysisSize.height, ImageFormat.YUV_420_888, 2)
             imageReader = ir
             ir.setOnImageAvailableListener({ r ->
                 var image: Image? = null
                 try {
+                    if (closed.get()) return@setOnImageAvailableListener
                     image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
                     if (decoded.get() || closed.get()) return@setOnImageAvailableListener
                     val now = System.currentTimeMillis()
@@ -377,7 +416,7 @@ private class Camera2QrController(
                     lastAnalyzeMs = now
                     val text = decodeQrFromImage(reader, image)
                     if (text != null && decoded.compareAndSet(false, true)) {
-                        mainHandler.post { onQrDecoded(text) }
+                        mainHandler.post { if (!closed.get()) onQrDecoded(text) }
                     }
                 } catch (_: Throwable) {
                     // Never crash background thread on exotic frame format
@@ -386,12 +425,15 @@ private class Camera2QrController(
                 }
             }, handler)
 
+            cameraOpening = true
             manager.openCamera(
                 cameraId,
                 object : CameraDevice.StateCallback() {
                     override fun onOpened(camera: CameraDevice) {
+                        cameraOpening = false
                         if (closed.get()) {
                             runCatching { camera.close() }
+                            bgThread?.quitSafely()
                             return
                         }
                         cameraDevice = camera
@@ -399,19 +441,25 @@ private class Camera2QrController(
                     }
 
                     override fun onDisconnected(camera: CameraDevice) {
+                        cameraOpening = false
                         runCatching { camera.close() }
                         cameraDevice = null
+                        reportError("相机已断开，请重试")
+                        if (closed.get()) bgThread?.quitSafely()
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
+                        cameraOpening = false
                         runCatching { camera.close() }
                         cameraDevice = null
                         reportError("相机打开失败 (错误码 $error)")
+                        if (closed.get()) bgThread?.quitSafely()
                     }
                 },
                 handler,
             )
         } catch (t: Throwable) {
+            cameraOpening = false
             reportError("相机初始化失败：${t.localizedMessage ?: "未知错误"}")
         }
     }
@@ -419,7 +467,7 @@ private class Camera2QrController(
     @Suppress("DEPRECATION")
     private fun createSession(camera: CameraDevice, surfaceTexture: SurfaceTexture, ir: ImageReader) {
         try {
-            val previewSurface = Surface(surfaceTexture)
+            val previewSurface = Surface(surfaceTexture).also { this.previewSurface = it }
             val analysisSurface = ir.surface
             val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(previewSurface)
@@ -440,6 +488,7 @@ private class Camera2QrController(
                         captureSession = session
                         runCatching {
                             session.setRepeatingRequest(builder.build(), null, bgHandler)
+                            previewReady = true
                         }.onFailure { err ->
                             reportError("相机预览启动失败：${err.localizedMessage ?: ""}")
                         }
@@ -457,16 +506,17 @@ private class Camera2QrController(
     }
 
     fun setTorch(enabled: Boolean): Boolean {
-        val session = captureSession ?: return false
-        val builder = previewBuilder ?: return false
-        return runCatching {
-            builder.set(
-                CaptureRequest.FLASH_MODE,
-                if (enabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
-            )
-            session.setRepeatingRequest(builder.build(), null, bgHandler)
-            true
-        }.getOrDefault(false)
+        if (closed.get() || !previewReady || !torchAvailable) return false
+        return bgHandler?.post {
+            if (!closed.get()) {
+                runCatching {
+                    val session = captureSession ?: return@post
+                    val builder = previewBuilder ?: return@post
+                    builder.set(CaptureRequest.FLASH_MODE, if (enabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
+                    session.setRepeatingRequest(builder.build(), null, bgHandler)
+                }.onFailure { reportError("无法切换手电筒，请重试") }
+            }
+        } == true
     }
 
     private fun configureTransform(viewWidth: Int, viewHeight: Int) {
@@ -495,19 +545,28 @@ private class Camera2QrController(
 
     fun release() {
         if (!closed.compareAndSet(false, true)) return
-        runCatching { captureSession?.close() }
-        captureSession = null
-        runCatching { cameraDevice?.close() }
-        cameraDevice = null
-        runCatching { imageReader?.close() }
-        imageReader = null
-        runCatching { bgThread?.quitSafely() }
-        bgThread = null
-        bgHandler = null
+        previewReady = false
+        textureView.surfaceTextureListener = null
+        // Serialize cleanup with camera callbacks and frame analysis; never close an
+        // ImageReader on the UI thread while its background callback is reading it.
+        val cleanup = Runnable {
+            runCatching { captureSession?.close() }
+            captureSession = null
+            runCatching { cameraDevice?.close() }
+            cameraDevice = null
+            runCatching { imageReader?.setOnImageAvailableListener(null, null) }
+            runCatching { imageReader?.close() }
+            imageReader = null
+            runCatching { previewSurface?.release() }
+            previewSurface = null
+            previewBuilder = null
+            if (!cameraOpening) bgThread?.quitSafely()
+        }
+        if (bgHandler?.post(cleanup) != true) cleanup.run()
     }
 
     private fun reportError(msg: String) {
-        mainHandler.post { onError(msg) }
+        mainHandler.post { if (!closed.get()) onError(msg) }
     }
 
     private fun pickCameraId(manager: CameraManager): String? {
