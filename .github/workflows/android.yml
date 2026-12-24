@@ -33,7 +33,9 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Run unit tests & build release APK (R8 shrunk)
-        run: gradle testDebugUnitTest assembleRelease --no-daemon
+        run: |
+          gradle testDebugUnitTest --no-daemon
+          gradle assembleRelease --no-daemon
 
       - name: Report APK size
         run: ls -lh app/build/outputs/apk/release/
