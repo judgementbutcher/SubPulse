@@ -4,7 +4,6 @@ import { resyncShares } from '../../shared/carpool.ts';
 import { deleteMethodData, deleteSubscriptionSettings } from '../../shared/ledger-edit.ts';
 import { renameInSubs, type Category } from '../../shared/categories.ts';
 import { t } from '../../shared/i18n.ts';
-import { orphanFiles } from '../../shared/files.ts';
 import { writePref } from './prefs.ts';
 
 export function createLedgerWrites(
@@ -30,10 +29,7 @@ export function createLedgerWrites(
   const deletedHere = new Set<string>();
   let seq = 0;
 
-  /** 插件扩展数据随订阅同事务保存；没有插件分区时不传，请求体与原来完全相同 */
-  type PluginEntities = Record<string, { version: number; data: Record<string, unknown> }>;
-
-  function saveSub(next: Subscription, opts: { pluginEntities?: PluginEntities } = {}) {
+  function saveSub(next: Subscription) {
     // 改了开始日期或周期后，新的扣款日需要补汇率
     setTimeout(() => void syncFx(), 500);
     const st = getState();
@@ -50,7 +46,7 @@ export function createLedgerWrites(
       pending.set(tag, mine);
       return api<Subscription>(`/api/subscriptions/${sub.id}`, {
         method: 'PUT',
-        body: JSON.stringify(opts.pluginEntities ? { ...sub, updatedAt: undefined, pluginEntities: opts.pluginEntities } : { ...sub, updatedAt: undefined }),
+        body: JSON.stringify({ ...sub, updatedAt: undefined }),
         headers: ifMatch === undefined ? undefined : { 'if-match': JSON.stringify(ifMatch) },
       }).then((saved) => {
         if (saved?.updatedAt) mine.saved = saved.updatedAt;
@@ -69,7 +65,7 @@ export function createLedgerWrites(
   }
 
   /** 单事务原子保存多条订阅（用于主卡 + 关联子卡同步保存、权益一键开通关联订阅） */
-  function saveSubsBatch(nextList: Subscription[], opts: { pluginEntities?: PluginEntities; pluginTarget?: string } = {}) {
+  function saveSubsBatch(nextList: Subscription[]) {
     if (!nextList.length) return Promise.resolve({ subscriptions: [] as Subscription[] });
     setTimeout(() => void syncFx(), 500);
     const st = getState();
@@ -89,11 +85,7 @@ export function createLedgerWrites(
       () =>
         api<{ subscriptions: Subscription[] }>('/api/subscriptions/batch', {
           method: 'POST',
-          body: JSON.stringify(
-            opts.pluginEntities && opts.pluginTarget
-              ? { subscriptions: prepared, pluginEntities: opts.pluginEntities, pluginTarget: opts.pluginTarget }
-              : { subscriptions: prepared },
-          ),
+          body: JSON.stringify({ subscriptions: prepared }),
         }),
       (s, res) => {
         if (!res?.subscriptions?.length) return s;
@@ -109,18 +101,12 @@ export function createLedgerWrites(
 
   function deleteSub(id: string) {
     deletedHere.add(id);
-    // 服务端在同一事务里把它从公开页隐藏列表去掉（与 MCP delete_subscription 相同），本地同步
     return write(
-      (s) => {
-        const gone = s.subscriptions.find((x) => x.id === id);
-        return {
-          ...s,
-          subscriptions: s.subscriptions.filter((x) => x.id !== id),
-          settings: deleteSubscriptionSettings(s.settings, id),
-          // 文件不删：留在文件页，标「已删除」与原订阅名
-          ...(gone && s.files ? { files: orphanFiles(s.files, gone) } : {}),
-        };
-      },
+      (s) => ({
+        ...s,
+        subscriptions: s.subscriptions.filter((x) => x.id !== id),
+        settings: deleteSubscriptionSettings(s.settings, id),
+      }),
       () => api(`/api/subscriptions/${id}`, { method: 'DELETE' }),
     );
   }

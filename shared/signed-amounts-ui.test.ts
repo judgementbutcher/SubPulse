@@ -1,5 +1,4 @@
 import * as fxTotals from './fx-total.ts';
-import { withProxyCharged } from './proxy.ts';
 import { shouldGroupYears } from '../app/src/components/year-ledger.ts';
 import { readUiSource, extractUiFunction } from '../scripts/ui-test-source.ts';
 import { fileStubs } from '../scripts/ui-test-file-stubs.ts';
@@ -574,7 +573,6 @@ test('Detail leads with state-aware cells, puts the next charge first, and lays 
     detailForecast,
     meterView: (sub: unknown) => sub,
     detailHistoryEnd,
-    withProxyCharged,
     PersonAvatar: () => null,
     personFor: () => null,
     money,

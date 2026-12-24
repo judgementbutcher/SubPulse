@@ -15,10 +15,10 @@ export function sortNav<T>(items: T[], keyOf: (x: T) => string, order: string[] 
     .map((a) => a.x);
 }
 
-/** 不归前端路由管的地址：公开页单独打包，接口、MCP、OAuth 服务端点、日历订阅和静态文件由服务端处理 */
+/** 不归前端路由管的地址：接口、日历订阅和静态文件由服务端处理 */
 const isAppPath = (path: string) => {
   const clean = path.split(/[?#]/)[0];
-  return !/^(public|mcp)$|^(api|cal|\.well-known)\/|^oauth\/(?!authorize$)/.test(clean) && !/\.[\w]+$/.test(clean);
+  return !/^(api|cal)\//.test(clean) && !/\.[\w]+$/.test(clean);
 };
 
 /** 当前路由（部署前缀之后的部分，不含开头的 /） */

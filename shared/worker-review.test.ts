@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { MIGRATIONS } from '../worker/migrations.gen.ts';
 import { getKv, loadState, putKv, upsert } from '../worker/store.ts';
 import type { Env } from '../worker/env.ts';
-import { createToken, listTokens } from '../worker/ai/mcp.ts';
+import { TOOLS } from '../worker/ai/mcp-tools.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 import { todayIn } from './billing.ts';
 
@@ -18,8 +18,10 @@ const hook = registerHooks({
   },
 });
 const { default: worker } = await import('../worker/index.ts');
+const { applyLocale } = await import('../worker/i18n.ts');
 const { saveChat } = await import('../worker/ai/assistant.ts');
 const { toolContent, withoutSdkToolResults } = await import('../worker/ai/assistant.ts');
+applyLocale('en');
 hook.deregister();
 
 globalThis.fetch = (() => {
@@ -99,80 +101,18 @@ const sub = (id: string, name: string, extra: Partial<Subscription> = {}): Subsc
 async function ledger(extra: Partial<Env> = {}) {
   const f = fixture(extra);
   await putKv(f.env, 'settings', { ...DEFAULT_SETTINGS, categories: [{ name: 'Test' }] });
-  const write = (await createToken(f.env, 'Fictional writer', 'write')).token;
-  const rpc = async (body: unknown, token = write) => {
-    const res = await worker.fetch(
-      new Request('https://example.test/mcp', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
-      }),
-      f.env,
-    );
-    return res.json();
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const tool = TOOLS.find((t) => t.name === name);
+    if (!tool) return { isError: true, content: [{ text: `Unknown tool: ${name}` }] };
+    try {
+      const data = await tool.run(args, { env: f.env, access: { client: 'assistant', scope: 'write' } });
+      return { content: [{ text: JSON.stringify(data) }], structuredContent: data };
+    } catch (e) {
+      return { isError: true, content: [{ text: e instanceof Error ? e.message : String(e) }] };
+    }
   };
-  const call = async (name: string, args: object) => {
-    const r = (await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })) as {
-      result: { isError?: boolean; content: Array<{ text: string }>; structuredContent?: unknown };
-    };
-    return r.result;
-  };
-  return { ...f, write, rpc, call };
+  return { ...f, call };
 }
-
-test('W-2 MCP 鉴权只单独记最后使用时间，不重写令牌列表（吊销的令牌不会被并发请求写回）', async () => {
-  const f = await ledger();
-  const before = await getKv(f.env, 'mcpTokens');
-  const other = await createToken(f.env, 'Second', 'read');
-  const listed = await getKv(f.env, 'mcpTokens');
-  await f.rpc({ jsonrpc: '2.0', id: 1, method: 'ping' });
-  // 列表只因管理接口变化
-  assert.deepEqual(await getKv(f.env, 'mcpTokens'), listed);
-  assert.notDeepEqual(before, listed);
-  const tokens = await listTokens(f.env);
-  assert.ok(tokens.find((x) => x.name === 'Fictional writer')?.lastUsedAt);
-  assert.equal(tokens.find((x) => x.id === other.item.id)?.lastUsedAt, undefined);
-  // 吊销后用旧令牌请求：被拒绝，也不会把它写回列表
-  const { revokeToken } = await import('../worker/ai/mcp.ts');
-  await revokeToken(f.env, tokens.find((x) => x.name === 'Fictional writer')!.id);
-  const r = await worker.fetch(
-    new Request('https://example.test/mcp', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${f.write}` },
-      body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
-    }),
-    f.env,
-  );
-  assert.equal(r.status, 401);
-  assert.deepEqual(
-    (await listTokens(f.env)).map((x) => x.id),
-    [other.item.id],
-  );
-});
-
-test('W-4 MCP 批量请求按顺序执行：后一个写入能看到前一个的结果', async () => {
-  const f = await ledger();
-  const out = (await f.rpc([
-    {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: {
-        name: 'create_subscription',
-        arguments: { id: 'batch1', name: 'Fictional batch', category: 'Test', price: 5, currency: 'USD', cycle: { unit: 'month' } },
-      },
-    },
-    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'update_subscription', arguments: { subscription: 'batch1', set: { notes: 'second' } } } },
-  ])) as Array<{ id: number; result: { isError?: boolean; content: Array<{ text: string }> } }>;
-  assert.deepEqual(
-    out.map((x) => [x.id, !!x.result.isError]),
-    [
-      [1, false],
-      [2, false],
-    ],
-  );
-  assert.equal((await loadState(f.env, false)).subscriptions.find((s) => s.id === 'batch1')?.notes, 'second');
-});
 
 test('W-5 破坏性工具只认 id 或完整名称；成员查找重名时报错而不是挑第一个', async () => {
   const f = await ledger();
@@ -203,7 +143,6 @@ test('W-5 破坏性工具只认 id 或完整名称；成员查找重名时报错
     ['set_share', { subscription: 'Car', role: 'none', dry_run: true }],
     ['change_plan', { subscription: 'netflix', action: 'remove', at: today, dry_run: true }],
     ['delete_payment', { subscription: 'netflix', date: today, dry_run: true }],
-    ['set_proxy', { subscription: 'netflix', action: 'remove', dry_run: true }],
   ] as const) {
     const r = await f.call(name, args);
     assert.equal(r.isError, true, `${name}: ${JSON.stringify(r).slice(0, 300)}`);
@@ -302,29 +241,10 @@ test('W-9 非法 JSON 请求体返回 400 而不是 500', async () => {
     ['/api/methods/x', 'PUT'],
     ['/api/settings', 'PUT'],
     ['/api/import', 'POST'],
-    ['/api/mcp/tokens', 'POST'],
     ['/api/assistant/apply', 'POST'],
   ] as const) {
     const r = await f.request(path, { method, body: '{not json' });
     assert.equal(r.status, 400, path);
-  }
-});
-
-test('W-10 未登录访问 /api/public 不写库（未公开时直接 404）', async () => {
-  for (const publicView of [false, true]) {
-    const f = fixture({ DEV_BYPASS_AUTH: undefined });
-    await putKv(f.env, 'settings', { ...DEFAULT_SETTINGS, publicView });
-    // 旧数据：成员还没关联到人，loadState 默认会建档写回
-    await upsert(
-      f.env,
-      'subscriptions',
-      'legacy',
-      sub('legacy', 'Fictional legacy', { share: { role: 'owner', seats: 3, members: [{ id: 'm', name: 'Fictional member', share: 3 }] } }),
-    );
-    f.writes.length = 0;
-    const r = await f.request('/api/public');
-    assert.equal(r.status, publicView ? 200 : 404);
-    assert.deepEqual(f.writes, []);
   }
 });
 
@@ -336,15 +256,13 @@ test('W-11 并发请求各用各的语言，不会被另一个请求切换的语
       headers: { 'content-type': 'application/json', 'x-locale': locale },
       body: JSON.stringify({ id: 'b' }),
     });
-  const [zh, en, ja] = await Promise.all([put('zh-CN'), put('en'), put('ja')]);
+  const [zh, en] = await Promise.all([put('zh-CN'), put('en')]);
   const msg = async (r: Response) => ((await r.json()) as { error: string }).error;
   const zhMsg = await msg(zh);
   const enMsg = await msg(en);
-  const jaMsg = await msg(ja);
   assert.match(zhMsg, /[一-鿿]/);
   assert.match(enMsg, /^[\x20-\x7e]+$/);
-  assert.match(jaMsg, /[぀-ヿ一-鿿]/);
-  assert.notEqual(zhMsg, jaMsg);
+  assert.notEqual(zhMsg, enMsg);
 });
 
 test('W-12 取不到访客 IP 时连续输错不会把站长锁在门外；有 IP 时照常限速', async () => {

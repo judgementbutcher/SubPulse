@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chargeDay, chargeServicePeriod, chargesBetween, FALLBACK_FX, subError } from './billing.ts';
-import { maskForPublic } from './mask.ts';
 import {
   costBetween,
   meterDecimals,
@@ -184,20 +183,6 @@ test('validation rejects malformed meters and readings; subError runs it', () =>
     assert.ok(meterError(s), JSON.stringify(patch));
     assert.ok(subError(s), JSON.stringify(patch));
   }
-});
-
-test('public page never receives meters or readings', () => {
-  const state: AppState = {
-    subscriptions: [vps({ readings: [{ id: 'rx', date: '2025-01-15', values: { gb: 1 }, note: 'private reading note' }] })],
-    methods: [],
-    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'CNY', publicPage: true } as AppState['settings'],
-    fx: FALLBACK_FX,
-  };
-  const out = maskForPublic(state);
-  assert.equal(out.subscriptions.length, 1);
-  assert.equal(out.subscriptions[0].meters, undefined);
-  assert.equal(out.subscriptions[0].readings, undefined);
-  assert.doesNotMatch(JSON.stringify(out), /private reading note|Traffic|kWh/);
 });
 
 test('postpaid bills count toward the reading at the end of the period they settle', () => {
@@ -552,14 +537,6 @@ test('年付车险按月记里程：单价按已记录时段摊费，晚记不�
   assert.equal(spreadUnitPrice(sharedOwner({ readings: undefined }), [], '2026-04-15'), undefined);
   const lifetime = sharedOwner({ cycle: { unit: 'lifetime', every: 1 } });
   assert.equal(spreadUnitPrice(lifetime, meterRows(lifetime, lifetime.meters![0], '2026-04-15'), '2026-04-15'), undefined);
-});
-
-test('公开页不带关联指标和来源引用', () => {
-  const state: AppState = { settings: DEFAULT_SETTINGS, fx: FALLBACK_FX, methods: [], subscriptions: [sharedOwner(), sharedLinker()] };
-  const text = JSON.stringify(maskForPublic(state));
-  assert.equal(text.includes('"link"'), false);
-  assert.equal(text.includes('"meters"'), false);
-  assert.equal(text.includes('"readings"'), false);
 });
 
 const spreadOf = (s: Subscription, today: string) => spreadUnitPrice(s, meterRows(s, s.meters![0], today), today);

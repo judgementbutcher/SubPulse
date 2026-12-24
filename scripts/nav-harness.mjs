@@ -17,20 +17,11 @@ const VIEWS = {
   'views/Report.tsx': ['Report'],
   'views/Wallet.tsx': ['Wallet'],
   'views/Carpool.tsx': ['Carpool'],
-  'views/Proxy.tsx': ['ProxyPage'],
   'views/People.tsx': ['PeopleView'],
-  'views/Files.tsx': ['Files'],
   'views/Assistant.tsx': ['Assistant'],
-  'views/Ai.tsx': ['Ai'],
-  'views/PublicPageEditor.tsx': ['PublicPageEditor'],
-  'views/PluginsSettings.tsx': ['PluginsSettings'],
-  'views/FamilyPluginMode.tsx': ['FamilyPluginMode'],
-  'views/OAuthAuthorize.tsx': ['OAuthAuthorize'],
   'views/Detail.tsx': ['Detail'],
   'views/Editor.tsx': ['Editor'],
   'views/Review.tsx': ['Review'],
-  'plugins/PluginPage.tsx': ['PluginPage'],
-  'plugins/PluginHostLayer.tsx': ['PluginHostLayer'],
 };
 
 /** 源码里的 react：服务端渲染时读当前快照，App 的状态可由测试改写，副作用收集起来按需执行 */
@@ -84,13 +75,11 @@ const stubs = {
           : undefined,
     );
     b.onResolve({ filter: /\/store\.ts$/ }, (a) => (a.namespace === 'shim' ? undefined : { path: 'store', namespace: 'shim' }));
-    b.onResolve({ filter: /plugins\/runtime\.ts$|^\.\/runtime\.ts$/ }, (a) =>
-      a.namespace === 'shim' ? undefined : { path: 'plugin-runtime', namespace: 'shim' },
-    );
     // 手机底栏照常渲染，只把传给它的 props 记下来，测试靠它展开「更多」
-    b.onResolve({ filter: /components\/MobileNav\.tsx$/ }, (a) =>
-      a.importer.endsWith('/app/src/app.tsx') || a.importer.endsWith('/app/src/modules.tsx') ? { path: 'dock', namespace: 'shim' } : undefined,
-    );
+    b.onResolve({ filter: /components\/MobileNav\.tsx$/ }, (a) => {
+      const imp = a.importer.replace(/\\/g, '/');
+      return imp.endsWith('/app/src/app.tsx') || imp.endsWith('/app/src/modules.tsx') ? { path: 'dock', namespace: 'shim' } : undefined;
+    });
     b.onLoad({ filter: /.*/, namespace: 'shim' }, (a) => {
       if (a.path === 'dock')
         return virtual(
@@ -103,23 +92,17 @@ const stubs = {
       if (a.path === 'asset-url') return virtual("export default '/asset';");
       if (a.path === 'react-shim') return virtual(REACT_SHIM);
       if (a.path === 'react-dom-client') return virtual('export const createRoot = () => ({ render: (el) => (globalThis.navHarness.root = el) });');
-      if (a.path === 'store')
-        return virtual(
-          `export * from ${JSON.stringify(join(src, 'store.ts'))};
-           export const useStore = () => ({ phase: 'ready', state: globalThis.navHarness.state, error: undefined });
-           export const today = () => '2026-06-15';
-           export const boot = () => {};
-           export const saveSettings = async (patch) => void globalThis.navHarness.saved.push(patch);
-           export const useSyncTokens = () => undefined;`,
-        );
       return virtual(
-        `export * from ${JSON.stringify(join(src, 'plugins/runtime.ts'))};
-         export const usePlugins = () => globalThis.navHarness.plugins;
-         export const loadPlugins = async () => {};`,
+        `export * from ${JSON.stringify(join(src, 'store.ts'))};
+         export const useStore = () => ({ phase: 'ready', state: globalThis.navHarness.state, error: undefined });
+         export const today = () => '2026-06-15';
+         export const boot = () => {};
+         export const saveSettings = async (patch) => void globalThis.navHarness.saved.push(patch);
+         export const useSyncTokens = () => undefined;`,
       );
     });
-    b.onLoad({ filter: /app\/src\/(views\/[A-Za-z]+|plugins\/(PluginPage|PluginHostLayer))\.tsx$/ }, (a) => {
-      const file = a.path.slice(src.length + 1);
+    b.onLoad({ filter: /app[\\/]src[\\/]views[\\/][A-Za-z]+\.tsx$/ }, (a) => {
+      const file = a.path.slice(src.length + 1).replace(/\\/g, '/');
       if (!VIEWS[file]) return;
       return virtual(
         `import { createElement } from 'react-original';
@@ -127,7 +110,7 @@ const stubs = {
          ${file === 'views/Overview.tsx' ? 'export const OVERVIEW_SECTIONS = [];' : ''}`,
       );
     });
-    b.onLoad({ filter: /app\/src\/update-check\.ts$/ }, () =>
+    b.onLoad({ filter: /app[\\/]src[\\/]update-check\.ts$/ }, () =>
       virtual(`
         export const APP_VERSION = '1.0.0';
         export const useUpdateState = () => ({});
@@ -135,7 +118,7 @@ const stubs = {
         export const autoCheckUpdate = () => {}, checkUpdateNow = async () => {}, clearUpdateCache = () => {};
       `),
     );
-    b.onLoad({ filter: /app\/src\/telemetry\.ts$/ }, () => virtual('export const countPage = () => {}, startTelemetry = () => {};'));
+    b.onLoad({ filter: /app[\\/]src[\\/]telemetry\.ts$/ }, () => virtual('export const countPage = () => {}, startTelemetry = () => {};'));
   },
 };
 

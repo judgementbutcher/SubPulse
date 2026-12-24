@@ -8,7 +8,6 @@ import { test } from 'node:test';
 import { openD1 } from '../docker/d1.mjs';
 import type { Env } from '../worker/env.ts';
 import type { Subscription } from './types.ts';
-import { createToken } from '../worker/ai/mcp.ts';
 import { createSyncToken } from '../worker/sync-auth.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
 import { getRev, loadState } from '../worker/store.ts';
@@ -178,36 +177,6 @@ test('If-Match：记录已被别处删除 → 409，不把旧快照写回来；�
   const r3 = await f.web('/api/subscriptions/s1', { method: 'PUT', headers: { 'if-match': '"x"' }, body: JSON.stringify({ ...stale, name: 'C' }) });
   assert.equal(r3.status, 409);
   assert.equal(await f.db.prepare("SELECT 1 FROM subscriptions WHERE id = 's1'").first(), null);
-});
-
-test('MCP 写工具：被抢先一次重算后成功，持续被抢先返回工具错误；读工具不受影响', async () => {
-  const f = await fixture();
-  const { token } = await createToken(f.env, 'Fictional MCP', 'write');
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const r = await worker.fetch(
-      new Request('https://example.test/mcp', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-      }),
-      f.env,
-    );
-    return ((await r.json()) as { result: { isError?: boolean; content: Array<{ text: string }> } }).result;
-  };
-  f.race(1);
-  const ok = await call('update_subscription', { subscription: 's1', set: { notes: 'mcp note' } });
-  assert.equal(ok.isError, undefined);
-  const now = await f.raw();
-  assert.equal(now.notes, 'mcp note');
-  assert.equal(now.account, 'rival', '重算在新快照上执行，别处写入的字段保留');
-  f.race(5);
-  const bad = await call('update_subscription', { subscription: 's1', set: { notes: 'lost' } });
-  assert.equal(bad.isError, true);
-  assert.equal(f.pending, 3);
-  assert.equal((await f.raw()).notes, 'mcp note');
-  f.race(0);
-  const read = await call('list_subscriptions', {});
-  assert.equal(read.isError, undefined);
 });
 
 test('守卫作用域外（定时任务、迁移、恢复）不加守卫语句', async () => {

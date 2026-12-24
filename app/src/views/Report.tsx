@@ -1,5 +1,4 @@
 import { Composition } from '../components/Composition.tsx';
-import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
 import { chargesTotal, emptyTotal, formatTotal, scaleTotal, sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
@@ -53,7 +52,6 @@ import { Picker } from '../components/Picker.tsx';
 import { waterfallDomain } from '../../../shared/chart-data.ts';
 import { FlowCard, ProfileCard } from '../components/ReportCharts.tsx';
 import { carpoolYear } from '../../../shared/carpool.ts';
-import { proxyYear } from '../../../shared/proxy.ts';
 import { resaleRows } from '../../../shared/perks.ts';
 import { go } from '../router.ts';
 import { DayHeat, type DayHeatMode } from '../components/DayHeat.tsx';
@@ -209,7 +207,6 @@ export function Report({
               )}
             </>
           )}
-          <PluginSlot slot="report.card" state={state} today={today} />
         </div>
       )}
     </>
@@ -395,11 +392,9 @@ function AllCard({ state, today, first, onOpen }: { state: AppState; today: stri
   const extras = useMemo(() => {
     const years = Array.from({ length: Number(today.slice(0, 4)) - first + 1 }, (_, i) => String(first + i));
     const cars = years.map((y) => carpoolYear(state, today, y));
-    const pxs = years.map((y) => proxyYear(state, today, y));
     const uniq = (list: Subscription[]) => [...new Map(list.map((s) => [s.id, s])).values()];
     const car = { subs: uniq(cars.flatMap((c) => c.subs)), net: cars.reduce((a, c) => a + c.net, 0), total: sumTotals(cars.map((c) => c.partial.net)) };
-    const px = { subs: uniq(pxs.flatMap((p) => p.subs)), net: pxs.reduce((a, p) => a + p.diff, 0), total: sumTotals(pxs.map((p) => p.partial.diff)) };
-    return [car.subs.length > 0 && { key: 'carpool' as const, ...car }, px.subs.length > 0 && { key: 'proxy' as const, ...px }].filter((x) => !!x);
+    return [car.subs.length > 0 && { key: 'carpool' as const, ...car }].filter((x) => !!x);
   }, [state, today, first]);
   const icons = (lead: string, list: Subscription[]) => (
     <div className="ins-subs" style={{ flexWrap: 'nowrap', alignItems: 'center', overflow: 'hidden' }} data-snapshot-list>
@@ -793,7 +788,6 @@ function YearCard({ state, today, year, onOpen }: { state: AppState; today: stri
   const solo = used.length === 1 && !!change && Math.abs(used[0].delta - change.amount) < 0.5;
   // 第二排后两格是动态的：有合租时倒数第二格换成今年的合租盈亏，有代付时最后一格换成今年的代付盈亏；没有就仍是多付、少付
   const car = useMemo(() => carpoolYear(state, today, String(year)), [state, today, year]);
-  const px = useMemo(() => proxyYear(state, today, String(year)), [state, today, year]);
   const extras = [
     car.subs.length > 0 && {
       key: 'carpool' as const,
@@ -802,15 +796,7 @@ function YearCard({ state, today, year, onOpen }: { state: AppState; today: stri
       subs: car.subs,
       lead: t('report.year.count', { count: car.subs.length }),
     },
-    px.subs.length > 0 && {
-      key: 'proxy' as const,
-      total: px.partial.diff,
-      net: px.diff,
-      subs: px.subs,
-      lead: px.open.length
-        ? t('family.pool.owedAmount', { amount: formatTotal(px.partial.owed, base, { compact: true }) })
-        : t('report.year.count', { count: px.subs.length }),
-    },
+    false as const,
   ];
   // 始终四格：比不出差额时变化来源各格写「—」，合租、代付照常显示；都没有就整张卡不出
   const slots = (ok && used.length > 0) || extras.some(Boolean) ? [groups[0], groups[1], extras[0] || groups[2], extras[1] || groups[3]] : [];

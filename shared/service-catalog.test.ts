@@ -90,11 +90,11 @@ test('searchServices and exactServices normalize width/punctuation, rank exact >
   assert.equal(exactServices(SERVICES, 'Office 365')[0]?.name, 'Microsoft 365');
   assert.equal(exactServices(SERVICES, 'B站')[0]?.file, 'bilibili');
 
-  // Localized aliases (en / zh-TW) resolve to the same entry
+  // Localized aliases (en / zh-CN) resolve to the same entry
   assert.equal(exactServices(SERVICES, 'Kling AI')[0]?.file, 'kling');
   assert.equal(exactServices(SERVICES, 'Tencent Yuanbao')[0]?.file, 'yuanbao');
   assert.equal(exactServices(SERVICES, 'Hailuo AI')[0]?.file, 'hailuo');
-  assert.equal(exactServices(SERVICES, '通義千問')[0]?.file, 'qwen');
+  assert.equal(exactServices(SERVICES, 'Qwen')[0]?.file, 'qwen');
 
   // 2-character CJK names match queries with plan suffixes; 2-character ASCII aliases do not reverse-contain
   assert.equal(searchServices(SERVICES, '优酷 VIP')[0]?.name, '优酷');

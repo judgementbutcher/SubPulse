@@ -1,5 +1,5 @@
 {
-  "name": "Calends",
+  "name": "SubPulse",
   "offline": "Offline",
   "offlineError": "Can't connect: {error}",
   "nav": {
@@ -36,7 +36,7 @@
   "login": {
     "username": "Account",
     "setupHint": "First time here? Set a password to sign in.",
-    "tagline": "Every subscription, every card, every shared plan.",
+    "tagline": "Every SIM, VPS, domain, and recurring subscription — clear costs, zero missed renewals.",
     "setupToken": "Setup token (SETUP_TOKEN)",
     "newPassword": "New password (at least 8 characters)",
     "password": "Password",

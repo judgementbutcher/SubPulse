@@ -99,12 +99,3 @@ test('收费币种变更的多期欠款按币种换算，外币实收仍原样�
     subError({ ...sub, price: -1 }),
   );
 });
-
-test('公开脱敏不带合租：成员身份、分摊、收费历史与结清情况都不外泄', async () => {
-  const { maskForPublic } = await import('./mask.ts');
-  const m = adjust();
-  Object.assign(m.feeHistory![0], { note: 'private extra', contact: 'private@example.test' });
-  const masked = maskForPublic({ ...state, subscriptions: [{ ...sub, share: { ...sub.share!, members: [m] } }] }).subscriptions[0];
-  assert.equal(masked.share, undefined);
-  assert.ok(!JSON.stringify(masked).includes('private'));
-});

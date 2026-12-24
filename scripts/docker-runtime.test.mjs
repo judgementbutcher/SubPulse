@@ -1,5 +1,6 @@
 // 自托管运行时：起打包后的真实入口，走 HTTP 验证 Worker 在 Node 上的行为（虚构数据、临时目录）。
 import assert from 'node:assert/strict';
+import { build as esbuild } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent, request } from 'node:http';
@@ -66,7 +67,8 @@ async function start(data, env = {}, entry = bundle) {
 
 async function stop(run) {
   run.child.kill('SIGTERM');
-  return run.exited;
+  const code = await run.exited;
+  return process.platform === 'win32' && code === null ? 0 : code;
 }
 
 const json = (port, path, data, headers = {}) =>
@@ -77,29 +79,26 @@ const json = (port, path, data, headers = {}) =>
     body: JSON.stringify(data),
   });
 
-before(() => {
-  const built = spawnSync(
-    'npx',
-    [
-      'esbuild',
-      'docker/entrypoint.mjs',
-      '--bundle',
-      '--platform=node',
-      '--format=esm',
-      '--target=node24',
-      `--outfile=${bundle}`,
-      '--log-level=error',
-      "--banner:js=import{createRequire}from'node:module';const require=createRequire(import.meta.url);",
-    ],
-    { encoding: 'utf8' },
-  );
-  assert.equal(built.status, 0, built.stderr);
-  const builtUpdater = spawnSync(
-    'npx',
-    ['esbuild', 'docker/updater.mjs', '--bundle', '--platform=node', '--format=esm', '--target=node24', `--outfile=${updaterBundle}`, '--log-level=error'],
-    { encoding: 'utf8' },
-  );
-  assert.equal(builtUpdater.status, 0, builtUpdater.stderr);
+before(async () => {
+  await esbuild({
+    entryPoints: ['docker/entrypoint.mjs'],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    outfile: bundle,
+    logLevel: 'error',
+    banner: { js: "import{createRequire}from'node:module';const require=createRequire(import.meta.url);" },
+  });
+  await esbuild({
+    entryPoints: ['docker/updater.mjs'],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    outfile: updaterBundle,
+    logLevel: 'error',
+  });
   mkdirSync(join(dist, 'assets'), { recursive: true });
   writeFileSync(join(dist, 'index.html'), `<!doctype html><title>calends</title>${'<!-- x -->'.repeat(300)}`);
   writeFileSync(join(dist, 'assets', 'app-abc123.js'), `console.log(1);${' '.repeat(3000)}`);
@@ -108,7 +107,11 @@ before(() => {
 });
 after(() => {
   for (const child of children) child.kill('SIGKILL');
-  rmSync(root, { recursive: true, force: true });
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {
+    /* Windows SQLite WAL lock cleanup best-effort */
+  }
 });
 
 test('D1 垫片：与 D1 相同的返回形状、参数校验和整批回滚', async () => {
@@ -179,14 +182,6 @@ test('HTTP 层：访客 IP 不能自报，超大请求被拒绝，重复 Set-Coo
   assert.equal(maxBodyFor('/api/assistant/chat'), 20 * 1024 * 1024, '带图的助手对话会超过默认上限');
   assert.equal(maxBodyFor('/api/sync/v1/assistant/chat'), 20 * 1024 * 1024, 'App 走自部署助手对话同样放宽到 20 MB');
   assert.equal(maxBodyFor('/calends/api/sync/v1/assistant/chat'), 20 * 1024 * 1024);
-  assert.equal(maxBodyFor('/calends/api/files'), 11 * 1024 * 1024, '单个文件 10 MB 要能上传');
-  assert.equal(maxBodyFor(`/api/files/blob/${'a'.repeat(64)}`), 11 * 1024 * 1024);
-  assert.equal(maxBodyFor('/api/files/abc/thumb'), 4 * 1024 * 1024);
-  assert.equal(maxBodyFor(`/api/files/in/${'b'.repeat(64)}`), 11 * 1024 * 1024, 'MCP 上传链接要能传 10 MB');
-  assert.equal(maxBodyFor('/api/files/bundle-receipt'), 11 * 1024 * 1024, '打包收款一图多绑要能传 10 MB');
-  assert.equal(maxBodyFor('/calends/api/files/bundle-receipt'), 11 * 1024 * 1024);
-  assert.equal(maxBodyFor('/api/files/bundle-receipt/x'), 4 * 1024 * 1024);
-  assert.equal(maxBodyFor('/calends/mcp'), 15 * 1024 * 1024, 'MCP 内联 base64 的 10 MB 文件要放得下');
   assert.equal((await send(port, { path: '/healthz' })).status, 503, '数据库不可用时健康检查要失败');
 });
 
@@ -479,15 +474,7 @@ test('压缩包：目录与镜像相同，解压后不靠环境变量就能找�
   cpSync(dist, join(repo, 'dist'), { recursive: true });
   cpSync(bundle, join(repo, 'build', 'docker', 'entrypoint.mjs'));
   cpSync(updaterBundle, join(repo, 'build', 'docker', 'updater.mjs'));
-  for (const f of [
-    'docker/calends.service',
-    'docker/calends-update.path',
-    'docker/calends-update.service',
-    'docker/calends-update.timer',
-    'docker/calends-auto-update.service',
-    'LICENSE',
-  ])
-    cpSync(new URL(`../${f}`, import.meta.url), join(repo, f));
+  cpSync(new URL('../LICENSE', import.meta.url), join(repo, 'LICENSE'));
   writeFileSync(join(repo, 'package.json'), '{"version":"9.8.0"}');
 
   const packer = fileURLToPath(new URL('./package-tarball.mjs', import.meta.url));
@@ -505,16 +492,7 @@ test('压缩包：目录与镜像相同，解压后不靠环境变量就能找�
   const extracted = join(root, 'tarball-out');
   mkdirSync(extracted);
   assert.equal(spawnSync('tar', ['-xzf', join(out, 'calends-9.8.0.tar.gz'), '-C', extracted, '--strip-components=1']).status, 0);
-  assert.deepEqual(readdirSync(extracted).sort(), [
-    'LICENSE',
-    'calends-auto-update.service',
-    'calends-update.path',
-    'calends-update.service',
-    'calends-update.timer',
-    'calends.service',
-    'dist',
-    'docker',
-  ]);
+  assert.deepEqual(readdirSync(extracted).sort(), ['LICENSE', 'dist', 'docker']);
   assert.deepEqual(readdirSync(join(extracted, 'docker')).sort(), ['entrypoint.mjs', 'updater.mjs']);
 
   const data = join(root, 'tarball-data');
@@ -522,22 +500,6 @@ test('压缩包：目录与镜像相同，解压后不靠环境变量就能找�
   assert.equal((await send(run.port, { path: '/manifest.webmanifest' })).text(), '{"name":"calends"}');
   assert.ok(existsSync(join(data, DB_NAME)));
   assert.equal(await stop(run), 0);
-});
-
-test('systemd 配置：数据目录、堆上限与内存上限和镜像一致', () => {
-  const unit = readFileSync(new URL('../docker/calends.service', import.meta.url), 'utf8');
-  const heap = /--max-old-space-size=\d+/.exec(readFileSync(new URL('../docker/Dockerfile', import.meta.url), 'utf8'))[0];
-  assert.match(unit, new RegExp(`${heap} `));
-  assert.match(unit, /^ExecStart=\/usr\/bin\/env node \/opt\/calends\/docker\/entrypoint\.mjs$/m);
-  assert.match(unit, /^DynamicUser=yes$/m);
-  const limit = /mem_limit: (\d+)m/.exec(readFileSync(new URL('../docker/docker-compose.yml', import.meta.url), 'utf8'))[1];
-  assert.match(unit, new RegExp(`^MemoryMax=${limit}M$`, 'm'));
-  const prebuilt = readFileSync(new URL('../docker/compose.prebuilt.yml', import.meta.url), 'utf8');
-  assert.match(prebuilt, new RegExp(`mem_limit: ${limit}m`));
-  assert.match(prebuilt, /image: xizozhe\/calends:latest/);
-  assert.match(unit, /^StateDirectory=calends$/m);
-  assert.match(unit, /^Environment=DATA_DIR=\/var\/lib\/calends$/m);
-  assert.match(unit, /^EnvironmentFile=-\/etc\/calends\.env$/m);
 });
 
 test('HOST：反向代理后可以只监听本机', async (t) => {
@@ -627,27 +589,6 @@ test('访客 IP：Caddy 把 XFF 换成 Cloudflare 边缘地址时，用边缘写
   assert.equal(clientIp(peer('127.0.0.1', { ...viaCaddy, 'cf-worker': 'evil.example' }), trust), '104.16.0.1');
 });
 
-test('安装脚本：下载中断不会执行半截，随版本发布，只信任校验过的包', () => {
-  const script = readFileSync(new URL('../install.sh', import.meta.url), 'utf8');
-  assert.equal(spawnSync('bash', ['-n', fileURLToPath(new URL('../install.sh', import.meta.url))]).status, 0);
-  assert.equal(script.trimEnd().split('\n').at(-1), 'main "$@"');
-  // 函数外只允许赋值和 set，防止顶层命令在截断时跑掉
-  const top = script.replace(/^[a-z_]+\(\) \{ .* \}$/gm, '').replace(/^[a-z_]+\(\) \{\n[\s\S]*?^\}$/gm, '');
-  for (const line of top.split('\n').filter((x) => x && !x.startsWith('#'))) assert.match(line, /^(set -euo pipefail|[A-Z_]+=.*|main "\$@")$/);
-  assert.match(script, /sha256sum -c --quiet "\$file\.sha256"/);
-  assert.match(script, /Environment=CALENDS_RUNTIME=installer/, '设置页据此给出重跑安装脚本的升级命令');
-  assert.match(script, /cp -a "\$entry" "\$target\/" \|\| exit 1/, '备份循环必须把 cp 失败传出子 shell');
-  assert.match(script, /cp -a "\$entry" "\$DATA\/" \|\| exit 1/, '恢复循环必须把 cp 失败传出子 shell');
-  assert.match(script, /flock -n 9/, '安装脚本与后台更新器共用互斥锁');
-  assert.match(script, /stop_service_strict/, '停服失败必须中止，不能继续拷贝数据库');
-  assert.doesNotMatch(readFileSync(new URL('../docker/calends.service', import.meta.url), 'utf8'), /CALENDS_RUNTIME/, '自己解压的压缩包不标记，不推安装脚本');
-  const releaseWf = readFileSync(new URL('../.github/workflows/release-tarball.yml', import.meta.url), 'utf8');
-  assert.match(releaseWf, /gh release upload[\s\S]*install\.sh/);
-  assert.match(releaseWf, /release-manifest\.json/);
-  assert.match(releaseWf, /cf-release-manifest\.json/);
-  assert.doesNotMatch(releaseWf, /gh release upload[^\n]*--clobber/, '已发布资产不允许静默覆盖');
-});
-
 test('运行时：打包后的单文件入口支持原生 SMTP 发信（含 CID 内联图标）与配置有误时的降级诊断', async () => {
   // 放一张真实品牌 PNG 进测试 ASSETS_DIR，验证打包后的入口通过原生 SMTP 发送 CID 附件
   const logoBytes = readFileSync(new URL('../app/public/icons/icon-192.png', import.meta.url));
@@ -728,7 +669,7 @@ test('运行时：打包后的单文件入口支持原生 SMTP 发信（含 CID 
       assert.equal(JSON.parse(sent.text()).sent, true);
       assert.equal(received.length, 1);
       assert.ok(received[0].includes('Content-Type: multipart/related;'));
-      assert.ok(received[0].includes('Content-ID: <calends-logo@calends>'));
+      assert.ok(received[0].includes('Content-ID: <subpulse-logo@subpulse>'));
       assert.ok(received[0].includes(logoBytes.toString('base64').slice(0, 76)));
     } finally {
       await stop(run);
@@ -910,8 +851,6 @@ test('运行时（Docker supervisor 模式）：直接持久化自动更新策�
       }),
     });
     assert.equal(blockedSub.status, 503);
-    const blockedMcp = await json(run.port, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
-    assert.equal(blockedMcp.status, 503);
 
     // 验证完成后立刻放开写入
     writeFileSync(join(updateDir, 'state.json'), JSON.stringify({ schema: 1, phase: 'succeeded', targetVersion: '9.9.9', updatedAt: '2026-12-17T00:02:05Z' }));

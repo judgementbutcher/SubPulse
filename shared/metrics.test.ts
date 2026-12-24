@@ -205,20 +205,6 @@ test('历程操作：调价 → 换区 → 撤回', async () => {
   assert.equal(back.end, undefined);
 });
 
-test('公开数据不包含任何真实域名', async () => {
-  const { maskForPublic } = await import('./mask.ts');
-  const s = sub({
-    id: 'cf-example-org',
-    name: 'example-domain.org',
-    category: '域名',
-    url: 'https://example-domain.org',
-    icon: 'https://x/example-domain.org.png',
-    notes: '到期 2027',
-  });
-  const out = JSON.stringify(maskForPublic(state([s])));
-  assert.ok(!out.includes('example-domain'), out);
-});
-
 test('换区前的阶段不显示为到期不续', async () => {
   const { effectiveStatus } = await import('./billing.ts');
   const s = sub({
@@ -233,78 +219,11 @@ test('换区前的阶段不显示为到期不续', async () => {
   assert.equal(effectiveStatus(s, '2026-10-19'), 'active');
 });
 
-test('已上线的域名可在公开页显示，未上线的打码', async () => {
-  const { maskForPublic } = await import('./mask.ts');
-  const live = sub({ id: 'cf-doc2md-org', name: 'doc2md.org', category: '域名', url: 'https://doc2md.org', showOnPublic: true });
-  const hidden = sub({ id: 'cf-larkcli-app', name: 'larkcli.app', category: '域名', url: 'https://larkcli.app' });
-  const out = maskForPublic(state([live, hidden]));
-  assert.equal(out.subscriptions[0].name, 'doc2md.org');
-  assert.ok(!JSON.stringify(out.subscriptions[1]).includes('larkcli'));
-});
-
-test('代付不计入我的月成本，公开页也不出现', async () => {
-  const { maskForPublic } = await import('./mask.ts');
+test('代付不计入我的月成本', () => {
   const mine = sub({ price: 10, cycle: { unit: 'month', every: 1 } });
   const proxy = sub({ id: 'proxy-x', price: 200, cycle: { unit: 'month', every: 1 }, proxy: { forName: '朋友', entries: [] } });
   const st = state([mine, proxy]);
   assert.ok(Math.abs(mrrOn(st, '2026-06-15') - (10 * 365.25) / 12 / 30.4375) < 0.5);
-  const out = maskForPublic(st);
-  assert.equal(out.subscriptions.length, 1);
-  assert.ok(!JSON.stringify(out).includes('朋友'));
-});
-
-test('公开页仅带出所有者收支符号设置，旧设置缺省开启', async () => {
-  const { maskForPublic } = await import('./mask.ts');
-  const { flow, setSignedAmounts } = await import('./format.ts');
-  try {
-    for (const signedAmounts of [undefined, true, false]) {
-      const st = state([sub({ payments: [{ date: '2026-10-16', amount: 3 }] })]);
-      st.settings = { ...st.settings, signedAmounts, notifyEmail: 'private@example.test' };
-      const pub = maskForPublic(st);
-      assert.equal(pub.settings.signedAmounts, signedAmounts !== false);
-      assert.equal(pub.settings.notifyEmail, '');
-      setSignedAmounts(pub.settings.signedAmounts !== false);
-      assert.equal(flow(-15, 'USD'), signedAmounts === false ? '$15.00' : '−$15.00');
-      assert.equal(flow(-pub.subscriptions[0].payments![0].amount, 'USD'), signedAmounts === false ? '$3.00' : '−$3.00');
-    }
-  } finally {
-    setSignedAmounts(true);
-  }
-});
-
-test('#12 公开页带出主人的语言与涨跌配色；未选语言时用后台最近实际用的语言', async () => {
-  const { maskForPublic } = await import('./mask.ts');
-  const st = state([sub({})]);
-  st.settings = { ...st.settings, language: 'zh-CN', languageSeen: 'en', gainColor: 'red' };
-  assert.equal(maskForPublic(st).settings.language, 'zh-CN');
-  assert.equal(maskForPublic(st).settings.gainColor, 'red');
-  st.settings = { ...st.settings, language: undefined, gainColor: undefined };
-  assert.equal(maskForPublic(st).settings.language, 'en');
-  assert.equal(maskForPublic(st).settings.gainColor, undefined);
-  // 脏值不下发，回退到后台最近实际用的语言
-  assert.equal(maskForPublic({ ...st, settings: { ...st.settings, language: '' as never } }).settings.language, st.settings.languageSeen);
-});
-
-test('#12 合租成员付满整价时，公开页仍显示订阅本身的价格而不是 0', async () => {
-  const { maskForPublic } = await import('./mask.ts');
-  const { contributionOn } = await import('./metrics.ts');
-  const s = sub({
-    price: 30,
-    cycle: { unit: 'month', every: 1 },
-    share: {
-      role: 'owner',
-      seats: 4,
-      members: [
-        { id: 'a', name: 'A', share: 20 },
-        { id: 'b', name: 'B', share: 15 },
-      ],
-    },
-  });
-  const st = state([s]);
-  assert.equal(contributionOn(st, s, '2026-06-15'), 0);
-  const pub = maskForPublic(st);
-  assert.equal(pub.subscriptions[0].share, undefined);
-  assert.ok(contributionOn(pub, pub.subscriptions[0], '2026-06-15') > 29);
 });
 
 test('概览与月度变动报告比较上月末时包含相同的汇率影响', () => {

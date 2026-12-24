@@ -6,7 +6,6 @@ import {
   deleteRecord,
   openPeriods,
   receivableOf,
-  recordProxyCharge,
   recordReceipt,
   recordWaiver,
   type ReceivableTarget,
@@ -28,7 +27,6 @@ import {
   shareFromFee,
 } from '../../shared/carpool.ts';
 import { t } from '../../shared/i18n.ts';
-import { filesForReceipt } from '../../shared/files.ts';
 import { drySchema, objectSchema as obj } from '../../shared/tool-schema.ts';
 import { validateCurrency } from '../../shared/ledger-edit.ts';
 import type { Tool } from './tool-kit.ts';
@@ -88,8 +86,6 @@ export const get_carpool: Tool = {
             members: sh.members.map((m) => {
               const fee = memberFee(st, s, m, today);
               const d = dues.get(m.id);
-              const receiptFiles = (m.receipts ?? []).flatMap((r) => filesForReceipt(st.files ?? [], s.id, r.id));
-              const dupFiles = receiptFiles.filter((f) => f.dupReceipt).length;
               return {
                 id: m.id,
                 name: m.name,
@@ -103,8 +99,6 @@ export const get_carpool: Tool = {
                 first_amount: m.firstAmount ?? null,
                 owed: d && d.periodsOwed > 0 ? { ...money(st, d.owed, d.currency), ...partialOut(dueTotal(st, d)) } : null,
                 receipts: (m.receipts ?? []).length,
-                receipt_files: receiptFiles.length,
-                ...(dupFiles ? { duplicate_receipt_files: dupFiles } : {}),
               };
             }),
           };
@@ -482,29 +476,8 @@ export const record_receivable: Tool = {
     if (!a.subscription) throw new Error(t('mcp.error.needSubOrPerson'));
     const action = String(a.action ?? 'record');
     const s = findSub(st, a.subscription, { exact: action === 'delete' });
-    const kind = a.kind ?? (a.member ? 'share' : s.proxy ? 'proxy' : a.kind);
-    if (kind !== 'share' && kind !== 'proxy') throw new Error(t('mcp.error.needKind'));
-    if (action === 'charged') {
-      if (kind !== 'proxy') throw new Error(t('mcp.error.needKind'));
-      const currency = str(a.charged_currency)?.toUpperCase();
-      if (currency) validateCurrency(st, currency);
-      const r = recordProxyCharge(
-        s,
-        {
-          charge: date(a.charge, 'charge'),
-          ...(a.charged_amount != null ? { amount: num(a.charged_amount, 'charged_amount') } : {}),
-          ...(currency ? { currency } : {}),
-          ...(str(a.note) ? { note: str(a.note) } : {}),
-        },
-        today,
-      );
-      return { ...(await commit(ctx, st, today, r.after, a.dry_run, [`proxy_charged:${a.charge}`])), before: r.before, after: r.record };
-    }
-    let target: ReceivableTarget = { kind: 'proxy' };
-    if (kind === 'share') {
-      if (!s.share || s.share.role !== 'owner') throw new Error(t('mcp.error.notShareOwner', { name: s.name }));
-      target = { kind: 'share', member: findMember(s, a.member, { fuzzy: action !== 'delete' }) };
-    }
+    if (!s.share || s.share.role !== 'owner') throw new Error(t('mcp.error.notShareOwner', { name: s.name }));
+    const target: ReceivableTarget = { kind: 'share', member: findMember(s, a.member, { fuzzy: action !== 'delete' }) };
     const ledger = receivableOf(st, s, target, today);
     const existing = a.id ? [...(ledger.record.receipts ?? []), ...(ledger.record.waivers ?? [])].find((x) => x.id === a.id) : undefined;
     if ((action === 'update' || action === 'delete') && !existing) throw new Error(t('mcp.error.invalidTarget'));

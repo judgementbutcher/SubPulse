@@ -11,7 +11,6 @@ import { Eye, EyeOff } from '../../components/ui-icons.tsx';
 import { carpoolSnapshot } from '../carpool-snapshot.ts';
 import { createPortal } from 'react-dom';
 import { flow, cnDate, cnDateFull, money } from '../../../../shared/format.ts';
-import { filesForReceipt } from '../../../../shared/files.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { tx } from '../../i18n.ts';
 import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated } from '../../../../shared/fx.ts';
@@ -326,24 +325,8 @@ export function CarSheet({
                     base: formatTotal(sumTotals(ys.map((r) => convertedTotal(state, r.p.amount, r.p.currency, r.p.date))), base, { direction: 1 }),
                   })}
                   row={({ m, p, base: v }) => {
-                    const attached = p.kind === 'receipt' ? filesForReceipt(state.files ?? [], s.id, p.id) : [];
-                    const dup = attached.some((f) => f.dupReceipt);
                     return {
-                      date: (
-                        <>
-                          <time dateTime={p.date}>{cnDateFull(p.date)}</time>
-                          {attached.length > 0 && (
-                            <span
-                              className={`dt-clip icon-text${dup ? ' dup' : ''}`}
-                              aria-label={t('files.count', { count: attached.length })}
-                              title={dup ? t('files.dupHint') : t('files.count', { count: attached.length })}
-                            >
-                              <Icon name="clip" size={13} />
-                              {attached.length > 1 && <span className="dt-clip-n">{attached.length}</span>}
-                            </span>
-                          )}
-                        </>
-                      ),
+                      date: <time dateTime={p.date}>{cnDateFull(p.date)}</time>,
                       // 人员一律用胶囊
                       second: (
                         <span className="who-chip">

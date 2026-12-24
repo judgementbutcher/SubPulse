@@ -4,7 +4,7 @@
 import { fallbackChain, isLocale, LOCALES, type Locale } from './i18n.ts';
 
 /** 发布仓库：最新稳定版取它的 releases/latest（GitHub 已排除 prerelease 和 draft） */
-export const RELEASE_REPO = 'imetn/calends';
+export const RELEASE_REPO = 'judgementbutcher/SubPulse';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
 /** 全部版本列表：跨了几个版本升级时，中间版本的说明只能去这里看 */
 export const RELEASES_PAGE = `https://github.com/${RELEASE_REPO}/releases`;
@@ -91,8 +91,8 @@ const LOCALE_ALIASES: Record<string, Locale> = {
   en: 'en',
   'en-us': 'en',
   'en-gb': 'en',
+  'en-au': 'en',
   english: 'en',
-  'en-au': 'en-AU',
   zh: 'zh-CN',
   cn: 'zh-CN',
   'zh-cn': 'zh-CN',
@@ -100,47 +100,6 @@ const LOCALE_ALIASES: Record<string, Locale> = {
   chinese: 'zh-CN',
   中文: 'zh-CN',
   简体中文: 'zh-CN',
-  'zh-tw': 'zh-TW',
-  'zh-hant': 'zh-TW',
-  繁體中文: 'zh-TW',
-  繁体中文: 'zh-TW',
-  '繁體中文（台灣）': 'zh-TW',
-  'zh-hk': 'zh-HK',
-  '繁體中文（香港）': 'zh-HK',
-  ja: 'ja',
-  jp: 'ja',
-  japanese: 'ja',
-  日本語: 'ja',
-  ko: 'ko',
-  kr: 'ko',
-  korean: 'ko',
-  한국어: 'ko',
-  es: 'es',
-  spanish: 'es',
-  español: 'es',
-  fr: 'fr',
-  french: 'fr',
-  français: 'fr',
-  de: 'de',
-  german: 'de',
-  deutsch: 'de',
-  pt: 'pt-BR',
-  'pt-br': 'pt-BR',
-  portuguese: 'pt-BR',
-  português: 'pt-BR',
-  'português (brasil)': 'pt-BR',
-  ru: 'ru',
-  russian: 'ru',
-  русский: 'ru',
-  tr: 'tr',
-  turkish: 'tr',
-  türkçe: 'tr',
-  id: 'id',
-  indonesian: 'id',
-  'bahasa indonesia': 'id',
-  vi: 'vi',
-  vietnamese: 'vi',
-  'tiếng việt': 'vi',
 };
 
 /** 识别 release 语言标签或语言小节名（如 zh-CN、🇨🇳 简体中文、日本語），不认识返回 undefined */

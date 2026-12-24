@@ -32,9 +32,7 @@ import { billLabel, cnDate, money, monthLabel, relDays } from '../shared/format.
 import { t } from '../shared/i18n.ts';
 import { channelsOf, type AppState, type PaymentMethod, type Subscription } from '../shared/types.ts';
 import type { Env } from './env.ts';
-import { proxyLedger } from '../shared/proxy.ts';
 import { sendTo } from './channels.ts';
-import { pluginChannels } from './plugins/webhook.ts';
 
 export interface Row {
   title: string;
@@ -119,7 +117,6 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
   const cancellation: Row[] = [];
   const ending: Row[] = [];
   const carpool: Row[] = [];
-  const proxy: Row[] = [];
   const balance: Row[] = [];
   const contracts: Row[] = [];
   const headline: string[] = [];
@@ -275,29 +272,6 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
     }
   }
 
-  // 代付：替人扣款当天提醒去收；扣了还没收回的，第 3、7、14、30 天各提醒一次
-  for (const s of state.subscriptions) {
-    if (!s.proxy) continue;
-    const name = s.proxy.forName || t('notify.proxy.someone');
-    const contact = s.proxy.contact ? ` · ${s.proxy.contactVia ? `${s.proxy.contactVia} ` : ''}${s.proxy.contact}` : '';
-    // 与代付页同一本账：已收、已免的期不提醒
-    for (const c of proxyLedger(s, today).periods.filter((p) => p.status === 'due' && p.from >= addDays(today, -45))) {
-      const d = diffDays(c.from, today);
-      if (![0, 3, 7, 14, 30].includes(d)) continue;
-      const charged = c.due;
-      const ccy = c.currency;
-      proxy.push({
-        title: `${name} · ${s.name}`,
-        sub: `${t('notify.proxy.sub', { status: d === 0 ? t('notify.proxy.chargedToday') : t('notify.proxy.chargedAgo', { date: cnDate(c.from), count: d }) })}${contact}`,
-        amount: money(charged, ccy),
-        amountSub: `≈ ${money(toBaseOrNaN(state, charged, ccy, c.from, collect), collect)}`,
-        tone: d > 0 ? 'warn' : undefined,
-        icon: iconOf(s),
-      });
-      headline.push(t(d === 0 ? 'notify.proxy.headlineToday' : 'notify.proxy.headlineUnpaid', { name, sub: s.name }));
-    }
-  }
-
   for (const m of state.methods) {
     const r = runwayFor(m, state, today);
     const lead = m.lowRunwayDays ?? 30;
@@ -334,7 +308,6 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
     { heading: t('notify.section.contract'), rows: contracts },
     { heading: t('notify.section.balance'), rows: balance },
     { heading: t('notify.section.carpool'), rows: carpool },
-    { heading: t('notify.section.proxy'), rows: proxy },
     { heading: t('notify.section.ending'), rows: ending },
   ].filter((x) => x.rows.length);
   if (!sections.length) return undefined;
@@ -429,12 +402,7 @@ export async function sendDigest(
   opts: { force?: boolean; only?: string; now?: number } = {},
 ): Promise<{ sent: boolean; reason?: string; results?: Array<{ channel: string; ok: boolean; error?: string }> }> {
   const core = channelsOf(state.settings).filter((c) => (opts.only ? c.id === opts.only : c.enabled));
-  // 插件的声明式 Webhook 渠道不在 settings.channels 里：另外列出，没有启用的插件渠道时为空，发送流程与原来完全一样
-  const plugins = !opts.only || opts.only.startsWith('plugin:') ? await pluginChannels(env, opts.only) : [];
-  const targets = [
-    ...core.map((c) => ({ name: c.name, kind: c.kind, send: () => sendTo(env, c, d) })),
-    ...plugins.map((c) => ({ name: c.name, kind: 'plugin', send: () => c.send(d) })),
-  ];
+  const targets = core.map((c) => ({ name: c.name, kind: c.kind, send: () => sendTo(env, c, d) }));
   if (!targets.length) return { sent: false, reason: opts.only ? t('notify.send.noChannel') : t('notify.send.noneEnabled') };
   const now = opts.now ?? Date.now();
   if (!opts.force) {

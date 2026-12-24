@@ -38,7 +38,14 @@ before(async () => {
   await ensureMigrated(env);
   await upsert(env, 'subscriptions', 's1', sub);
 });
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => {
+  env?.DB?.close?.();
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* Windows SQLite WAL lock cleanup best-effort */
+  }
+});
 
 test('同一张卡带同一个幂等键再确认：返回第一次的结果，不再写第二笔', async () => {
   const first = await apply(env, { ...pay(11), key: 'chat1:turn1:call1' });

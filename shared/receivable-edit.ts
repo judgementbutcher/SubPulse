@@ -5,25 +5,18 @@ import { bundleView } from './bundle.ts';
 import { periodsTotal } from './carpool.ts';
 import { convertOn } from './fx.ts';
 import { t } from './i18n.ts';
-import { proxyLedger } from './proxy.ts';
 import { isSettled, putRecord, removeRecord, resolveKey, type LedgerPeriod, type Receivable } from './receivables.ts';
-import type { AppState, ProxyCharge, Receipt, ShareMember, Subscription, Waiver } from './types.ts';
+import type { AppState, Receipt, ShareMember, Subscription, Waiver } from './types.ts';
 
 /** 往后最多推算多少年的期，用来提前收、提前免 */
 const AHEAD_YEARS = 10;
 
-/** 一笔应收账：合租里的一位成员，或一笔代付 */
-export type ReceivableTarget = { kind: 'share'; member: ShareMember } | { kind: 'proxy' };
+/** 一笔应收账：合租里的一位成员 */
+export type ReceivableTarget = { kind: 'share'; member: ShareMember };
 
 /** 这笔账的各期（含 through 之前的未来期）、现有收款与免收，以及把新的记录写回订阅的方法 */
 export function receivableOf(st: AppState, s: Subscription, target: ReceivableTarget, today: string, through = addMonths(today, 12 * AHEAD_YEARS)) {
   const ccy = collectCurrencyOf(st.settings);
-  if (target.kind === 'proxy') {
-    if (!s.proxy) throw new Error(t('mcp.error.notProxy', { name: s.name }));
-    const proxy = s.proxy;
-    const { periods, unmatched } = proxyLedger(s, today, through);
-    return { periods, unmatched, record: proxy as Receivable, save: (r: Receivable): Subscription => ({ ...s, proxy: { ...proxy, ...r } }) };
-  }
   if (!s.share || s.share.role !== 'owner') throw new Error(t('mcp.error.notShareOwner', { name: s.name }));
   const share = s.share;
   const m = target.member;
@@ -89,16 +82,4 @@ export function deleteRecord(st: AppState, s: Subscription, target: ReceivableTa
   const r = receivableOf(st, s, target, today);
   const old = [...(r.record.receipts ?? []), ...(r.record.waivers ?? [])].find((x) => x.id === id);
   return { after: r.save(removeRecord(r.record, id)), before: old ?? null, record: null };
-}
-
-/** 记代付某一期卡上的实扣（必须是一次扣款的日期）；amount 为空则去掉这条修正，按订阅价算 */
-export function recordProxyCharge(s: Subscription, c: ProxyCharge, today: string) {
-  if (!s.proxy) throw new Error(t('mcp.error.notProxy', { name: s.name }));
-  if (!validDay(c.charge) || (c.amount != null && (!Number.isFinite(c.amount) || c.amount < 0))) throw new Error(t('mcp.error.invalidTarget'));
-  if (!proxyLedger(s, today, c.charge).periods.some((p) => p.key === c.charge)) throw new Error(t('mcp.error.periodUnknown', { period: c.charge }));
-  const old = s.proxy.charged?.find((x) => x.charge === c.charge);
-  const rest = (s.proxy.charged ?? []).filter((x) => x.charge !== c.charge);
-  const keep = c.amount != null || c.note;
-  const charged = [...rest, ...(keep ? [c] : [])].sort((a, b) => a.charge.localeCompare(b.charge));
-  return { after: { ...s, proxy: { ...s.proxy, charged } }, before: old ?? null, record: keep ? c : null };
 }

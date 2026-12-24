@@ -17,7 +17,7 @@ test('每条路由的 eager 声明与页面组件的导入方式一致', () => {
     for (const [key, value] of Object.entries(node)) if (key !== 'loc' && key !== 'range') visit(value);
   };
   visit(ast);
-  assert.ok(routes.length >= 17);
+  assert.ok(routes.length >= 8);
   for (const [match, eager, render] of routes) {
     const used = [...render.matchAll(/<([A-Z]\w+)/g)].map((m) => m[1]);
     assert.ok(used.length, match);

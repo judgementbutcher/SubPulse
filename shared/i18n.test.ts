@@ -6,28 +6,25 @@ import { LOCALES, TRANSLATED_LOCALES, fallbackChain, isLocale, locale, matchLoca
 
 const LOCALE_DIR = new URL('./locales/', import.meta.url);
 
-test('English (Australia) follows English in the picker with the AU flag', () => {
+test('SubPulse ships with English and Simplified Chinese locales only', () => {
   const codes = LOCALES.map((l) => l.code);
-  assert.equal(codes.indexOf('en-AU'), codes.indexOf('en') + 1);
-  assert.deepEqual(
-    LOCALES.find((l) => l.code === 'en-AU'),
-    { code: 'en-AU', name: 'English (Australia)', flag: 'au' },
-  );
-  assert.ok(isLocale('en-AU'));
-  assert.ok(existsSync(new URL('../app/public/flags/au.png', import.meta.url)));
+  assert.deepEqual(codes, ['en', 'zh-CN']);
+  assert.ok(isLocale('en'));
+  assert.ok(isLocale('zh-CN'));
+  assert.equal(isLocale('ja'), false);
+  assert.ok(existsSync(new URL('../app/public/flags/us.png', import.meta.url)));
+  assert.ok(existsSync(new URL('../app/public/flags/cn.png', import.meta.url)));
 });
 
-test('en-AU reuses English messages through the fallback chain instead of its own files', () => {
-  assert.deepEqual(fallbackChain('en-AU'), ['en-AU', 'en']);
-  assert.deepEqual(fallbackChain('zh-HK'), ['zh-HK', 'zh-TW', 'zh-CN', 'en']);
+test('fallback chains resolve cleanly to the available locale directories', () => {
+  assert.deepEqual(fallbackChain('zh-CN'), ['zh-CN', 'en']);
   assert.deepEqual(fallbackChain('en'), ['en']);
-  assert.equal(existsSync(new URL('en-AU', LOCALE_DIR)), false);
-  // 文案目录与「有自己文案」的语言一一对应；每种语言的回退链都能落到一份有文案的语言
   const dirs = readdirSync(LOCALE_DIR, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
     .sort();
   assert.deepEqual(TRANSLATED_LOCALES.map((l) => l.code).sort(), dirs);
+  assert.deepEqual(dirs, ['en', 'zh-CN']);
   for (const { code } of LOCALES)
     assert.ok(
       fallbackChain(code).some((l) => dirs.includes(l)),
@@ -35,17 +32,17 @@ test('en-AU reuses English messages through the fallback chain instead of its ow
     );
 });
 
-test('browser and Accept-Language preferences pick en-AU only for Australian English', () => {
-  assert.equal(matchLocale(['en-AU']), 'en-AU');
-  assert.equal(matchLocale(['en-au', 'en']), 'en-AU');
-  assert.equal(matchLocale('en-AU,en;q=0.9'.split(',')), 'en-AU');
+test('browser and Accept-Language preferences map to en or zh-CN', () => {
+  assert.equal(matchLocale(['zh-CN']), 'zh-CN');
+  assert.equal(matchLocale(['zh-Hans', 'en']), 'zh-CN');
+  assert.equal(matchLocale(['zh-TW']), 'zh-CN');
   assert.equal(matchLocale(['en-US']), 'en');
   assert.equal(matchLocale(['en-GB']), 'en');
   assert.equal(matchLocale(['en']), 'en');
-  assert.equal(matchLocale(['zh-HK']), 'zh-HK');
+  assert.equal(matchLocale(['ja']), 'en');
 });
 
-test('Worker requests in en-AU get English messages and keep the en-AU locale for formatting', async () => {
+test('Worker requests resolve en and zh-CN locales cleanly', async () => {
   // Worker 打包时 JSON 直接导入；Node 测试里把 JSON 当模块加载
   const hook = registerHooks({
     load(url, ctx, next) {
@@ -56,15 +53,16 @@ test('Worker requests in en-AU get English messages and keep the en-AU locale fo
   const { applyLocale, requestLocale, settingsLocale, withLocaleScope } = await import('../worker/i18n.ts');
   hook.deregister();
   const settings = { language: undefined, languageSeen: undefined };
-  assert.equal(requestLocale(new Request('https://x.test', { headers: { 'x-locale': 'en-AU' } }), settings), 'en-AU');
-  assert.equal(requestLocale(new Request('https://x.test', { headers: { 'accept-language': 'en-AU,en;q=0.8' } }), settings), 'en-AU');
-  assert.equal(settingsLocale({ language: 'en-AU' }), 'en-AU');
+  assert.equal(requestLocale(new Request('https://x.test', { headers: { 'x-locale': 'zh-CN' } }), settings), 'zh-CN');
+  assert.equal(requestLocale(new Request('https://x.test', { headers: { 'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8' } }), settings), 'zh-CN');
+  assert.equal(requestLocale(new Request('https://x.test', { headers: { 'accept-language': 'en-US,en;q=0.8' } }), settings), 'en');
+  assert.equal(settingsLocale({ language: 'zh-CN' }), 'zh-CN');
   withLocaleScope(() => {
     applyLocale('en');
     const en = t('core.bill.m1');
-    applyLocale('en-AU');
-    assert.equal(locale(), 'en-AU');
+    applyLocale('zh-CN');
+    assert.equal(locale(), 'zh-CN');
     assert.notEqual(en, 'core.bill.m1');
-    assert.equal(t('core.bill.m1'), en);
+    assert.notEqual(t('core.bill.m1'), en);
   });
 });

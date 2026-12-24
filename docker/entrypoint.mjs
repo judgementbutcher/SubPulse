@@ -12,7 +12,6 @@ import { ensureMigrated } from '../worker/migrate.ts';
 import { disasterRecovery } from '../worker/sync.ts';
 import { createAssets } from './assets.mjs';
 import { openD1 } from './d1.mjs';
-import { openR2 } from './r2.mjs';
 import { proxyTrust } from './client-ip.mjs';
 import { createFront } from './front.mjs';
 import { createSmtpBinding, parseSmtpConfig } from './smtp.mjs';
@@ -23,7 +22,7 @@ process.env.TZ = 'UTC';
 const PORT = Number(process.env.PORT || 8787);
 const DATA = process.env.DATA_DIR || '/data';
 const BASE = normalizeBasePath(process.env.BASE_PATH);
-const log = (...a) => console.log('[calends]', ...a);
+const log = (...a) => console.log('[subpulse]', ...a);
 
 // 数据文件沿用早期版本（wrangler 本地模式）的位置和文件名：升级无需迁移数据，换回旧镜像也能读
 const DB_DIR = join(DATA, 'v3', 'd1', 'miniflare-D1DatabaseObject');
@@ -71,8 +70,7 @@ if (!setupToken) {
 
 // 3. 传给 Worker 的绑定和变量
 const assetsDir = process.env.ASSETS_DIR || fileURLToPath(new URL('../dist', import.meta.url));
-// 文件中心的内容放在数据卷里，随 /data 一起持久化与备份
-const env = { DB: db, ASSETS: createAssets(assetsDir), FILES: openR2(join(DATA, 'files')), SETUP_TOKEN: setupToken };
+const env = { DB: db, ASSETS: createAssets(assetsDir), SETUP_TOKEN: setupToken };
 for (const k of [
   'SITE_URL',
   'OWNER_PASSCODE',
@@ -80,17 +78,8 @@ for (const k of [
   'CALENDS_APP_PROMO',
   'CALENDS_TELEMETRY',
   'DO_NOT_TRACK',
-  'FILES_LIMIT_MB',
   'MAIL_FROM',
   'MAIL_FROM_NAME',
-  // 插件目录与 GitHub 分发：install.sh 与 Docker 都经这里透传，Cloudflare 走 wrangler 变量与 Secrets
-  'PLUGIN_REGISTRY_URL',
-  'PLUGIN_REGISTRY_PUBLIC_KEY',
-  'PLUGIN_OFFICIAL_REGISTRY_URL',
-  'PLUGIN_OFFICIAL_REGISTRY_PUBLIC_KEY',
-  'PLUGIN_COMMUNITY_INDEX_URL',
-  'PLUGIN_COMMUNITY_INDEX_PUBLIC_KEY',
-  'GITHUB_TOKEN',
 ]) {
   if (process.env[k]) env[k] = process.env[k];
 }

@@ -16,7 +16,6 @@ import {
 } from './billing.ts';
 import { contributionOn, cashVsAccrual, events, topUpPlan, yearReview } from './metrics.ts';
 import { carLedger } from './carpool.ts';
-import { maskForPublic } from './mask.ts';
 import { peopleLedger } from './people.ts';
 import { chargeValue } from './fx.ts';
 import { switchPlan } from './phases.ts';
@@ -241,44 +240,4 @@ test('9. 年度回顾、个人 MRR 与现金按我的份额，未来 90 天保�
   );
   assert.equal(totals(st, today).mrr, 40);
   assert.equal(cashVsAccrual(st, today, 0, 0)[0].cash, 40);
-});
-
-test('10. 公开数据保留计费字段，按订阅本身价格计成本，不带合租成员', () => {
-  const s = sub({
-    bonus: { from: '2026-02-01', until: '2026-03-01' },
-    notes: 'private-notes',
-    account: 'private-account',
-    share: {
-      role: 'owner',
-      seats: 3,
-      members: [
-        {
-          id: 'private-id',
-          name: 'private-name',
-          personId: 'private-person',
-          contact: 'private-contact',
-          contactVia: 'private-channel',
-          tg: 'private-tg',
-          account: 'private-account',
-          source: 'private-source',
-          note: 'private-note',
-          share: 20,
-          exempt: true,
-          joined: '2026-01-01',
-          payments: [{ date: '2026-01-01', amount: 4, currency: 'USD', until: '2026-02-01', note: 'private-receipt' }],
-        },
-        { id: 'other', name: 'private-other', share: 10, joined: '2026-02-01', left: '2026-02-15' },
-      ],
-    },
-  });
-  const st = state([s]);
-  const out = maskForPublic(st);
-  assert.ok(!JSON.stringify(out).includes('private-'));
-  assert.equal(out.subscriptions[0].share, undefined);
-  const gross = state([{ ...s, share: undefined }]);
-  for (const day of ['2026-01-31', '2026-02-01', '2026-02-15', '2026-03-01']) {
-    near(totals(out, day).mrr, totals(gross, day).mrr);
-    near(contributionOn(out, out.subscriptions[0], day), contributionOn(gross, gross.subscriptions[0], day));
-  }
-  assert.deepEqual(out.subscriptions[0].bonus, s.bonus);
 });

@@ -36,7 +36,6 @@ const groups: Record<string, string[]> = {
   ],
   'app/src/views/List.tsx': ['app/src/components/FacetRow.tsx', 'app/src/views/List.tsx'],
   'app/src/views/People.tsx': ['app/src/views/People.tsx', 'app/src/views/person-fields.tsx', 'app/src/views/PersonProfile.tsx'],
-  'app/src/views/Proxy.tsx': ['app/src/views/proxy/common.tsx', 'app/src/views/Proxy.tsx', 'app/src/views/proxy/sheets.tsx'],
   'app/src/views/Editor.tsx': [
     'app/src/views/editor/linked.ts',
     'app/src/views/editor/LinkedSubSheet.tsx',
@@ -69,7 +68,8 @@ const groups: Record<string, string[]> = {
 
 export function readUiSource(url: URL): string {
   const key = Object.keys(groups).find((key) => new URL('../' + key, import.meta.url).href === url.href);
-  return key ? groups[key].map((part) => readFileSync(new URL('../' + part, import.meta.url), 'utf8')).join('\n') : readFileSync(url, 'utf8');
+  const raw = key ? groups[key].map((part) => readFileSync(new URL('../' + part, import.meta.url), 'utf8')).join('\n') : readFileSync(url, 'utf8');
+  return raw.replace(/\r\n/g, '\n');
 }
 
 export function extractUiFunction(url: URL, name: string): string {

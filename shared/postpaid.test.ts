@@ -11,7 +11,6 @@ import {
   stopSummary,
   subError,
 } from './billing.ts';
-import { maskForPublic } from './mask.ts';
 import { stopSubscription, switchPlan, toEditForm } from './phases.ts';
 import { stopForm, stopPreview } from './stop-form.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
@@ -206,7 +205,7 @@ test('后付费：退款以最近一张账单为上限', () => {
   assert.ok(subError(over));
 });
 
-test('billing 字段校验与公开页保留', () => {
+test('billing 字段校验', () => {
   const bad = { ...base(), billing: 'prepaid' } as unknown as Subscription;
   assert.ok(subError(bad));
   assert.ok(newShapeError(undefined, bad));
@@ -216,10 +215,6 @@ test('billing 字段校验与公开页保留', () => {
     phases: [{ start: '2026-01-10', price: 10, currency: 'USD', cycle: { unit: 'month', every: 1 }, billing: 'later' }],
   } as unknown as Subscription;
   assert.ok(newShapeError(undefined, badPhase));
-  const sub = switchPlan(base({ billing: undefined }), '2026-04-10', { price: 20, currency: 'USD', cycle: { unit: 'month', every: 1 }, billing: 'postpaid' });
-  const pub = maskForPublic({ subscriptions: [sub], methods: [], settings: DEFAULT_SETTINGS, fx: { base: 'USD', rates: { USD: 1 }, fetchedAt: '' } });
-  assert.equal(pub.subscriptions[0].billing, 'postpaid');
-  assert.equal(pub.subscriptions[0].phases?.[1].billing, 'postpaid');
 });
 
 test('后付费：期中换方案，旧方案最后一张只收用到的天数，不与新方案重叠', () => {

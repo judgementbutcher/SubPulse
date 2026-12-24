@@ -1,5 +1,5 @@
 // 文件详情里的图片：点一下在点击处放大、再点还原；触控板捏合或 Ctrl+滚轮缩放，双指捏合缩放，放大后拖动平移
-import '../file-preview.css';
+import './image-zoom.css';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 const ZOOM = 2.5;

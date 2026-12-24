@@ -30,7 +30,6 @@ import {
   stopSubscription,
   switchPlan,
 } from './phases.ts';
-import { maskForPublic } from './mask.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 
 const base = (extra: Partial<Subscription> = {}): Subscription => ({
@@ -328,7 +327,7 @@ test('explicit prepaid nextDue is preserved without filling skipped renewals or 
   }
 });
 
-test('billing anchor survives JSON round trips and public masking without exposing private fields', () => {
+test('billing anchor survives JSON round trips cleanly', () => {
   const plain = movePhaseStart(
     base({ account: 'private-fictional', notes: 'private note', payments: [{ date: '2024-01-31', amount: 120 }] }),
     '2024-01-31',
@@ -338,10 +337,6 @@ test('billing anchor survives JSON round trips and public masking without exposi
   for (const s of [plain, phased]) {
     const restored = JSON.parse(JSON.stringify(s)) as Subscription;
     assert.deepEqual(values(restored), values(s));
-    const masked = maskForPublic({ subscriptions: [restored], methods: [], settings: DEFAULT_SETTINGS, fx: FALLBACK_FX }).subscriptions[0];
-    assert.deepEqual(values(masked), values(s));
-    assert.equal(masked.account, undefined);
-    assert.equal(masked.notes, undefined);
     assert.equal(subError(restored), undefined);
   }
 });

@@ -137,10 +137,10 @@ test('月度账单：逐笔列出并给出合计', () => {
 });
 
 test('测试邮件没有条目时显示说明', () => {
-  loadLocale('ja');
+  loadLocale('zh-CN');
   const { html, text } = renderEmail({ key: 't', kind: 'test', subject: 'S', intro: 'I', sections: [], date: '2026-11-01' }, SITE);
-  assert.match(html, /テストメール/);
-  assert.match(text, /テストメール/);
+  assert.match(html, /测试邮件/);
+  assert.match(text, /测试邮件/);
 });
 
 test('CID 内联图片：站内图标与品牌 logo 生成去重附件并改写为 cid:，空 SITE_URL 也生效，SPA 回退与异常资源安全跳过', async () => {
@@ -185,9 +185,9 @@ test('CID 内联图片：站内图标与品牌 logo 生成去重附件并改写�
   assert.deepEqual(
     attachments.map((a) => ({ cid: a.cid, filename: a.filename, contentType: a.contentType, encoding: a.encoding })),
     [
-      { cid: 'calends-logo@calends', filename: 'icon-192.png', contentType: 'image/png', encoding: 'base64' },
-      { cid: 'mail-ai-claude@calends', filename: 'claude.png', contentType: 'image/png', encoding: 'base64' },
-      { cid: 'brands-netflix@calends', filename: 'netflix.webp', contentType: 'image/webp', encoding: 'base64' },
+      { cid: 'subpulse-logo@subpulse', filename: 'icon-192.png', contentType: 'image/png', encoding: 'base64' },
+      { cid: 'mail-ai-claude@subpulse', filename: 'claude.png', contentType: 'image/png', encoding: 'base64' },
+      { cid: 'brands-netflix@subpulse', filename: 'netflix.webp', contentType: 'image/webp', encoding: 'base64' },
     ],
   );
   assert.deepEqual(Buffer.from(attachments[0].content, 'base64'), readFileSync(new URL('icons/icon-192.png', pub)));
@@ -196,9 +196,9 @@ test('CID 内联图片：站内图标与品牌 logo 生成去重附件并改写�
 
   // 即使没有配置 SITE_URL，内联 CID 图片也能正常渲染
   const { html } = renderEmail(d, '', inline);
-  assert.ok(html.includes('src="cid:calends-logo@calends"'));
-  assert.equal((html.match(/src="cid:mail-ai-claude@calends"/g) ?? []).length, 2);
-  assert.ok(html.includes('src="cid:brands-netflix@calends"'));
+  assert.ok(html.includes('src="cid:subpulse-logo@subpulse"'));
+  assert.equal((html.match(/src="cid:mail-ai-claude@subpulse"/g) ?? []).length, 2);
+  assert.ok(html.includes('src="cid:brands-netflix@subpulse"'));
   assert.ok(html.includes('src="https://cdn.example.com/r.png"'));
   // 不存在的资源不会输出悬空 cid:
   assert.ok(!html.includes('does-not-exist'));
@@ -279,14 +279,14 @@ test('CID 内联图片边界：重复路径去重、CID 碰撞后缀、大小上
   assert.deepEqual(
     attachments.map((a) => ({ cid: a.cid, filename: a.filename })),
     [
-      { cid: 'calends-logo@calends', filename: 'icon-192.png' },
-      { cid: 'brands-foo@calends', filename: 'foo.png' },
-      { cid: 'brands-foo-2@calends', filename: 'foo.webp' },
-      { cid: 'brands-bad-name-1@calends', filename: 'bad-name-1.png' },
-      { cid: 'brands-chunk-1@calends', filename: 'chunk-1.png' },
-      { cid: 'brands-chunk-2@calends', filename: 'chunk-2.png' },
-      { cid: 'brands-chunk-3@calends', filename: 'chunk-3.png' },
-      { cid: 'brands-chunk-4@calends', filename: 'chunk-4.png' },
+      { cid: 'subpulse-logo@subpulse', filename: 'icon-192.png' },
+      { cid: 'brands-foo@subpulse', filename: 'foo.png' },
+      { cid: 'brands-foo-2@subpulse', filename: 'foo.webp' },
+      { cid: 'brands-bad-name-1@subpulse', filename: 'bad-name-1.png' },
+      { cid: 'brands-chunk-1@subpulse', filename: 'chunk-1.png' },
+      { cid: 'brands-chunk-2@subpulse', filename: 'chunk-2.png' },
+      { cid: 'brands-chunk-3@subpulse', filename: 'chunk-3.png' },
+      { cid: 'brands-chunk-4@subpulse', filename: 'chunk-4.png' },
     ],
   );
   assert.equal(inline.size, attachments.length);
@@ -305,7 +305,7 @@ test('CID 内联图片边界：重复路径去重、CID 碰撞后缀、大小上
     const loaded = await loadEmailAttachments(dockerAssets, ['/icons/icon-192.png', '/mail/ai/claude.png', '/brands/missing.png']);
     assert.deepEqual(
       loaded.attachments.map((a) => a.cid),
-      ['calends-logo@calends', 'mail-ai-claude@calends'],
+      ['subpulse-logo@subpulse', 'mail-ai-claude@subpulse'],
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -1,7 +1,7 @@
 {
-  "name": "Calends",
-  "short_name": "Calends",
-  "description": "A self-hosted, AI-native subscription ledger.",
+  "name": "SubPulse",
+  "short_name": "SubPulse",
+  "description": "Lightweight personal recurring expense & renewal manager.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

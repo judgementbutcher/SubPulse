@@ -62,7 +62,6 @@ export const SYNC_INTENTS = [
   'save_category',
   'save_person',
   'update_settings',
-  'set_proxy',
 ] as const;
 
 /**
@@ -113,8 +112,6 @@ export function requiredExpect(name: string, a: Record<string, unknown>): string
       return ['readings'];
     case 'set_share':
       return ['share'];
-    case 'set_proxy':
-      return ['proxy'];
     case 'save_share_member':
       return a.member != null ? ['member'] : undefined;
     case 'remove_share_member':

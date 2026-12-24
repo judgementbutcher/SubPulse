@@ -3,13 +3,13 @@ import { KeyboardHelp } from './components/KeyboardHelp.tsx';
 import { isPasskeyCancellation } from './passkey-autofill.ts';
 import { base } from './base.ts';
 import { createRoot } from 'react-dom/client';
-import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { addDays, currentPhase, currentPrice, diffDays, effectiveStatus, manualDue, nextCharge, isStopped } from '../../shared/billing.ts';
 import { bundleSource, bundleView, isFreeBundlePhase } from '../../shared/bundle.ts';
 import { money, nearDate, setSignedAmounts } from '../../shared/format.ts';
 import { avatarOf, type AppState, type Subscription } from '../../shared/types.ts';
 import { IconButton } from './components/ui.tsx';
-import { AiSwitch, Dock, type MobileItem } from './components/MobileNav.tsx';
+import { Dock, type MobileItem } from './components/MobileNav.tsx';
 import { mobileKey, mobileNav, navPath, WIDE_DOCK } from './mobile-nav.ts';
 import { AskLayer, TipLayer, Toasts } from './components/overlays.tsx';
 import { Icon } from './components/icons.tsx';
@@ -25,8 +25,8 @@ import { CurrencyPicker } from './components/CurrencyPicker.tsx';
 import { THEME_LABEL, ThemeIcon, useThemeMode, type ThemeMode } from './theme.tsx';
 import './heroui.css';
 import './styles.css';
-import { loadAi, loadAssistant, loadCalendar, loadFiles, loadWallet, MODULES, ROUTES, SETTINGS } from './modules.tsx';
-import { coreNav, moduleFor, pluginCommands, routeFor, shownPluginNav, type AppContext } from './registry.ts';
+import { loadAssistant, loadCalendar, loadWallet, MODULES, ROUTES, SETTINGS } from './modules.tsx';
+import { coreNav, moduleFor, routeFor, type AppContext } from './registry.ts';
 import { Detail } from './views/Detail.tsx';
 import { Editor } from './views/Editor.tsx';
 import { newSub } from './views/editor/new-sub.ts';
@@ -35,35 +35,23 @@ import { countPage, startTelemetry } from './telemetry.ts';
 import { currentRoute, go as navigate, href, initRouter, loginNext, onRoute, replaceRoute } from './router.ts';
 import { locale, t } from '../../shared/i18n.ts';
 import { initialLocale, loadLocale, preferredLocale } from './i18n.ts';
-import { loadPlugins, refreshLocaleOverlay, usePlugins } from './plugins/runtime.ts';
-import { PublicSnapshotPublisher } from './plugins/CardSpecRenderer.tsx';
-import { PluginNav, runPluginAction } from './plugins/PluginNav.tsx';
-import { cardBusy, hostUi, subscribeHostUi } from './plugins/host-ui.ts';
-import { setSubscriptionOpener } from './plugins/navigate.ts';
 import { monthEnd } from '../../shared/metrics.ts';
 import { useTextSearch } from './use-search.ts';
 import { installTitleTips } from './components/title-tips.ts';
 
 const loadReview = () => import('./views/Review.tsx');
-const loadOAuthAuthorize = () => import('./views/OAuthAuthorize.tsx');
 const Review = lazy(() => loadReview().then((m) => ({ default: m.Review })));
-const OAuthAuthorize = lazy(() => loadOAuthAuthorize().then((m) => ({ default: m.OAuthAuthorize })));
-// 插件打开的弹窗与确认卡：没装插件时永远用不到
-const PluginHostLayer = lazy(() => import('./plugins/PluginHostLayer.tsx').then((m) => ({ default: m.PluginHostLayer })));
 function prefetchViews() {
-  const run = () => [loadCalendar, loadWallet, loadAi, loadReview, loadAssistant, loadFiles].forEach((load) => void load().catch(() => {}));
+  const run = () => [loadCalendar, loadWallet, loadReview, loadAssistant].forEach((load) => void load().catch(() => {}));
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 });
   else setTimeout(run, 1500);
 }
 
 /**
- * 手机导航：助手与连接合成一个入口，名称同桌面「助手」（只读时没有助手，退回「连接」）；底栏按侧边栏顺序放前 4 项，其余进「更多」；
- * wide（平板、横屏）时模块全部上底栏
+ * 手机导航：底栏按侧边栏顺序放前 4 项，其余进「更多」；wide（平板、横屏）时模块全部上底栏
  */
 function mobileOf(st: AppState['settings'], ro: boolean, wide: boolean) {
   const shown = coreNav(MODULES, st).filter((n) => !(ro && n.phoneNeedsWrite));
-  const hasAssistant = shown.some((n) => n.path === 'assistant');
-  const hasConnect = shown.some((n) => n.path === 'connect');
   const paths = shown.map((n) => n.path);
   const item = (key: string): MobileItem => {
     const n = shown.find((x) => x.path === navPath(key, paths))!;
@@ -71,7 +59,7 @@ function mobileOf(st: AppState['settings'], ro: boolean, wide: boolean) {
     return { key, path: n.path, label: t(`app.navShort.${n.labelKey}`), icon: n.icon };
   };
   const { bar, more } = mobileNav(paths, wide ? Infinity : undefined);
-  return { bar: bar.map(item), more: more.map(item), aiSwitch: hasAssistant && hasConnect };
+  return { bar: bar.map(item), more: more.map(item) };
 }
 
 function useRoute() {
@@ -302,7 +290,6 @@ function Sidebar({
           </a>
         );
       })}
-      <PluginNav route={route} hiddenNav={state.settings.hiddenNav} />
       <div className="side-scroll side-recent">
         {showUpcoming && upcoming.length > 0 && <div className="side-label">{t('app.sidebar.upcoming')}</div>}
         {showUpcoming &&
@@ -383,9 +370,7 @@ function Palette({
   };
   const nav = [...coreNav(MODULES, state.settings), { path: 'settings', label: t('app.nav.settings'), icon: 'gear' }];
   const addKeywords = t('app.palette.addKeywords');
-  // 插件命令：没有时是空数组，搜索索引与条目都与原来一样
-  const commands = pluginCommands(usePlugins());
-  const matches = useTextSearch([...state.subscriptions.map(haystack), ...nav.map((n) => n.label), addKeywords, ...commands.map((c) => c.label)]);
+  const matches = useTextSearch([...state.subscriptions.map(haystack), ...nav.map((n) => n.label), addKeywords]);
   const subs = state.subscriptions
     // Multiple words must all match, as before.
     .filter((s) => !lower || lower.split(/\s+/).every((w) => matches(w, haystack(s))))
@@ -423,19 +408,6 @@ function Palette({
         </>
       ),
     })),
-    ...commands
-      .filter((c) => matches(lower, c.label))
-      .map((c) => ({
-        key: c.key,
-        run: () => runPluginAction(c.entry),
-        el: (
-          <>
-            <Icon name={c.icon} />
-            {c.label}
-            <small>{c.source}</small>
-          </>
-        ),
-      })),
     ...(!state.readonly && matches(lower, addKeywords)
       ? [
           {
@@ -522,18 +494,11 @@ function App() {
   const collapsed = collapsedPref === '1';
   const setCollapsed = (v: boolean) => setCollapsedPref(v ? '1' : '0');
   const [more, setMore] = useState(false);
-  const pluginLayers = useSyncExternalStore(subscribeHostUi, () => !!hostUi().card || hostUi().layers.length > 0);
-  const pluginMore: MobileItem[] = shownPluginNav(usePlugins(), state?.settings.hiddenNav).map(({ path, label, icon }) => ({ key: path, path, label, icon }));
   const loaded = !!state;
   useEffect(() => {
     if (loaded) prefetchViews();
   }, [loaded]);
-  // 检查更新只在登录后的应用里做（公开页是另一个入口，不引入）；只读演示没有设置页，不查
   const checkUpdates = loaded && !state.readonly;
-  // 插件列表：只在登录后的完整账本里读；读不到（离线、旧服务器）当作没有插件
-  useEffect(() => {
-    if (checkUpdates) void loadPlugins();
-  }, [checkUpdates]);
   useEffect(() => {
     if (!checkUpdates) return;
     autoCheckUpdate();
@@ -558,22 +523,11 @@ function App() {
     if (!narrow) setMore(false);
   }, [narrow]);
   useEffect(() => setMore(false), [route]);
-  // 插件页 ui.navigate 的唯一出口：只能打开订阅详情（宿主已核对存在且非代付）
-  useEffect(() => {
-    setSubscriptionOpener((id) => {
-      setMore(false);
-      setViewId(id);
-    });
-    return () => setSubscriptionOpener(undefined);
-  }, []);
-  // 未登录：除登录页外都跳到 /login 并记下原地址（含查询串，供 OAuth 授权回调复用）；根路径在开了公开页时让访客看公开页
+  // 未登录：除登录页外都跳到 /login 并记下原地址
   useEffect(() => {
     if (phase !== 'login' || route === 'login') return;
     if (route) return replaceRoute(`login?next=${encodeURIComponent(`${route}${location.search}`)}`);
-    authStatus().then(
-      (s) => (s.publicView ? location.replace(base('/public')) : replaceRoute('login')),
-      () => replaceRoute('login'),
-    );
+    replaceRoute('login');
   }, [phase, route]);
   // 根路径和登录页都不是页面：登录后回到原地址，否则去设置里的启动页（默认概览）
   useEffect(() => {
@@ -584,8 +538,6 @@ function App() {
   }, [state, route]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // 插件确认卡打开时冻结应用快捷键与新弹窗
-      if (cardBusy()) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPalette(true);
@@ -620,7 +572,6 @@ function App() {
     const onAdd = (e: Event) =>
       state &&
       !state.readonly &&
-      !cardBusy() &&
       setEditing((e as CustomEvent<Subscription | undefined>).detail ?? newSub(today(), state?.settings.defaultMethodId, state?.settings.baseCurrency));
     document.addEventListener('keydown', onKey);
     document.addEventListener('keydown', preventBrowserSave, true);
@@ -639,18 +590,6 @@ function App() {
   // 分类表（图标、颜色、顺序）先于各页面同步，页面里按分类名直接查
   syncCategories(state);
 
-  // OAuth 2.1 授权确认页独立居中渲染，不带侧边栏和底栏，方便系统浏览器/弹窗与 iOS ASWebAuthenticationSession 内直接操作
-  if (route === 'oauth/authorize') {
-    return (
-      <>
-        <Suspense fallback={<div className="login" />}>
-          <OAuthAuthorize state={state} />
-        </Suspense>
-        <Toasts />
-      </>
-    );
-  }
-
   const d = today();
   const ro = !!state.readonly;
   const open = (s: Subscription) => {
@@ -662,10 +601,6 @@ function App() {
   };
   const viewing = state.subscriptions.find((s) => s.id === viewId);
   const mobile = narrow ? mobileOf(state.settings, ro, wideDock) : null;
-  // 插件页只进「更多」，不占底栏胶囊的位置
-  const mobileMore = mobile && pluginMore.length ? [...mobile.more, ...pluginMore] : mobile?.more;
-  // 手机端 AI 入口里的「助手 | 连接」切换
-  const aiSwitch = mobile?.aiSwitch ? <AiSwitch route={route} /> : undefined;
 
   const app: AppContext = {
     route,
@@ -676,13 +611,12 @@ function App() {
     onAdd: add,
     onIcs: () => setIcs(true),
     onReview: (y) => setReview(String(y)),
-    switcher: aiSwitch,
+    switcher: undefined,
   };
   const match = routeFor(ROUTES, route);
   const view = match ? match.render(app) : null;
   // 不认识的地址回到概览，地址栏也一并改正；根路径与登录页等上面的副作用跳到启动页或原地址
   if (!match && route !== '' && route !== 'login') queueMicrotask(() => replaceRoute('overview'));
-  // 手机底栏与「更多」按模块高亮（助手与连接合一），插件页按路由
   const owner = moduleFor(MODULES, route);
 
   const sidebar = (
@@ -716,12 +650,11 @@ function App() {
           </IconButton>
         )}
         <Suspense fallback={null}>{view}</Suspense>
-        {!ro && <PublicSnapshotPublisher state={state} today={d} />}
       </div>
       {mobile && (
         <Dock
           bar={mobile.bar}
-          more={mobileMore!}
+          more={mobile.more}
           active={owner ? mobileKey(owner.id) : route}
           settingsActive={!!moduleFor([SETTINGS], route)}
           open={more}
@@ -756,11 +689,6 @@ function App() {
       {ics && <IcsSheet state={state} onClose={() => setIcs(false)} />}
       {palette && <Palette state={state} d={d} onClose={() => setPalette(false)} onOpen={open} onAdd={add} />}
       {keyboardHelp && <KeyboardHelp onClose={() => setKeyboardHelp(false)} />}
-      {pluginLayers && (
-        <Suspense fallback={null}>
-          <PluginHostLayer state={state} today={d} onEdit={setEditing} onOpen={open} />
-        </Suspense>
-      )}
       <Toasts />
       <TipLayer />
       <AskLayer />
@@ -776,8 +704,6 @@ function Root() {
   const signed = state?.settings.signedAmounts !== false;
   setSignedAmounts(signed);
   const red = state?.settings.gainColor === 'red';
-  // 插件语言包变了：整棵树按新文案重新挂载；没有语言包时始终为空串，key 与原来一样
-  const { overlayKey } = usePlugins();
   useEffect(() => {
     if (red) document.documentElement.dataset.gain = 'red';
     else delete document.documentElement.dataset.gain;
@@ -785,11 +711,10 @@ function Root() {
   useEffect(() => {
     if (want !== loc)
       void loadLocale(want).then(() => {
-        refreshLocaleOverlay();
         setLoc(want);
       });
     document.title = t('app.name');
-    // 跟随浏览器时，把实际用的语言记到设置里，提醒邮件和 MCP 用同一种
+    // 跟随浏览器时，把实际用的语言记到设置里，提醒邮件用同一种
     if (state && !state.readonly && !state.settings.language && state.settings.languageSeen !== want) void saveSettings({ languageSeen: want }).catch(() => {});
     // 记下站点地址，定时提醒里的链接要用（本地开发不记）
     if (
@@ -802,7 +727,7 @@ function Root() {
   }, [want, loc]);
   return (
     <ErrorBoundary>
-      <App key={overlayKey ? `${loc}:${signed}:${overlayKey}` : `${loc}:${signed}`} />
+      <App key={`${loc}:${signed}`} />
     </ErrorBoundary>
   );
 }

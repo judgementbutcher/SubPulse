@@ -1,37 +1,21 @@
-// 助手对话内的富交互组件：直接复用文件缩略图（FileThumb）、文件详情（FileSheet）、图片缩放（ImageZoom）、MetricCards 与 SubIcon，
-// 让只读工具结果（文件列表、账单概览/统计、订阅卡片、合租明细）在聊天气泡里可直接浏览、点开预览，而不是只看原始 JSON。
+// 助手对话内的富交互组件：直接复用图片缩放（ImageZoom）、MetricCards 与 SubIcon，
+// 让只读工具结果（账单概览/统计、订阅卡片、合租明细）在聊天气泡里可直接浏览，而不是只看原始 JSON。
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cycleLabel } from '../../../shared/billing.ts';
-import { FILE_EXT, type FileMeta } from '../../../shared/files.ts';
 import { cnDateFull, flow, money } from '../../../shared/format.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState, Cycle } from '../../../shared/types.ts';
 import { copyParts } from '../components/copy.tsx';
-import { FileBadges, FileThumb, fileLabel } from '../components/FileSheet.tsx';
 import { ImageZoom } from '../components/ImageZoom.tsx';
 import { PerkIcon, SubIcon } from '../components/marks.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Metric, MetricCards } from '../components/ui.tsx';
-import { ArrowUpRight, ChevronDown, Eye } from '../components/ui-icons.tsx';
-import { sizeLabel } from '../files.ts';
+import { ArrowUpRight, ChevronDown } from '../components/ui-icons.tsx';
 import type { Part } from './assistant-chat.ts';
 import { memberOwed } from './assistant-fields.ts';
 
 type ToolPart = Extract<Part, { kind: 'tool' }>;
-
-interface FileResultRow {
-  id: string;
-  title?: string;
-  name?: string;
-  subscription?: { id: string; name: string } | null;
-  kind?: string | null;
-  date?: string | null;
-  deleted_source?: string | null;
-  type?: string;
-  mime?: string;
-  size?: number;
-}
 
 interface ManualDueInfo {
   date?: string;
@@ -147,18 +131,14 @@ export function ToolResultWidget({
   part,
   state,
   onOpenSub,
-  onOpenFile,
 }: {
   part: ToolPart;
   state: AppState;
   onOpenSub: (id: string) => void;
-  onOpenFile: (id: string, list: FileMeta[]) => void;
 }) {
   if (part.status !== 'done' || !part.result || typeof part.result !== 'object') return null;
   const data = part.result as Record<string, unknown>;
   switch (part.name) {
-    case 'list_files':
-      return <FilesResultWidget data={data} state={state} onOpenFile={onOpenFile} />;
     case 'get_overview':
     case 'spending_stats':
     case 'get_insights':
@@ -166,76 +146,12 @@ export function ToolResultWidget({
     case 'list_subscriptions':
       return <SubListResultWidget data={data} state={state} onOpenSub={onOpenSub} />;
     case 'get_subscription':
-      return <SubDetailResultWidget data={data} state={state} onOpenSub={onOpenSub} onOpenFile={onOpenFile} />;
+      return <SubDetailResultWidget data={data} state={state} onOpenSub={onOpenSub} />;
     case 'get_carpool':
       return <CarpoolResultWidget data={data} state={state} onOpenSub={onOpenSub} />;
     default:
       return null;
   }
-}
-
-function FilesResultWidget({
-  data,
-  state,
-  onOpenFile,
-}: {
-  data: Record<string, unknown>;
-  state: AppState;
-  onOpenFile: (id: string, list: FileMeta[]) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  if (data.storage === false) return null;
-  const rows = Array.isArray(data.files) ? (data.files as FileResultRow[]) : [];
-  if (!rows.length) return null;
-
-  const allFiles = state.files ?? [];
-  const resolvedMetas = rows.map((r) => allFiles.find((f) => f.id === r.id)).filter((f): f is FileMeta => !!f);
-  const visible = expanded ? rows : rows.slice(0, 6);
-
-  return (
-    <div className="as-widget">
-      <div className="as-widget-head">
-        <b>{t('files.card')}</b>
-        <span className="as-widget-pill">{t('files.count', { count: Number(data.total ?? rows.length) })}</span>
-      </div>
-      <div className="as-file-grid">
-        {visible.map((r) => {
-          const meta = allFiles.find((f) => f.id === r.id);
-          const lbl = meta ? fileLabel(meta, allFiles, state.subscriptions) : { head: r.title ?? r.name ?? r.id, item: undefined };
-          const ext = (meta ? FILE_EXT[meta.mime] : (r.type ?? 'file')).toUpperCase();
-          const subParts = [lbl.item, ext, r.size ? sizeLabel(r.size) : ''].filter(Boolean).join('\n');
-          const pages = meta?.mime === 'application/pdf' && meta.pages ? Math.min(3, meta.pages) : 1;
-          return (
-            <button
-              key={r.id}
-              type="button"
-              className="as-file-item"
-              disabled={!meta}
-              onClick={() => meta && onOpenFile(meta.id, resolvedMetas.length ? resolvedMetas : [meta])}
-            >
-              <span className={`as-file-thumb${pages >= 2 ? ` stack-${pages}` : ''}`}>
-                {meta ? <FileThumb f={meta} /> : <span className="as-file-ext">{ext}</span>}
-              </span>
-              <span className="as-file-info">
-                <span className="file-head">
-                  <b className="text-ellipsis">{lbl.head}</b>
-                  {meta && <FileBadges f={meta} subs={state.subscriptions} compact />}
-                </span>
-                <small className="text-ellipsis">{copyParts(subParts || r.name || '')}</small>
-              </span>
-              {meta && <Eye size={14} className="as-file-open" />}
-            </button>
-          );
-        })}
-      </div>
-      {rows.length > 6 && (
-        <button type="button" className="as-widget-more" onClick={() => setExpanded((v) => !v)}>
-          <span>{expanded ? t('assistant.widget.collapse') : t('assistant.widget.showAll', { count: rows.length })}</span>
-          <ChevronDown size={14} className={expanded ? 'rot' : ''} />
-        </button>
-      )}
-    </div>
-  );
 }
 
 function SpendingResultWidget({ data }: { data: Record<string, unknown> }) {
@@ -406,12 +322,10 @@ function SubDetailResultWidget({
   data,
   state,
   onOpenSub,
-  onOpenFile,
 }: {
   data: Record<string, unknown>;
   state: AppState;
   onOpenSub: (id: string) => void;
-  onOpenFile: (id: string, list: FileMeta[]) => void;
 }) {
   const [expandedPerks, setExpandedPerks] = useState(false);
   const s = (data.subscription ?? data) as SubResultRow | undefined;
@@ -432,9 +346,6 @@ function SubDetailResultWidget({
     .map((pk, index) => ({ pk, index, st: pk.status ?? 'active' }))
     .sort((a, b) => (PERK_ORDER[a.st] ?? 0) - (PERK_ORDER[b.st] ?? 0) || a.index - b.index);
   const visiblePerks = expandedPerks ? perkRows : perkRows.slice(0, 6);
-  const rawFiles = Array.isArray(data.files) ? (data.files as FileResultRow[]) : [];
-  const allFiles = state.files ?? [];
-  const fileMetas = rawFiles.map((f) => allFiles.find((x) => x.id === f.id)).filter((x): x is FileMeta => !!x);
   const md = s.manual_due;
   const freeIncluded = !!s.bundle && s.price?.amount === 0;
   const methodLabel = s.method_name ?? s.method;
@@ -554,21 +465,6 @@ function SubDetailResultWidget({
               <ChevronDown size={14} className={expandedPerks ? 'rot' : ''} />
             </button>
           )}
-        </div>
-      )}
-      {fileMetas.length > 0 && (
-        <div className="as-file-chips">
-          {fileMetas.slice(0, 4).map((f) => {
-            const lbl = fileLabel(f, allFiles, state.subscriptions);
-            return (
-              <button key={f.id} type="button" className="as-file-chip" onClick={() => onOpenFile(f.id, fileMetas)}>
-                <span className="as-file-chip-thumb">
-                  <FileThumb f={f} />
-                </span>
-                <span className="text-ellipsis">{lbl.item ?? lbl.head}</span>
-              </button>
-            );
-          })}
         </div>
       )}
     </div>

@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { presetOf, categoryColor, categoryList, cleanCategories, isDomainCategory, isIconName, PRESETS, presetCategory, renameInSubs } from './categories.ts';
 import { FALLBACK_FX } from './billing.ts';
-import { maskForPublic } from './mask.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
 
 // 测试里没有加载语言包：按英文名模拟当前语言
@@ -90,55 +89,13 @@ test('保存前校验：去空白、拒绝空名与重名、丢掉非法字段',
   assert.ok('error' in cleanCategories('nope'));
 });
 
-test('公开页：只下发公开订阅用到的分类；改了名的域名分类照样打码', () => {
-  const sub = (o: Partial<Subscription>): Subscription => ({
-    id: Math.random().toString(36).slice(2),
-    name: 'X',
-    category: '工具',
-    tags: [],
-    price: 1,
-    currency: 'USD',
-    cycle: { unit: 'month', every: 1 },
-    start: '2026-01-01',
-    status: 'active',
-    ...o,
-  });
-  const state: AppState = {
-    subscriptions: [
-      sub({ name: 'secret-project', category: '网址', url: 'https://secret.dev' }),
-      sub({ category: '影音' }),
-      sub({ category: '代付专用', proxy: { forName: '小王', entries: [] } }),
-    ],
-    methods: [],
-    settings: {
-      ...DEFAULT_SETTINGS,
-      categories: [
-        { name: '网址', icon: 'globe', preset: 'domains' },
-        { name: '影音', icon: '🎬', color: 'c2', preset: 'media' },
-        { name: '没用到', icon: 'bot' },
-        { name: '代付专用' },
-      ],
-    },
-    fx: FALLBACK_FX,
-  };
-  const pub = maskForPublic(state);
-  assert.deepEqual(pub.settings.categories, [
-    { name: '网址', icon: 'globe', color: undefined, preset: 'domains' },
-    { name: '影音', icon: '🎬', color: 'c2', preset: undefined },
-  ]);
-  const domain = pub.subscriptions.find((s) => s.category === '网址')!;
-  assert.equal(domain.url, undefined);
-  assert.ok(domain.id.startsWith('d-'));
-});
-
-test('内置分类在任何语言下的名字都认回同一个预设，公开页的域名打码不依赖访客语言', async () => {
+test('内置分类在支持语言下的名字都认回同一个预设', async () => {
   const { presetOf } = await import('./categories.ts');
-  const { isDomainSub } = await import('./mask.ts');
-  for (const name of ['域名', 'Domains', 'Dominios', 'ドメイン', 'Домены', '網域']) {
+  for (const name of ['域名', 'Domains']) {
     assert.equal(presetOf(name)?.code, 'domains', name);
-    assert.ok(isDomainSub({ name: 'my site', category: name, tags: [] }), name);
   }
-  assert.equal(presetOf('Spiele')?.code, 'games');
+  assert.equal(presetOf('Games')?.code, 'games');
+  assert.equal(presetOf('游戏')?.code, 'games');
 });
 
 test('旧韩语分类名称保留识别与存储原名', () => {

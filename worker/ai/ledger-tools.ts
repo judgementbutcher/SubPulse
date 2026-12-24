@@ -1,6 +1,6 @@
 import { validateAvatar, personSummary } from '../../shared/avatar.ts';
 // Non-secret ledger editing, shared by external MCP and the confirmed in-app assistant.
-import type { AppState, PaymentMethod, Person, Proxy, TopUp } from '../../shared/types.ts';
+import type { AppState, PaymentMethod, Person, TopUp } from '../../shared/types.ts';
 import { PERSON_COLORS } from '../../shared/types.ts';
 import { uid, runwayFor } from '../../shared/billing.ts';
 import { t } from '../../shared/i18n.ts';
@@ -21,9 +21,8 @@ import {
   validateCurrency,
   validateMethod,
 } from '../../shared/ledger-edit.ts';
-import { PERSON_COLOR_PATTERN, personColor, personLink } from '../../shared/people.ts';
-import { installedForAi } from '../plugins/discovery.ts';
-import { state, findSub, findPerson, methodRef, commit, writeLedger, type Tool, type ToolCtx } from './tool-kit.ts';
+import { PERSON_COLOR_PATTERN, personColor } from '../../shared/people.ts';
+import { state, findPerson, methodRef, writeLedger, type Tool, type ToolCtx } from './tool-kit.ts';
 
 const action = (values: string[]) => ({ type: 'string', enum: values });
 const body = (value: unknown) => (value ?? {}) as Record<string, unknown>;
@@ -230,7 +229,7 @@ export const ledgerTools = (connectionInfo: (ctx: ToolCtx, st: AppState, today: 
     inputSchema: obj({}),
     async run(_a, ctx) {
       const { st, today } = await state(ctx);
-      return { ...safeSettings(st), connection: connectionInfo(ctx, st, today), ...(await installedForAi(ctx)) };
+      return { ...safeSettings(st), connection: connectionInfo(ctx, st, today) };
     },
   },
   {
@@ -253,62 +252,6 @@ export const ledgerTools = (connectionInfo: (ctx: ToolCtx, st: AppState, today: 
         a.prefs as Record<string, string | null> | undefined,
       );
       return save(ctx, st, result, [], { before: safeSettings(st), after: safeSettings({ ...st, ...result }) }, a.dry_run);
-    },
-  },
-  {
-    name: 'set_proxy',
-    write: true,
-    destructive: true,
-    description:
-      'Set up/edit paying on behalf of a person, or action=remove to remove the proxy relationship and its repayment records (subscription/provider charges remain; remove needs the subscription id or exact full name). Prefer person id/name from list_people; for_name without person links a same-name roster person (matching contact when given) like the web editor, or creates one (preview created_person); person=null keeps it unlinked. Updates preserve receipts, waivers and charged overrides; only supplied fields change. Receipts and charged overrides are edited/deleted via record_receivable kind=proxy. Returns removed-record/reference summary.',
-    inputSchema: obj(
-      {
-        subscription: text,
-        action: action(['save', 'remove']),
-        person: nullable(text),
-        for_name: text,
-        contact_via: nullable(text),
-        contact: nullable(text),
-        note: nullable(text),
-        dry_run: dry,
-      },
-      ['subscription'],
-    ),
-    async run(a, ctx) {
-      const { st, today } = await state(ctx);
-      const s = findSub(st, a.subscription, { exact: a.action === 'remove' });
-      let proxy: Proxy | undefined;
-      let link: ReturnType<typeof personLink> | undefined;
-      if (a.action !== 'remove') {
-        const p = a.person ? findPerson(st, a.person) : undefined;
-        proxy = {
-          ...(s.proxy ?? { forName: '' }),
-          ...(p ? { personId: p.id, forName: p.name, contactVia: p.contactVia, contact: p.contact } : {}),
-        };
-        if (a.person === null) proxy.personId = undefined;
-        if ('for_name' in a) {
-          proxy.forName = String(a.for_name);
-          if (!p && proxy.forName !== s.proxy?.forName) proxy.personId = undefined;
-        }
-        for (const [input, key] of [
-          ['contact_via', 'contactVia'],
-          ['contact', 'contact'],
-          ['note', 'note'],
-        ] as const)
-          if (input in a) proxy = applyFields(proxy, { [key]: a[input] });
-        if (!proxy.forName.trim()) throw new Error(t('mcp.error.needMemberName'));
-        // 与网页代付表单同一套建档规则；person=null 明确不关联
-        if (!proxy.personId && a.person !== null) {
-          link = personLink(st.people ?? [], { name: proxy.forName, contactVia: proxy.contactVia, contact: proxy.contact });
-          proxy = { ...proxy, personId: link.id };
-        }
-      }
-      return {
-        ...(await commit(ctx, st, today, { ...s, proxy }, a.dry_run, ['proxy'], undefined, link?.created)),
-        before: s.proxy ?? null,
-        after: proxy ?? null,
-        references: { subscription: s.id, removed_receipts: proxy ? [] : (s.proxy?.receipts ?? []), removed_waivers: proxy ? [] : (s.proxy?.waivers ?? []) },
-      };
     },
   },
 ];

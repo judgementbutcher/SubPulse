@@ -2,7 +2,6 @@ import { base } from '../base.ts';
 import { dragScroll } from '../drag-scroll.ts';
 import type { ReactNode } from 'react';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { currentRoute, go, onRoute } from '../router.ts';
 import {
   ArrowDown,
@@ -28,21 +27,19 @@ import {
   X,
 } from '../components/ui-icons.tsx';
 import { t } from '../../../shared/i18n.ts';
-import { FILE_MAX_BYTES, type FileMeta } from '../../../shared/files.ts';
 import { localTime } from '../../../shared/format.ts';
 import { confirmInOrder, type WriteVerification } from '../../../shared/assistant-result.ts';
 import { modelDisplayName, type AssistantConfigView, type ErrorKind, type ProviderId } from '../../../shared/ai-providers.ts';
 import type { ApiMessage } from '../../../shared/deepseek.ts';
 import { dropOldImages } from '../../../shared/deepseek.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
-import { FileSheet } from '../components/FileSheet.tsx';
 import { IconButton, Toolbar } from '../components/ui.tsx';
 import { api, getState, refresh } from '../store.ts';
 import { copyText, toast } from '../toast.ts';
 import { newSub } from './editor/new-sub.ts';
 import { draftKey, writeDraft } from './editor/draft.ts';
 import { appendTurn, draftMoney, followAfterScroll, headAlignDelta, interrupted, retryHistory, settleTurns } from './assistant-fields.ts';
-import { compressImage as compress, renderPdfToImages, setAssistantConfigured, takeHandoff, type HandoffReturn } from '../handoff.ts';
+import { compressImage as compress, setAssistantConfigured, takeHandoff, type HandoffReturn } from '../handoff.ts';
 import './assistant.css';
 import { Streamdown, type Components } from 'streamdown';
 import type { Part } from './assistant-chat.ts';
@@ -78,14 +75,7 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
   const abort = useRef<AbortController | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [returnTo, setReturnTo] = useState<HandoffReturn | null>(null);
-  const [previewFile, setPreviewFile] = useState<{ id: string; list: FileMeta[] } | null>(null);
   const [previewImg, setPreviewImg] = useState<string | null>(null);
-  const openFile = (id: string, list?: FileMeta[]) => {
-    const all = state.files ?? [];
-    const target = all.find((f) => f.id === id);
-    if (!target) return;
-    setPreviewFile({ id, list: list?.length ? list : [target] });
-  };
   // 侧栏或底栏再点一次「助手」：回到最新对话，并重新对齐历史分割线
   const [jump, setJump] = useState(0);
   useEffect(
@@ -469,7 +459,6 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
                         const s = state.subscriptions.find((x) => x.id === id);
                         if (s) onOpen(s);
                       }}
-                      onOpenFile={openFile}
                     />
                   ),
                 )}
@@ -499,7 +488,6 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
                           const s = state.subscriptions.find((x) => x.id === id);
                           if (s) onOpen(s);
                         }}
-                        onOpenFile={openFile}
                       />
                     ),
                   )}
@@ -525,22 +513,6 @@ export function Assistant({ state, today, onOpen, switcher }: { state: AppState;
           onPreviewImage={setPreviewImg}
         />
       </div>
-      {previewFile &&
-        createPortal(
-          <FileSheet
-            id={previewFile.id}
-            list={previewFile.list}
-            state={state}
-            today={today}
-            onClose={() => setPreviewFile(null)}
-            onOpenSub={(id) => {
-              setPreviewFile(null);
-              const s = state.subscriptions.find((x) => x.id === id);
-              if (s) onOpen(s);
-            }}
-          />,
-          document.body,
-        )}
       {previewImg && <ImageLightbox src={previewImg} onClose={() => setPreviewImg(null)} />}
       {setup && (
         <SetupSheet
@@ -645,7 +617,6 @@ export function BotMessage(props: {
   onDismiss: (p: Extract<Part, { kind: 'proposal' }>) => void;
   onApplyAll: () => void;
   onOpen: (id: string) => void;
-  onOpenFile?: (id: string, list?: FileMeta[]) => void;
 }) {
   const { turn } = props;
   const pending = turn.parts.filter((p) => p.kind === 'proposal' && (p.state === 'pending' || p.state === 'error')).length;
@@ -661,7 +632,7 @@ export function BotMessage(props: {
         {turn.parts.map((p, i) => {
           if (p.kind === 'reasoning') return <Reasoning key={i} part={p} live={turn.status === 'streaming' && p.ms == null} />;
           if (p.kind === 'text') return incomplete && i === lastText ? null : <Markdown key={i} text={p.text} streaming={turn.status === 'streaming'} />;
-          if (p.kind === 'tool') return <ToolCard key={`tool:${p.id}`} part={p} state={props.state} onOpen={props.onOpen} onOpenFile={props.onOpenFile} />;
+          if (p.kind === 'tool') return <ToolCard key={`tool:${p.id}`} part={p} state={props.state} onOpen={props.onOpen} />;
           return (
             <Proposal
               key={`proposal:${p.id}`}
@@ -673,7 +644,6 @@ export function BotMessage(props: {
               onEdit={() => props.onEdit(p)}
               onDismiss={() => props.onDismiss(p)}
               onOpen={props.onOpen}
-              onOpenFile={props.onOpenFile}
             />
           );
         })}
@@ -751,12 +721,10 @@ export function ToolCard({
   part,
   state,
   onOpen,
-  onOpenFile,
 }: {
   part: Extract<Part, { kind: 'tool' }>;
   state?: AppState;
   onOpen?: (id: string) => void;
-  onOpenFile?: (id: string, list?: FileMeta[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   // 没有本地化名称的工具（t 原样返回键名）显示工具名本身，不显示 mcp.tool.xxx
@@ -777,7 +745,7 @@ export function ToolCard({
         </span>
         <ChevronDown size={15} className="chev" />
       </button>
-      {state && onOpen && onOpenFile && <ToolResultWidget part={part} state={state} onOpenSub={onOpen} onOpenFile={onOpenFile} />}
+      {state && onOpen && <ToolResultWidget part={part} state={state} onOpenSub={onOpen} />}
       {open && (
         <div className="as-tool-b">
           <small>{t('assistant.tool.input')}</small>
@@ -913,7 +881,7 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [text]);
 
-  const isSupportedAttachment = (f: File) => f.type.startsWith('image/') || f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+  const isSupportedAttachment = (f: File) => f.type.startsWith('image/');
   const addFiles = async (files: Iterable<File>) => {
     const room = 8 - images.length;
     if (room <= 0) return;
@@ -924,16 +892,7 @@ export function Composer({
       const next: string[] = [];
       for (const f of list) {
         if (next.length >= room) break;
-        if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
-          if (f.size > FILE_MAX_BYTES) {
-            toast(t('core.file.tooLarge'), 'error');
-            continue;
-          }
-          const rendered = await renderPdfToImages(f, Math.min(2, room - next.length));
-          next.push(...rendered.images);
-        } else {
-          next.push(await compress(f));
-        }
+        next.push(await compress(f));
       }
       if (next.length) setImages((x) => [...x, ...next].slice(0, 8));
     } catch {

@@ -119,7 +119,12 @@ before(async () => {
 });
 after(() => {
   server.close();
-  rmSync(dir, { recursive: true, force: true });
+  env?.DB?.close?.();
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* Windows SQLite WAL lock cleanup best-effort */
+  }
 });
 
 test('完整流程：上传加密文件、内容未变不重复上传、按份数滚动、不回传密钥、恢复前备份失败返回错误', async () => {
@@ -145,9 +150,9 @@ test('完整流程：上传加密文件、内容未变不重复上传、按份�
   objects.set('calends/notes.txt', 'keep me');
 
   const first = await runAutoBackup(env, { now: Date.UTC(2026, 0, 1) });
-  assert.match(first.lastFile, /^calends\/calends-backup-20260101-000000-000-[a-f0-9]{32}\.json$/);
+  assert.match(first.lastFile, /^calends\/subpulse-backup-20260101-000000-000-[a-f0-9]{32}\.json$/);
   const restored = JSON.parse(await openBackup(JSON.parse(objects.get(first.lastFile)), 'pass phrase'));
-  assert.equal(restored.format, 'calends-backup');
+  assert.equal(restored.format, 'subpulse-backup');
 
   const same = await runAutoBackup(env, { now: Date.UTC(2026, 0, 2) });
   assert.equal(same.lastFile, first.lastFile, '内容未变不上传');
@@ -250,9 +255,9 @@ test('WebDAV：建文件夹后上传、按份数滚动、切换存储后 S3 设�
 
   assert.deepEqual((await viewAutoBackup(env)).status, {}, '换了存储位置，旧位置的记录清掉');
   const first = await runAutoBackup(env, { now: Date.UTC(2026, 1, 1) });
-  assert.match(first.lastFile, /^备份\/calends\/calends-backup-20260201-000000-000-[a-f0-9]{32}\.json$/);
+  assert.match(first.lastFile, /^备份\/calends\/subpulse-backup-20260201-000000-000-[a-f0-9]{32}\.json$/);
   const restored = JSON.parse(await openBackup(JSON.parse(dav.get('/dav/' + first.lastFile)), 'pass phrase'));
-  assert.equal(restored.format, 'calends-backup');
+  assert.equal(restored.format, 'subpulse-backup');
   davDirs.add('/dav/备份/calends/old');
   const second = await runAutoBackup(env, { force: true, now: Date.UTC(2026, 1, 2) });
   const third = await runAutoBackup(env, { force: true, now: Date.UTC(2026, 1, 3) });

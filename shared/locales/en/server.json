@@ -79,6 +79,6 @@
   "conflict": "The ledger was just changed elsewhere. Refresh and try again.",
   "duplicateId": "Duplicate subscription id in import: {id}",
   "pluginInvalid": "Some plugin fields aren't valid",
-  "pluginNeedsNewer": "This plugin needs a newer version of Calends. Update Calends first.",
-  "pluginUnsupported": "This plugin uses something this version of Calends does not support: {detail}"
+  "pluginNeedsNewer": "This plugin needs a newer version of SubPulse. Update SubPulse first.",
+  "pluginUnsupported": "This plugin uses something this version of SubPulse does not support: {detail}"
 }

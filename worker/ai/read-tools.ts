@@ -1,5 +1,4 @@
 import { amountTotal, chargesTotal, dueTotal, emptyTotal, sumTotals, type FxTotal } from '../../shared/fx-total.ts';
-import { FILE_EXT, fileBadgeKind, fileReceiptPerson, fileTitle, filesOf } from '../../shared/files.ts';
 import { partialOut } from './tool-views.ts';
 import { searchServices, serviceDisplayName } from '../../shared/service-catalog.ts';
 import { SERVICES, serviceCategory } from './tool-kit.ts';
@@ -32,7 +31,6 @@ import {
 import { chargeBaseOrNaN, toBaseOrNaN } from '../../shared/fx.ts';
 import { bundleView, displayCycle, followsParent, resolveSubs } from '../../shared/bundle.ts';
 import { cancelSavings, cashVsAccrual, events, insights, movement, mrrSeries, prepaidValue, stopLosses, topUpPlan, yearReview } from '../../shared/metrics.ts';
-import { proxyLedger } from '../../shared/proxy.ts';
 import { yearOutlook } from '../../shared/scope-report.ts';
 import { paidThrough } from '../../shared/receivables.ts';
 import { namesInQuery, normName, peopleLedger, personAmounts } from '../../shared/people.ts';
@@ -224,28 +222,11 @@ export const get_subscription: Tool = {
     const spent = all.reduce((t, c) => t + (gaps.note(chargeBaseOrNaN(st, c, out ?? st.settings.baseCurrency), chargeCcy(c)) as number), 0);
     const from = addMonths(today, -Number(a.months_back ?? 12));
     const to = addMonths(today, Number(a.months_forward ?? 6));
-    const px = s.proxy;
     const collect = collectCcy(st);
     return {
       ...row(st, s, today, out),
       record: s, // Complete editable history, stable receipt indices and original currencies.
       notes: s.notes ?? null,
-      // 文件中心里挂在这个订阅上的文件（只读元数据，不含内容）：kind 为 contract 时 date 是合同期开始日，charge 为扣款日，receipt 为合租/代付收款凭证，sub 为订阅资料
-      files: filesOf(st.files ?? [], s.id).map((f) => {
-        const badge = fileBadgeKind(f, st.subscriptions);
-        return {
-          id: f.id,
-          title: fileTitle(f, st.files ?? [], st.subscriptions),
-          kind: f.kind ?? null,
-          date: f.date ?? null,
-          ...(f.receiptId ? { receipt_id: f.receiptId } : {}),
-          ...(badge === 'carpool' || badge === 'proxy' ? { receipt_scope: badge } : {}),
-          ...(f.kind === 'receipt' ? { person: fileReceiptPerson(f, st.subscriptions) ?? null } : {}),
-          ...(f.dupReceipt ? { duplicate_receipt: true } : {}),
-          type: FILE_EXT[f.mime],
-          size: f.size,
-        };
-      }),
       account: s.account ?? null,
       url: s.url ?? null,
       intro: s.intro ?? null,
@@ -315,7 +296,7 @@ export const get_subscription: Tool = {
               name: m.name,
               ...(() => {
                 const l = memberLedger(s, m, today, collect);
-                return { paid_until: paidThrough(l.periods) ?? null, periods: periodsOut(l.periods, s.id, st.files), unmatched_records: l.unmatched };
+                return { paid_until: paidThrough(l.periods) ?? null, periods: periodsOut(l.periods), unmatched_records: l.unmatched };
               })(),
               joined: m.joined ?? null,
               first_period: m.firstPeriod ?? 'prorate',
@@ -331,16 +312,6 @@ export const get_subscription: Tool = {
                 periods_owed: d.periodsOwed,
                 owed: { ...money(st, d.owed, d.currency, undefined, out), ...partialOut(dueTotal(st, d, undefined, out)) },
               })),
-          }
-        : null,
-      proxy: px
-        ? {
-            for: px.forName,
-            // 各期（含已预收、还没到扣款日的期）；period 即扣款日
-            ...(() => {
-              const l = proxyLedger(s, today);
-              return { periods: periodsOut(l.periods, s.id, st.files), unmatched_records: l.unmatched };
-            })(),
           }
         : null,
     };
@@ -658,32 +629,14 @@ export const get_receivables: Tool = {
                 owed: { ...money(st, d.owed, d.currency, undefined, out), ...partialOut(dueTotal(st, d, undefined, out)) },
               })),
           );
-    const proxy =
-      kind === 'share'
-        ? []
-        : st.subscriptions
-            .filter((s) => s.proxy)
-            .flatMap((s) =>
-              proxyLedger(s, today)
-                .periods.filter((p) => p.status === 'due')
-                .map((p) => ({
-                  subscription_id: s.id,
-                  name: s.name,
-                  person_id: s.proxy!.personId ?? null,
-                  for: s.proxy!.forName,
-                  charge: p.key,
-                  charged: money(st, p.due, p.currency, p.from, out),
-                })),
-            );
     const gaps = fxGaps();
-    const total =
-      share.reduce((t, x) => {
-        const currencies = Object.keys(x.owed.unconverted);
-        if (x.owed.converted == null && currencies.length) currencies.forEach((c) => gaps.note(null, c));
-        else gaps.note(x.owed.converted, x.owed.currency);
-        return t + (x.owed.converted ?? NaN);
-      }, 0) + proxy.reduce((t, x) => t + (gaps.note(x.charged.converted, x.charged.currency) ?? NaN), 0);
-    // 按人汇总：只列现在欠钱的人，金额与下面的明细同源（memberDues / 代付逐期对账）
+    const total = share.reduce((t, x) => {
+      const currencies = Object.keys(x.owed.unconverted);
+      if (x.owed.converted == null && currencies.length) currencies.forEach((c) => gaps.note(null, c));
+      else gaps.note(x.owed.converted, x.owed.currency);
+      return t + (x.owed.converted ?? NaN);
+    }, 0);
+    // 按人汇总：只列现在欠钱的人，金额与下面的明细同源（memberDues）
     const by_person = peopleLedger(st, today)
       .map((l) => ({ ...l, items: l.items.filter((i) => i.periodsOwed > 0 && (kind === 'all' || i.kind === kind)) }))
       .filter((l) => l.items.length)
@@ -695,17 +648,15 @@ export const get_receivables: Tool = {
       total_outstanding: fin(total),
       ...gaps.out(),
       ...partialOut(
-        sumTotals([
-          ...share.flatMap((x) => [
+        sumTotals(
+          share.flatMap((x) => [
             amountTotal(x.owed.known_total, out, x.owed.known_total),
             ...Object.entries(x.owed.unconverted).map(([ccy, value]) => amountTotal(value, ccy, NaN)),
           ]),
-          ...proxy.map((x) => amountTotal(x.charged.amount ?? NaN, x.charged.currency, x.charged.converted ?? NaN)),
-        ]),
+        ),
       ),
       by_person,
       share,
-      proxy,
     };
   },
 };

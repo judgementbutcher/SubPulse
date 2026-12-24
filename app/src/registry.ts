@@ -1,10 +1,9 @@
 // 注册表的类型与查询：宿主界面（侧栏、手机导航、命令面板、设置里的模块列表、路由与高亮）只问这里「此处有什么」。
-// 核心模块登记在 modules.tsx，插件页从插件快照并入。
+// 核心模块登记在 modules.tsx。
 import type { ReactNode } from 'react';
 import { t } from '../../shared/i18n.ts';
 import type { AppState, Settings, Subscription } from '../../shared/types.ts';
 import { sortNav } from './router.ts';
-import { actionsFor, pluginPagePath, surfacesFor, titleOf, type ActionEntry, type PluginSnapshot } from './plugins/runtime.ts';
 
 /** 路由页面能用到的 App 级数据与弹窗入口 */
 export interface AppContext {
@@ -16,7 +15,6 @@ export interface AppContext {
   onAdd: () => void;
   onIcs: () => void;
   onReview: (year: string) => void;
-  /** 手机上的「助手 | 连接」切换；两页不是都可用时没有 */
   switcher: ReactNode;
 }
 
@@ -34,7 +32,7 @@ export interface SectionProps {
   onOpen: (s: Subscription) => void;
 }
 
-/** 页面里的一个独立区块，按 order 排列；插件内容由页面放在全部核心区块之后 */
+/** 页面里的一个独立区块，按 order 排列 */
 export interface SectionDef {
   slot: 'overview.section';
   order: number;
@@ -67,9 +65,9 @@ export interface ModuleDef {
   sections?: SectionDef[];
 }
 
-/** 一个可见的导航入口。只有 core 参与数字快捷键、拖动排序和手机底栏 */
+/** 一个可见的导航入口。 */
 export interface NavEntry {
-  group: 'core' | 'plugin';
+  group: 'core';
   path: string;
   label: string;
   icon: string;
@@ -96,36 +94,4 @@ export function coreNav(modules: ModuleDef[], st: Settings): Array<NavEntry & { 
       icon: m.nav.icon,
       phoneNeedsWrite: m.nav.phoneNeedsWrite,
     }));
-}
-
-const PLUGIN_ICON = 'file';
-
-/** 全部插件页入口；安全模式或没有启用的插件时为空。active：简写地址 plugins/<插件 ID> 算在第一页上 */
-export function pluginNav(snap: PluginSnapshot): Array<NavEntry & { active: (route: string) => boolean }> {
-  const pages = surfacesFor(snap, 'nav.page');
-  return pages.map(({ plugin, surface }) => {
-    const path = pluginPagePath(plugin.id, surface.id);
-    const first = pages.find((x) => x.plugin.id === plugin.id)?.surface.id === surface.id;
-    return {
-      group: 'plugin',
-      path,
-      label: titleOf(surface.title),
-      icon: surface.icon ?? PLUGIN_ICON,
-      active: (route: string) => route === path || (first && route === `plugins/${encodeURIComponent(plugin.id)}`),
-    };
-  });
-}
-
-/** 实际显示的插件页入口：与核心模块共用 hiddenNav */
-export const shownPluginNav = (snap: PluginSnapshot, hiddenNav: string[] | undefined) => pluginNav(snap).filter((e) => !hiddenNav?.includes(e.path));
-
-/** ⌘K 里的插件动作；不受侧栏显隐影响 */
-export function pluginCommands(snap: PluginSnapshot): Array<{ key: string; label: string; source: string; icon: string; entry: ActionEntry }> {
-  return actionsFor(snap, 'palette').map((entry) => ({
-    key: `cmd:${entry.plugin.id}/${entry.action.id}`,
-    label: titleOf(entry.action.title),
-    source: entry.plugin.manifest.name,
-    icon: entry.action.icon ?? entry.surface.icon ?? PLUGIN_ICON,
-    entry,
-  }));
 }

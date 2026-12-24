@@ -1,4 +1,3 @@
-import type { FileMeta } from './files.ts';
 import type { Prefs } from './prefs.ts';
 // 前端与 Worker 共用的数据模型。日期一律用 'YYYY-MM-DD' 字符串，按「日」计算，避免时区漂移。
 import { t } from './i18n.ts';
@@ -579,18 +578,11 @@ export interface Settings {
   remindDays: number;
   notifyHour: number;
   timezone: string;
-  publicView: boolean;
-  /** 公开页不展示的订阅 id；缺省全部展示，新加的订阅默认也展示 */
-  publicHidden?: string[];
   monthlyDigest: boolean;
   icsToken?: string;
   displayName: string;
-  /** 侧边栏、公开页与合租里「我」的头像：图片链接或上传后的 data URL；缺省用 Calends 图标 */
+  /** 侧边栏与合租里「我」的头像：图片链接或上传后的 data URL；缺省用 SubPulse 图标 */
   avatar?: string;
-  /** 公开页标题（页头和浏览器页签）；缺省「名字的订阅」 */
-  publicTitle?: string;
-  /** 公开页自定义；缺省时页面保持默认样子。规则见 shared/public-layout.ts */
-  publicPage?: PublicPageConfig;
   /** 侧边栏显示「即将扣款」，以及往后看多少天；缺省显示、45 天 */
   sidebarUpcoming?: boolean;
   /** 侧边栏「即将扣款」往后看几天；0 = 看到本月月底 */
@@ -639,12 +631,8 @@ export interface AppState {
   fxHistory?: FxHistory;
   /** 界面配置（视图、排序、主题等），多台设备同步；公开页不下发 */
   prefs?: Prefs;
-  /** 匿名公开视图时为 true（已脱敏、只读） */
+  /** 匿名只读视图时为 true */
   readonly?: boolean;
-  /** 文件中心的元数据（不含内容）；公开页不下发 */
-  files?: FileMeta[];
-  /** 文件存储可用（Cloudflare 绑定了 FILES，或 Docker 数据目录） */
-  filesEnabled?: boolean;
 }
 
 export const BALANCE_KINDS: MethodKind[] = ['appstore', 'googleplay', 'giftcard', 'prepaid', 'phone', 'paypal', 'alipay', 'wechat', 'crypto'];
@@ -661,8 +649,6 @@ export const DEFAULT_SETTINGS: Settings = {
   remindDays: 3,
   notifyHour: 9,
   timezone: 'UTC',
-  // 新部署默认不公开，需要时到设置里打开
-  publicView: false,
   monthlyDigest: true,
   displayName: '',
 };

@@ -7,9 +7,8 @@ import { channelsOf, DEFAULT_SETTINGS, type AppState, type Payment, type Payment
 import { PREF_KEYS, mergePrefs } from './prefs.ts';
 import { isLocale, t } from './i18n.ts';
 import { clearable, objectSchema, textSchema, daySchema, nullable } from './tool-schema.ts';
-import { PUBLIC_TITLE_MAX, validPublicAvatar, validPublicPage } from './public-layout.ts';
 
-const START_PAGE_PATHS = ['overview', 'list', 'calendar', 'report', 'wallet', 'family', 'behalf', 'assistant', 'connect'];
+const START_PAGE_PATHS = ['overview', 'list', 'calendar', 'report', 'wallet', 'family', 'assistant'];
 
 export const METHOD_FIELDS = objectSchema({
   name: textSchema,
@@ -49,12 +48,9 @@ export const SETTINGS_FIELDS = objectSchema({
   },
   notifyHour: { type: 'integer', minimum: 0, maximum: 23 },
   timezone: textSchema,
-  publicView: { type: 'boolean' },
-  publicHidden: nullable({ type: 'array', items: textSchema }),
   monthlyDigest: { type: 'boolean' },
   displayName: textSchema,
   avatar: nullable(textSchema),
-  publicTitle: nullable(textSchema),
   sidebarUpcoming: { type: 'boolean' },
   upcomingDays: { type: 'integer', minimum: 0 },
   hiddenNav: nullable({ type: 'array', items: textSchema }),
@@ -63,7 +59,7 @@ export const SETTINGS_FIELDS = objectSchema({
     type: 'string',
     enum: START_PAGE_PATHS,
     description:
-      'Startup route: use list for Subscriptions, report for Reports, family for Shared plans, behalf for Paid for others. Empty/null resets to Overview.',
+      'Startup route: use list for Subscriptions, report for Reports, family for Shared plans, assistant for Assistant. Empty/null resets to Overview.',
   }),
   weekStart: { type: 'integer', enum: [0, 1] },
   language: nullable(textSchema),
@@ -144,21 +140,18 @@ export function deleteMethodData(st: AppState, id: string, into?: string | null)
     }));
   return { references, subscriptions, settings: st.settings.defaultMethodId === id ? { ...st.settings, defaultMethodId: target } : st.settings };
 }
-/** 删除订阅时一并去掉它在公开页隐藏列表里的 id（网页删订阅与 MCP delete_subscription 共用） */
-export function deleteSubscriptionSettings(settings: Settings, id: string): Settings {
-  return settings.publicHidden?.includes(id) ? { ...settings, publicHidden: settings.publicHidden.filter((x) => x !== id) } : settings;
+/** 删除订阅时的设置清理钩子 */
+export function deleteSubscriptionSettings(settings: Settings, _id: string): Settings {
+  return settings;
 }
 /**
- * 去掉设置里已失效的引用：公开页隐藏列表中不存在的订阅、已删除的默认支付方式。
- * 旧版网页删除不清这些引用；读取时在内存里剔除，下次保存设置时自然写回干净的值，不做批量迁移。
+ * 去掉设置里已失效的引用：已删除的默认支付方式。
  */
-export function pruneSettingsRefs(settings: Settings, subs: Pick<Subscription, 'id'>[], methods: Pick<PaymentMethod, 'id'>[]): Settings {
-  const hidden = settings.publicHidden?.filter((id) => subs.some((s) => s.id === id));
-  const staleHidden = hidden && hidden.length !== settings.publicHidden!.length;
+export function pruneSettingsRefs(settings: Settings, _subs: Pick<Subscription, 'id'>[], methods: Pick<PaymentMethod, 'id'>[]): Settings {
   const staleDefault = !!settings.defaultMethodId && !methods.some((m) => m.id === settings.defaultMethodId);
-  if (!staleHidden && !staleDefault) return settings;
-  const next = { ...settings, ...(staleHidden ? { publicHidden: hidden } : {}) };
-  if (staleDefault) delete next.defaultMethodId;
+  if (!staleDefault) return settings;
+  const next = { ...settings };
+  delete next.defaultMethodId;
   return next;
 }
 export function categoryEdit(st: AppState, action: string, ref: string | undefined, patch: Partial<Category>, into?: string, order?: string[]) {
@@ -250,14 +243,8 @@ export function checkSettings(st: Pick<AppState, 'fx' | 'methods' | 'subscriptio
     throw new Error(t('mcp.error.invalidInput', { field: 'gainColor' }));
   if (next.startPage && changed('startPage') && !START_PAGE_PATHS.includes(next.startPage))
     throw new Error(t('mcp.error.invalidInput', { field: 'startPage' }));
-  const added = next.publicHidden?.filter((id) => !prev.publicHidden?.includes(id)) ?? [];
-  if (added.some((id) => !st.subscriptions.some((s) => s.id === id))) throw new Error(t('mcp.error.invalidTarget'));
   if (next.avatar && changed('avatar') && (!/^(https?:\/\/|data:image\/(png|jpeg|webp|gif|svg\+xml);base64,)/.test(next.avatar) || next.avatar.length > 300000))
     throw new Error(t('server.invalidAvatar'));
-  if (next.publicTitle != null && changed('publicTitle') && (typeof next.publicTitle !== 'string' || next.publicTitle.length > PUBLIC_TITLE_MAX))
-    throw new Error(t('mcp.error.invalidInput', { field: 'publicTitle' }));
-  if (next.publicPage && changed('publicPage') && !validPublicAvatar(next.publicPage.avatar)) throw new Error(t('server.invalidAvatar'));
-  if (next.publicPage && changed('publicPage') && !validPublicPage(next.publicPage)) throw new Error(t('mcp.error.invalidInput', { field: 'publicPage' }));
 }
 export function settingsEdit(
   st: AppState,

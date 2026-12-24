@@ -2,16 +2,6 @@ import pkg from '../package.json' with { type: 'json' };
 import { bundleChildrenError, prepareSubWrite, validSub } from '../shared/sub-write.ts';
 import { isStrictReleaseVersion, isUpdateActive, type UpdateStatusResponse } from '../shared/update.ts';
 import { isNewer } from '../shared/version.ts';
-import {
-  deleteCfUpdaterConfig,
-  rollbackCfUpdate,
-  saveCfUpdaterConfig,
-  scheduledCfUpdate,
-  setCfAutoUpdate,
-  startCfUpdate,
-  stepCfUpdate,
-  viewCfUpdateStatus,
-} from './cf-updater.ts';
 import { validateAvatar, validatePeopleAvatars } from '../shared/avatar.ts';
 import { normalizeBasePath, stripBase, siteUrl, withBase } from '../shared/base.ts';
 import { esc } from '../shared/format.ts';
@@ -55,7 +45,6 @@ import {
   sameOrigin,
   setup,
 } from './auth.ts';
-import { maskForPublic } from '../shared/mask.ts';
 import type { Env } from './env.ts';
 import { backfill, fxStatus, refreshFx } from './fx.ts';
 import { buildIcs } from './ics.ts';
@@ -82,27 +71,13 @@ import {
 import type { Revision } from './store.ts';
 import { mergePrefs, type Prefs } from '../shared/prefs.ts';
 import { cleanCategories, renameInSubs } from '../shared/categories.ts';
-import { createToken, listTokens, mcp, revokeToken } from './ai/mcp.ts';
 import { syncHandler } from './sync.ts';
 import { privateSettingsArg } from './sync-ops.ts';
 import { dockerLiveHub, type LiveNotifyOptions } from './live.ts';
 import type { LiveCapability, LiveHead } from '../shared/live-protocol.ts';
 import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken, syncTokenView } from './sync-auth.ts';
 import { createPairCode, PairError, pairStatus, redeemPairCode } from './sync-pair.ts';
-import {
-  authorizationServerMetadata,
-  authorizeDecide,
-  authorizeInspect,
-  listOAuthGrants,
-  protectedResourceMetadata,
-  registerClient,
-  revokeEndpoint,
-  revokeOAuthGrant,
-  sweepOAuth,
-  tokenEndpoint,
-} from './oauth.ts';
 import { proxyImage } from './img.ts';
-import { TOOLS, toolTitle } from './ai/mcp-tools.ts';
 import { appStorePlans, searchAppStore } from './appstore.ts';
 import { exportAll, parseBackup, restoreAll } from './backup.ts';
 import {
@@ -117,38 +92,12 @@ import {
 import { countServer, countUsage, reportTelemetry, saveTelemetry, viewTelemetry } from './telemetry.ts';
 import { cleanCounts } from '../shared/telemetry.ts';
 import { apply, applyErrorStatus, chat, clearChats, listChats, saveChat, saveConfig, testConfig, viewConfig } from './ai/assistant.ts';
-import { PRIMARY_SKILL_URI, renderStandaloneSkillMd } from './ai/mcp-skills.ts';
 import { requestLocale, settingsLocale, applyLocale, withLocaleScope } from './i18n.ts';
 import { WriteConflict, withWriteGuard } from './write-guard.ts';
 import { t } from '../shared/i18n.ts';
 import { ensureMigrated } from './migrate.ts';
 import { HttpError, readJson } from './http.ts';
 import { applyHtmlSecurityHeaders } from './security-headers.ts';
-import { isPluginPath, pluginPreAuth, pluginRoutes } from './plugins/routes.ts';
-import { isEntityConflict, pluginsDormant, prepareEntityWrites, sweepPluginOrphans } from './plugins/store.ts';
-import { flushPluginOutbox, scheduledPluginEvents } from './plugins/outbox.ts';
-import { checkPluginUpdates } from './plugins/github.ts';
-import {
-  backupWithFiles,
-  decodedFileHeader,
-  deleteFile,
-  downloadByTicket,
-  fileQuota,
-  filesEnabled,
-  listFilesStmt,
-  patchFile,
-  putBlob,
-  readFile,
-  rowsToFiles,
-  saveFilePages,
-  sweepFiles,
-  uploadByTicket,
-  uploadFile,
-  uploadBundledReceipt,
-  uploadThumb,
-  zipFiles,
-  type FileRow,
-} from './files.ts';
 
 const json = (data: unknown, status = 200, rev?: number | Revision) =>
   Response.json(data, {
@@ -231,44 +180,6 @@ const LIVE_SSE: LiveCapability = { v: 1, transport: 'sse', path: '/api/sync/v1/l
 /** POST /api/sync/v1/sync 成功后记下发起方，写后检查不再提醒它（见 fetch） */
 const liveNotes = new WeakMap<Request, LiveNotifyOptions>();
 
-const syncFilesPath = '/api/sync/v1/files';
-
-async function syncFiles(req: Request, env: Env, suffix: string): Promise<Response> {
-  const method = req.method;
-  const query = new URL(req.url).searchParams;
-  let allow: string;
-  if (suffix === '') {
-    if (method === 'GET') {
-      const files = rowsToFiles((await listFilesStmt(env).all<FileRow>()).results, true);
-      return json({ storage: filesEnabled(env), files, quota: await fileQuota(env, files.length) });
-    }
-    if (method === 'POST') {
-      for (const [key, header] of Object.entries({ sub: 'x-file-sub-id', kind: 'x-file-kind', date: 'x-file-date', receipt: 'x-file-receipt-id' })) {
-        if (req.headers.has(header)) query.set(key, decodedFileHeader(req, header));
-      }
-      const file = await uploadFile(req, env, query, true);
-      return json({ file, quota: await fileQuota(env) }, 201);
-    }
-    allow = 'GET, POST';
-  } else {
-    const match = /^\/([\w-]+)(\/content)?$/.exec(suffix);
-    if (!match) return bad('not_found', 404);
-    const [, id, content] = match;
-    if (content) {
-      if (method === 'GET') return readFile(env, id, { download: query.get('download') === '1', thumb: query.get('thumb') === '1' });
-      allow = 'GET';
-    } else {
-      if (method === 'PATCH') return json({ file: await patchFile(req, env, id, true) });
-      if (method === 'DELETE') {
-        await deleteFile(env, id);
-        return json({ deleted: true, quota: await fileQuota(env) });
-      }
-      allow = 'PATCH, DELETE';
-    }
-  }
-  return Response.json({ error: 'method_not_allowed' }, { status: 405, headers: { allow, 'cache-control': 'no-store' } });
-}
-
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
   // 实时提醒（docs/sync-api.md「Live updates」）：同步令牌鉴权的 SSE，只发「有变化」，数据仍走 POST sync
@@ -294,20 +205,6 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     } catch (e) {
       if (e instanceof PairError) return json({ error: e.code, code: e.code }, e.status);
       throw e;
-    }
-  }
-  if (path === syncFilesPath || path.startsWith(syncFilesPath + '/')) {
-    if (!(await authenticateSync(req, env))) {
-      return Response.json(
-        { error: 'invalid_token', code: 'invalid_token' },
-        { status: 401, headers: { 'www-authenticate': 'Bearer', 'cache-control': 'no-store' } },
-      );
-    }
-    try {
-      return await syncFiles(req, env, path.slice(syncFilesPath.length));
-    } catch (e) {
-      if (!(e instanceof HttpError)) throw e;
-      return json({ error: e.code ?? (e.status === 404 ? 'not_found' : 'invalid_request'), message: e.message }, e.status);
     }
   }
   // App 用同步令牌直接用这台服务器配好的 AI 助手：请求体与流格式同 /api/assistant/chat、/apply
@@ -381,25 +278,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/auth/passkey/login/options' && method === 'POST') return passkeyLoginOptions(req, env);
   if (path === '/api/auth/passkey/login' && method === 'POST') return passkeyLoginVerify(req, env);
 
-  // MCP 发出的文件链接：令牌本身就是授权（随机、只存哈希、15 分钟过期，上传链接用一次即作废）
-  const ticket = path.match(/^\/api\/files\/(in|out)\/([\w-]{20,})$/);
-  if (ticket) {
-    if (ticket[1] === 'in' && (method === 'PUT' || method === 'POST')) return json(await uploadByTicket(req, env, ticket[2]), 201);
-    if (ticket[1] === 'out' && method === 'GET') return downloadByTicket(env, ticket[2]);
-    return bad('not found', 404);
-  }
-
   const authed = dev || (await isAuthed(req, env));
-  if (path === '/api/public' && method === 'GET') {
-    // 先看是否公开；公开时也只读加载（旧数据的转换只在内存里做），未登录访客的请求从不写库
-    if (!(await getSettings(env)).publicView && !dev) return bad(t('server.notPublic'), 404);
-    return json(maskForPublic(await loadState(env, false)));
-  }
-  // 插件：计算沙箱引导页与公开页插件快照在登录前可用（都不含私有数据），其余插件接口照常要登录
-  if (isPluginPath(path)) {
-    const pre = await pluginPreAuth(req, env, path, dev);
-    if (pre) return pre;
-  }
   if (!authed) return bad('unauthorized', 401);
   if (path === '/api/rev' && method === 'GET') return json({ rev: await getRev(env) });
   if (path === '/api/state' && method === 'GET') return json(await loadState(env));
@@ -418,56 +297,14 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
 /** 不进守卫的写：整本恢复（本就整体覆盖）、聊天流、汇率补齐与刷新（同日期服务器胜）、测试提醒 */
 const UNGUARDED = new Set(['/api/backup', '/api/assistant/chat', '/api/fx/refresh', '/api/fx/backfill', '/api/notify/test']);
 
-/**
- * 编辑页插件分区随订阅一起保存：请求体可带 pluginEntities（缺省 = 扩展数据保持不变，绝不清空）。
- * 先按插件声明的 Schema 校验，不合格返回 400 且订阅也不保存；通过时得到与订阅同事务提交的行级乐观锁语句。
- */
-async function pluginEntityStmts(env: Env, subId: string, raw: unknown): Promise<D1PreparedStatement[] | Response | undefined> {
-  if (raw === undefined || raw === null) return undefined;
-  const r = await prepareEntityWrites(env, 'subscription', subId, raw);
-  if (!r.ok) return json({ error: t('server.pluginInvalid'), code: 'invalid_plugin_data', fieldErrors: r.fieldErrors }, 400);
-  return r.stmts;
-}
-
-/** 订阅写入里的插件扩展数据冲突（别处先改了同一条扩展数据）：回 409，订阅与扩展数据都没写入 */
-async function withEntityConflict(fn: () => Promise<Response>): Promise<Response> {
-  try {
-    return await fn();
-  } catch (e) {
-    if (isEntityConflict(e)) return json({ error: t('server.writeConflict'), code: 'write_conflict' }, 409);
-    throw e;
-  }
-}
-
 async function routes(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
-  if (isPluginPath(path)) return pluginRoutes(req, env, path);
 
   // 图片中转：供导出画布同源加载，以及粘贴在线图标时由后端拉取一次后转存本地
   if (path === '/api/img' && method === 'GET') {
     return proxyImage(new URL(req.url).searchParams.get('u') ?? '', { signal: req.signal });
   }
-  // 文件中心：内容经登录会话读写；公开页拿不到，MCP 只能经上方的限时文件链接或文件工具
-  if (path === '/api/files' && method === 'POST') return json(await uploadFile(req, env), 201);
-  // 打包收款一图多绑：同一份凭证挂到多笔收款（插件页经宿主原生选图弹窗触发，插件碰不到文件字节）
-  if (path === '/api/files/bundle-receipt' && method === 'POST') return json(await uploadBundledReceipt(req, env), 201);
-  if (path === '/api/files/zip' && method === 'GET') {
-    const ids = (new URL(req.url).searchParams.get('ids') ?? '').split(',').filter(Boolean);
-    return zipFiles(env, ids);
-  }
-  const blob = path.match(/^\/api\/files\/blob\/([a-f0-9]{64})$/);
-  if (blob && method === 'PUT') return json(await putBlob(req, env, blob[1]));
-  const fm = path.match(/^\/api\/files\/([\w-]+)(?:\/(thumb|pages))?$/);
-  if (fm) {
-    const [, fileId, sub] = fm;
-    if (method === 'GET' && sub !== 'pages')
-      return readFile(env, fileId, { thumb: sub === 'thumb', download: new URL(req.url).searchParams.get('download') === '1' });
-    if (sub === 'thumb' && method === 'POST') return json(await uploadThumb(req, env, fileId));
-    if (sub === 'pages' && method === 'POST') return json(await saveFilePages(req, env, fileId));
-    if (!sub && method === 'PATCH') return json(await patchFile(req, env, fileId));
-    if (!sub && method === 'DELETE') return (await deleteFile(env, fileId), json({ ok: true }));
-  }
-  // 已登录：运行方式与服务端版本，设置页据此给出升级方法或启用应用内更新
+  // 已登录：运行方式与服务端版本，设置页据此给出升级方法或启用容器应用内更新
   const runtime = env.RUNTIME ?? 'cloudflare';
   const version = env.APP_VERSION || pkg.version;
   if (path === '/api/runtime' && method === 'GET') return json({ runtime, version });
@@ -477,9 +314,6 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       const res: UpdateStatusResponse = { supported: false, runtime, version, autoUpdate: false, state: null, reason: 'base_path_unsupported' };
       return json(res);
     }
-    if (runtime === 'cloudflare') {
-      return json(await viewCfUpdateStatus(env, version));
-    }
     if (!env.UPDATER) {
       const res: UpdateStatusResponse = {
         supported: false,
@@ -487,7 +321,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         version,
         autoUpdate: false,
         state: null,
-        reason: runtime === 'installer' ? 'updater_not_installed' : 'unsupported_runtime',
+        reason: 'unsupported_runtime',
       };
       return json(res);
     }
@@ -495,63 +329,23 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     const res: UpdateStatusResponse = { supported: true, runtime, version, autoUpdate, state };
     return json(res);
   }
-  if (path === '/api/update/cf-config' && method === 'PUT') {
-    if (runtime !== 'cloudflare' || normalizeBasePath(env.BASE_PATH)) return bad('cloudflare updater is not available', 400);
-    const body = await readJson<unknown>(req);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return bad('invalid request body', 400);
-    const saved = await saveCfUpdaterConfig(env, body as { accountId?: unknown; scriptName?: unknown; token?: unknown; autoUpdate?: unknown });
-    if (!saved.ok) return bad(saved.error, saved.status);
-    return json(await viewCfUpdateStatus(env, version));
-  }
-  if (path === '/api/update/cf-config' && method === 'DELETE') {
-    if (runtime !== 'cloudflare') return bad('cloudflare updater is not available', 400);
-    await deleteCfUpdaterConfig(env);
-    return json(await viewCfUpdateStatus(env, version));
-  }
   if (path === '/api/update/start' && method === 'POST') {
-    if (normalizeBasePath(env.BASE_PATH)) return bad('in-app update is not available', 400);
+    if (normalizeBasePath(env.BASE_PATH) || !env.UPDATER) return bad('in-app update is not available', 400);
     const body = await readJson<unknown>(req);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return bad('invalid targetVersion', 400);
     const targetVersion = (body as { targetVersion?: unknown }).targetVersion;
     if (!isStrictReleaseVersion(targetVersion)) return bad('invalid targetVersion', 400);
     if (!isNewer(targetVersion, version)) return bad('targetVersion must be newer than current version', 400);
-    if (runtime === 'cloudflare') {
-      const started = await startCfUpdate(env, { targetVersion, currentVersion: version, trigger: 'manual' });
-      if (!started.ok) return json({ error: started.error, state: started.state }, started.status);
-      return json(started, 202);
-    }
-    if (!env.UPDATER) return bad('in-app update is not available', 400);
     const current = env.UPDATER.read();
     if (isUpdateActive(current.state?.phase)) return json({ error: 'update already in progress', state: current.state }, 409);
     const started = env.UPDATER.requestUpgrade(targetVersion);
     return json({ ok: true, ...started }, 202);
   }
-  if (path === '/api/update/step' && method === 'POST') {
-    if (runtime !== 'cloudflare' || normalizeBasePath(env.BASE_PATH)) return bad('cloudflare updater is not available', 400);
-    const stepped = await stepCfUpdate(env);
-    if (!stepped.ok) return json({ error: stepped.error, state: stepped.state }, stepped.status);
-    return json(stepped);
-  }
-  if (path === '/api/update/rollback' && method === 'POST') {
-    if (runtime !== 'cloudflare' || normalizeBasePath(env.BASE_PATH)) return bad('cloudflare updater is not available', 400);
-    const rolled = await rollbackCfUpdate(env, version);
-    if (!rolled.ok) return bad(rolled.error, rolled.status);
-    return json(rolled);
-  }
   if (path === '/api/update/policy' && method === 'POST') {
-    if (normalizeBasePath(env.BASE_PATH)) return bad('in-app update is not available', 400);
+    if (normalizeBasePath(env.BASE_PATH) || !env.UPDATER) return bad('in-app update is not available', 400);
     const body = await readJson<unknown>(req);
     const autoUpdateVal = body && typeof body === 'object' && !Array.isArray(body) ? (body as { autoUpdate?: unknown }).autoUpdate : undefined;
     if (typeof autoUpdateVal !== 'boolean') return bad('invalid autoUpdate', 400);
-    if (runtime === 'cloudflare') {
-      try {
-        const autoUpdate = await setCfAutoUpdate(env, autoUpdateVal);
-        return json({ ok: true, autoUpdate });
-      } catch (e) {
-        return bad(e instanceof Error ? e.message : 'cloudflare updater is not configured', 400);
-      }
-    }
-    if (!env.UPDATER) return bad('in-app update is not available', 400);
     try {
       const autoUpdate = await env.UPDATER.setAutoUpdate(autoUpdateVal);
       return json({ ok: true, autoUpdate });
@@ -572,22 +366,6 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (pk && method === 'PATCH') return renamePasskey(req, env, pk[1]);
   if (pk && method === 'DELETE') {
     await deletePasskey(env, pk[1]);
-    return json({ ok: true });
-  }
-  // MCP 令牌管理（后台「AI」页）：明文只在新建时返回一次
-  if (path === '/api/mcp/tools' && method === 'GET')
-    return json(TOOLS.map((x) => ({ name: x.name, title: toolTitle(x.name), description: x.description, write: !!x.write })));
-  if (path === '/api/mcp/skill' && method === 'GET') return json({ uri: PRIMARY_SKILL_URI, content: renderStandaloneSkillMd() });
-  if (path === '/api/mcp/tokens' && method === 'GET') return json((await listTokens(env)).map(({ hash: _h, ...rest }) => rest));
-  if (path === '/api/mcp/tokens' && method === 'POST') {
-    const b = (await readJson(req)) as { name?: string; scope?: string };
-    const { token, item } = await createToken(env, b.name ?? '', b.scope === 'read' ? 'read' : 'write');
-    const { hash: _h, ...rest } = item;
-    return json({ token, item: rest });
-  }
-  const tm = path.match(/^\/api\/mcp\/tokens\/([\w-]+)$/);
-  if (tm && method === 'DELETE') {
-    await revokeToken(env, tm[1]);
     return json({ ok: true });
   }
   // 同步令牌管理：明文只在新建时返回一次。仅设置页需要部署者的展示偏好，不写入账本或用户偏好。
@@ -623,17 +401,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     if (nodeLive(env)) dockerLiveHub.closeByToken(st[1], 'revoked');
     return json({ ok: true });
   }
-  // OAuth 2.1 授权确认与已授权连接管理（需已登录会话；POST/DELETE 走同源校验）
-  if (path === '/api/oauth/authorize' && method === 'GET') return authorizeInspect(req, env);
-  if (path === '/api/oauth/authorize' && method === 'POST') return authorizeDecide(req, env);
-  if (path === '/api/oauth/grants' && method === 'GET') return json(await listOAuthGrants(env));
-  const og = path.match(/^\/api\/oauth\/grants\/([\w-]+)$/);
-  if (og && method === 'DELETE') {
-    await revokeOAuthGrant(env, og[1]);
-    return json({ ok: true });
-  }
   if (path === '/api/subscriptions/batch' && method === 'POST') {
-    const body = (await readJson(req)) as { subscriptions?: Subscription[]; pluginEntities?: unknown; pluginTarget?: unknown } | null;
+    const body = (await readJson(req)) as { subscriptions?: Subscription[] } | null;
     const records = body?.subscriptions;
     if (
       !Array.isArray(records) ||
@@ -663,29 +432,15 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
       }
       const error = meterLinkError(subscriptions, workingSubs) ?? bundleLinkError(subscriptions, workingSubs);
       if (error) return bad(error);
-      // 插件分区的数据挂在其中一条（pluginTarget）上，与整批订阅同事务提交
-      let extra: D1PreparedStatement[] | undefined;
-      if (body?.pluginEntities != null) {
-        const target = typeof body.pluginTarget === 'string' && records.some((s) => s.id === body.pluginTarget) ? body.pluginTarget : undefined;
-        if (!target) return bad(t('mcp.error.invalidInput', { field: 'pluginTarget' }));
-        const r = await pluginEntityStmts(env, target, body.pluginEntities);
-        if (r instanceof Response) return r;
-        extra = r;
-      }
-      return withEntityConflict(async () => {
-        const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev, extra);
-        return json({ subscriptions: preparedList }, 200, rev);
-      });
+      const rev = await saveLedgerEdit(env, { subscriptions: preparedList }, [], [], expectedRev);
+      return json({ subscriptions: preparedList }, 200, rev);
     });
   }
   let m = path.match(/^\/api\/subscriptions\/([\w-]+)$/);
   if (m) {
     if (method === 'PUT') {
-      const raw = (await readJson(req)) as Subscription & { pluginEntities?: unknown };
+      const raw = (await readJson(req)) as Subscription;
       if (raw.id !== m[1]) return bad(t('server.idMismatch'));
-      // 插件扩展数据不进订阅记录：先取出来，订阅本身的 JSON 与原来完全一样
-      const pluginEntities = raw.pluginEntities;
-      delete raw.pluginEntities;
       // 可选 If-Match：网页编辑所依据的那条记录的 updatedAt（"-" = 当时没有）。记录已被别处改过或删掉时 409，不拿旧快照覆盖
       const ifMatch = req.headers.get('if-match');
       return withRevRetry(async () => {
@@ -699,12 +454,8 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
         const prepared = prepareSubWrite(previous, raw, today, { subscriptions, methods: await loadMethods(env), fx: await getFx(env) });
         if (prepared.error !== undefined) return bad(prepared.error);
         const sub = prepared.sub;
-        const extra = await pluginEntityStmts(env, sub.id, pluginEntities);
-        if (extra instanceof Response) return extra;
-        return withEntityConflict(async () => {
-          const rev = await upsert(env, 'subscriptions', sub.id, sub, expectedRev, extra);
-          return json(sub, 200, rev);
-        });
+        const rev = await upsert(env, 'subscriptions', sub.id, sub, expectedRev);
+        return json(sub, 200, rev);
       });
     }
     if (method === 'DELETE') {
@@ -862,15 +613,13 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     const rev = await putKv(env, 'settings', next);
     return json(next, 200, rev);
   }
-  // 完整备份：导出文件可在全新部署上原样恢复
+  // 完整备份：导出文件可在全新部署（CF Workers ↔ Docker）上原样恢复
   if (path === '/api/backup' && method === 'GET') {
-    // ?files=1：备份（含文件），ZIP 里放备份 JSON 和 files/<sha256> 的原始内容
-    if (new URL(req.url).searchParams.get('files') === '1') return backupWithFiles(env);
     const b = await exportAll(env);
     return new Response(JSON.stringify(b, null, 1), {
       headers: {
         'content-type': 'application/json; charset=utf-8',
-        'content-disposition': `attachment; filename="calends-backup-${b.exportedAt.slice(0, 10)}.json"`,
+        'content-disposition': `attachment; filename="subpulse-backup-${b.exportedAt.slice(0, 10)}.json"`,
         'cache-control': 'no-store',
       },
     });
@@ -1099,60 +848,26 @@ export default {
 
 async function handleFetch(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
-  const rawPathname = url.pathname;
   const prefix = normalizeBasePath(env.BASE_PATH);
   url.pathname = stripBase(url.pathname, prefix);
-  // 旧域名：页面跳到新域名，接口、MCP、OAuth 发现/令牌端点、日历订阅继续在旧域名上可用
+  // 旧域名：页面跳到新域名，接口、日历订阅继续在旧域名上可用
   if (env.OLD_HOSTS && env.SITE_URL && env.OLD_HOSTS.split(',').some((h) => h.trim() === url.hostname)) {
-    const keep =
-      url.pathname.startsWith('/api/') ||
-      url.pathname === '/mcp' ||
-      url.pathname.startsWith('/cal/') ||
-      rawPathname.startsWith('/.well-known/oauth-') ||
-      url.pathname.startsWith('/.well-known/oauth-') ||
-      url.pathname === '/oauth/register' ||
-      url.pathname === '/oauth/token' ||
-      url.pathname === '/oauth/revoke';
+    const keep = url.pathname.startsWith('/api/') || url.pathname.startsWith('/cal/');
     if (!keep) return Response.redirect(`${siteUrl(env.SITE_URL, prefix)}${url.pathname}${url.search}`, 301);
   }
-  // 没配置 SITE_URL 时，以当前访问的地址作为站点地址（提醒、日历、OAuth 元信息里的链接）；反代 HTTPS 时保留 https 协议
+  // 没配置 SITE_URL 时，以当前访问的地址作为站点地址（提醒、日历里的链接）；反代 HTTPS 时保留 https 协议
   const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
   const reqOrigin = forwardedProto === 'https' && url.protocol === 'http:' ? `https://${url.host}` : url.origin;
   env = { ...env, SITE_URL: siteUrl(env.SITE_URL || reqOrigin, prefix) };
   try {
-    // OAuth 2.1 发现元信息（RFC 9728 & RFC 8414）：同时兼容根目录路径插入形式（/.well-known/.../<base>）与子路径挂载形式（/<base>/.well-known/...）
-    const isProtectedResourceMeta =
-      url.pathname === '/.well-known/oauth-protected-resource' ||
-      url.pathname === '/.well-known/oauth-protected-resource/mcp' ||
-      rawPathname === '/.well-known/oauth-protected-resource' ||
-      rawPathname === '/.well-known/oauth-protected-resource/mcp' ||
-      (!!prefix && (rawPathname === `/.well-known/oauth-protected-resource${prefix}` || rawPathname === `/.well-known/oauth-protected-resource${prefix}/mcp`));
-    if (isProtectedResourceMeta) return protectedResourceMetadata(req, env);
-
-    const isAuthServerMeta =
-      url.pathname === '/.well-known/oauth-authorization-server' ||
-      rawPathname === '/.well-known/oauth-authorization-server' ||
-      (!!prefix && rawPathname === `/.well-known/oauth-authorization-server${prefix}`);
-    if (isAuthServerMeta) return authorizationServerMetadata(req, env);
-
-    const isOAuthApi = url.pathname === '/oauth/register' || url.pathname === '/oauth/token' || url.pathname === '/oauth/revoke';
-    if (url.pathname.startsWith('/api/') || url.pathname === '/mcp' || url.pathname.startsWith('/cal/') || isOAuthApi) await ensureMigrated(env);
-    if (url.pathname === '/oauth/register') return await registerClient(req, env);
-    if (url.pathname === '/oauth/token') return await tokenEndpoint(req, env);
-    if (url.pathname === '/oauth/revoke') return await revokeEndpoint(req, env);
-    // 公开页、静态资源不需要文案；接口、MCP、日历订阅按请求或设置切换语言
-    if (url.pathname.startsWith('/api/') || url.pathname === '/mcp' || url.pathname.startsWith('/cal/')) {
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cal/')) await ensureMigrated(env);
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cal/')) {
       if (url.pathname !== '/api/rev') {
         const s = await getSettings(env);
-        applyLocale(url.pathname === '/mcp' ? settingsLocale(s) : requestLocale(req, s));
+        applyLocale(requestLocale(req, s));
       }
     }
     if (url.pathname.startsWith('/api/')) return await api(req, env, url.pathname);
-    if (url.pathname === '/mcp') {
-      // 在浏览器里打开 MCP 地址时，带去连接页查看令牌和配置
-      if (req.method === 'GET' && req.headers.get('accept')?.includes('text/html')) return Response.redirect(`${env.SITE_URL}/connect`, 302);
-      return await mcp(req, env);
-    }
     const cal = url.pathname.match(/^\/cal\/([a-f0-9]{32})\.ics$/);
     if (cal) {
       // 先定长比对令牌，对上了才只读加载账本：猜令牌的请求既得不到计时线索，也不会触发写库
@@ -1188,24 +903,12 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
   }
 }
 
-/** Tier 3 事件投递：没有打开投递的插件时两步都只读一次插件表、不写任何东西；失败只记日志 */
-async function scheduledOutbox(env: Env, now: number): Promise<void> {
-  try {
-    await scheduledPluginEvents(env, now);
-    await flushPluginOutbox(env, now);
-  } catch (e) {
-    console.error('[plugins:outbox]', e);
-  }
-}
-
 async function handleScheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
   await ensureMigrated(env);
   // 通知每刻钟检查；原有的每日维护仍只在 UTC 整点执行。
   if (new Date(controller.scheduledTime).getUTCMinutes() >= 15) {
     await scheduledNotifications(env, controller.scheduledTime);
     await scheduledAutoBackup(env, controller.scheduledTime);
-    if (!(await pluginsDormant(env).catch(() => false))) await scheduledOutbox(env, controller.scheduledTime);
-    await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
     return;
   }
   const fx = await getFx(env);
@@ -1214,16 +917,5 @@ async function handleScheduled(controller: ScheduledController, env: Env, ctx: E
   }
   await scheduledNotifications(env, controller.scheduledTime);
   await scheduledAutoBackup(env, controller.scheduledTime);
-  // 零插件短路：从没装过插件且插件表为空时，孤儿清扫、事件投递与更新检查都不跑（零写库、零对象存储列举、零出站）
-  const dormant = await pluginsDormant(env).catch(() => false);
-  if (!dormant) await scheduledOutbox(env, controller.scheduledTime);
-  await sweepFiles(env).catch((e) => console.error('[files]', e));
-  await sweepOAuth(env).catch((e) => console.error('[oauth]', e));
-  if (!dormant) {
-    await sweepPluginOrphans(env).catch((e) => console.error('[plugins]', e));
-    // 插件更新检查：只写可用更新缓存，绝不自动升级
-    await checkPluginUpdates(env, controller.scheduledTime).catch((e) => console.error('[plugins:updates]', e));
-  }
   await reportTelemetry(env).catch((e) => console.error('[telemetry]', e));
-  await scheduledCfUpdate(env, env.APP_VERSION || pkg.version, controller.scheduledTime).catch((e) => console.error('[cf-update]', e));
 }

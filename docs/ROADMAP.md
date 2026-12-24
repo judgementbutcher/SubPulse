@@ -1,17 +1,17 @@
 # SubPulse 开发路线图
 
-## M0：Monorepo 基线初始化（当前完成）
+## M0：Monorepo 基线初始化（已完成）
 - [x] 创建 `SubPulse` 独立目录与全新 Git 仓库（`main` 分支）
 - [x] 导入 `imetn/calends` `v1.104.0`（`20b3193`）干净基线代码，保留 MIT 版权归属
 - [x] 修复 Windows 构建/Wrangler 封装脚本问题（`scripts/i18n.mjs`、`scripts/wrangler.mjs`）
 - [x] 落盘需求规格书（`docs/REQUIREMENTS.md`）、路线图（`docs/ROADMAP.md`）与 `android/` 目录占位
 
-## M1：瘦身裁剪与 SubPulse 品牌化
-- [ ] 移除首版不需要的模块：文件中心（含 `pdfjs-dist`、`react-pdf`、`sql.js`、R2）、公开分享页与画布编辑器、插件系统与 `packages/plugin-sdk`、代付（`behalf`）、外部 MCP/OAuth（`connect`）、CF 应用内自更新器、`systemd` 脚本
-- [ ] 语言包精简为仅保留 `zh-CN` 与 `en`
-- [ ] 重塑品牌标识：`package.json`、`wrangler.jsonc`、页面标题、PWA Manifest、默认图标与配置项切换为 `SubPulse`
-- [ ] 保持内置 AI 助手、拼车（`family`）、权益回血（`perks`）、Docker + 容器自更新完整可用
-- [ ] 验收：`npm run build`、`npm test`、Worker/前端打包体积对比明显下降
+## M1：瘦身裁剪与 SubPulse 品牌化（已完成）
+- [x] 移除首版不需要的模块：文件中心（含 `pdfjs-dist`、`react-pdf`、`sql.js`、R2）、公开分享页与画布编辑器、插件系统与 `packages/plugin-sdk`、代付（`behalf`）、外部 MCP/OAuth（`connect`）、CF 应用内自更新器、`systemd` 脚本
+- [x] 语言包精简为仅保留 `zh-CN` 与 `en`
+- [x] 重塑品牌标识：`package.json`、`wrangler.jsonc`、页面标题、PWA Manifest、默认图标与配置项切换为 `SubPulse`
+- [x] 保持内置 AI 助手、拼车（`family`）、权益回血（`perks`）、Docker + 容器自更新完整可用
+- [x] 验收：`npm run build`、`npm test`、Worker/前端打包体积对比明显下降
 
 ## M2：核心业务增强（Web + Worker / Docker）
 - [ ] 周期模型升级：完善按天保号周期（每 N 天）与多年付（2/3/5/10 年）计算、展示与日历/报表适配

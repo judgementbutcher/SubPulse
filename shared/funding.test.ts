@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chargeMethodId, chargeSources, chargesBetween, effectiveStatus, FALLBACK_FX, lastCharge, nextCharge, runwayFor, subError } from './billing.ts';
-import { maskForPublic } from './mask.ts';
 import { savePayment, stopUndated } from './phases.ts';
 import { deleteMethodData } from './ledger-edit.ts';
 import { cancelSavings, insights, stopLosses, yearReview } from './metrics.ts';
@@ -134,25 +133,6 @@ test('savePayment keeps a split when an edit omits it, and an explicit method re
   const single = savePayment(s, today, { date: '2026-10-10', amount: 45.9, methodId: 'card' }, { date: '2026-10-10', index: 0 });
   assert.equal(single.payments![0].funding, undefined);
   assert.equal(single.payments![0].methodId, 'card');
-});
-
-test('public mask whitelists funding parts like methodId', () => {
-  const st = ledger(
-    base([
-      {
-        date: '2026-10-10',
-        amount: 45.9,
-        note: 'private note',
-        funding: [{ methodId: 'pp', amount: 40, secret: 'x' } as never, { methodId: 'bal', amount: 5.9 }],
-      },
-    ]),
-  );
-  const out = maskForPublic(st);
-  assert.deepEqual(out.subscriptions[0].payments![0].funding, [
-    { methodId: 'pp', amount: 40 },
-    { methodId: 'bal', amount: 5.9 },
-  ]);
-  assert.doesNotMatch(JSON.stringify(out), /private note|secret|Fictional PayPal/);
 });
 
 test('deleting a funding source migrates it and collapses a split onto one remaining method', () => {

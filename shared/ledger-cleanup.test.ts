@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { MIGRATIONS } from '../worker/migrations.gen.ts';
 import { getKv, loadState, putKv, upsert } from '../worker/store.ts';
 import type { Env } from '../worker/env.ts';
-import { createToken } from '../worker/ai/mcp.ts';
+import { TOOLS } from '../worker/ai/mcp-tools.ts';
 import { addDays, FALLBACK_FX, todayIn } from './billing.ts';
 import { checkSettings, deleteMethodData, pruneSettingsRefs, settingsEdit, subRefsError } from './ledger-edit.ts';
 import { DEFAULT_SETTINGS, type AppState, type Settings, type Subscription } from './types.ts';
@@ -135,17 +135,15 @@ async function setup(settings: Partial<Settings> = {}) {
     );
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
-  const token = (await createToken(f.env, 'Fictional writer', 'write')).token;
-  const call = async (name: string, args: object) => {
-    const res = await worker.fetch(
-      new Request('https://example.test/ledger/mcp', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-      }),
-      f.env,
-    );
-    return (await res.json()).result as { isError?: boolean; content: Array<{ text: string }>; structuredContent: Record<string, unknown> };
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const tool = TOOLS.find((t) => t.name === name);
+    if (!tool) return { isError: true, content: [{ text: `Unknown tool: ${name}` }], structuredContent: {} };
+    try {
+      const data = (await tool.run(args, { env: f.env, access: { client: 'assistant', scope: 'write' } })) as Record<string, unknown>;
+      return { content: [{ text: JSON.stringify(data) }], structuredContent: data };
+    } catch (e) {
+      return { isError: true, content: [{ text: e instanceof Error ? e.message : String(e) }], structuredContent: {} };
+    }
   };
   // 读库里的原始设置，不经 loadState 的内存剔除
   const rawSettings = async () => (await getKv<Settings>(f.env, 'settings'))!;
@@ -154,27 +152,24 @@ async function setup(settings: Partial<Settings> = {}) {
   return { ...f, request, call, rawSettings, rawSub };
 }
 
-test('网页删订阅同时清掉公开页隐藏 id，之后 MCP update_settings 仍可用', async (t) => {
-  const f = await setup({ publicHidden: ['s', 'plain'] });
+test('网页删订阅后 update_settings 仍可用', async (t) => {
+  const f = await setup();
   t.after(() => f.db.close());
   assert.equal((await f.request('subscriptions/s', 'DELETE')).status, 200);
-  assert.deepEqual((await f.rawSettings()).publicHidden, ['plain']);
   const r = await f.call('update_settings', { set: { signedAmounts: false } });
   assert.equal(r.isError, undefined, r.content[0].text);
   assert.equal((await f.rawSettings()).signedAmounts, false);
 });
 
-test('已有悬空 publicHidden / defaultMethodId 时 update_settings 仍能改别的字段，并顺手写回干净的值', async (t) => {
-  const f = await setup({ publicHidden: ['ghost', 'plain'], defaultMethodId: 'gone' });
+test('已有悬空 defaultMethodId 时 update_settings 仍能改别的字段，并顺手写回干净的值', async (t) => {
+  const f = await setup({ defaultMethodId: 'gone' });
   t.after(() => f.db.close());
   const r = await f.call('update_settings', { set: { remindDays: 5 } });
   assert.equal(r.isError, undefined, r.content[0].text);
   const saved = await f.rawSettings();
   assert.equal(saved.remindDays, 5);
-  assert.deepEqual(saved.publicHidden, ['plain']);
   assert.equal(saved.defaultMethodId, undefined);
   // 本次新加的非法值仍然拒绝
-  assert.equal((await f.call('update_settings', { set: { publicHidden: ['plain', 'nope'] } })).isError, true);
   assert.equal((await f.call('update_settings', { set: { defaultMethodId: 'nope' } })).isError, true);
 });
 
@@ -266,7 +261,7 @@ test('旧版删卡留下的悬空 methodId：原样保存放行，新写入不�
 });
 
 test('PUT /api/settings 与 update_settings 同一套校验：只拦本次改动的非法值，原样回传的旧值可保存并被清理', async (t) => {
-  const f = await setup({ publicHidden: ['ghost'], defaultMethodId: 'gone' });
+  const f = await setup({ defaultMethodId: 'gone' });
   t.after(() => f.db.close());
   const cur = await f.rawSettings();
   // 网页总是回传整份设置（包括悬空的旧值）
@@ -274,7 +269,6 @@ test('PUT /api/settings 与 update_settings 同一套校验：只拦本次改动
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   const saved = await f.rawSettings();
   assert.equal(saved.remindDays, 4);
-  assert.deepEqual(saved.publicHidden, []);
   assert.equal(saved.defaultMethodId, undefined);
   for (const patch of [
     { baseCurrency: 'ZZZ' },
@@ -282,26 +276,23 @@ test('PUT /api/settings 与 update_settings 同一套校验：只拦本次改动
     { timezone: 'Not/AZone' },
     { language: 'xx' },
     { defaultMethodId: 'nope' },
-    { publicHidden: ['nope'] },
   ]) {
     assert.equal((await f.request('settings', 'PUT', { ...saved, ...patch })).status, 400, JSON.stringify(patch));
     assert.equal((await f.call('update_settings', { set: patch })).isError, true, JSON.stringify(patch));
   }
-  assert.equal((await f.request('settings', 'PUT', { ...saved, defaultMethodId: 'target', publicHidden: ['plain'] })).status, 200);
+  assert.equal((await f.request('settings', 'PUT', { ...saved, defaultMethodId: 'target' })).status, 200);
 });
 
 test('纯函数：只校验改动字段、清理悬空引用、旧值放行', () => {
   const st: AppState = {
     subscriptions: [record()],
     methods: [{ id: 'target', name: 'Fictional target card', kind: 'credit', currency: 'USD' }],
-    settings: { ...DEFAULT_SETTINGS, publicHidden: ['ghost', 's'], defaultMethodId: 'gone' },
+    settings: { ...DEFAULT_SETTINGS, defaultMethodId: 'gone' },
     fx: FALLBACK_FX,
   };
   const r = settingsEdit(st, { remindDays: 9 });
   assert.equal(r.settings.remindDays, 9);
-  assert.deepEqual(r.settings.publicHidden, ['s']);
   assert.equal(r.settings.defaultMethodId, undefined);
-  assert.throws(() => settingsEdit(st, { publicHidden: ['ghost', 's', 'new-ghost'] }));
   assert.doesNotThrow(() => checkSettings(st, st.settings, { ...st.settings, remindDays: 1 }));
   assert.equal(pruneSettingsRefs(DEFAULT_SETTINGS, [], []), DEFAULT_SETTINGS);
   // 引用校验：记录里原有的悬空卡、旧币种放行，新的拒绝

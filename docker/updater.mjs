@@ -144,6 +144,19 @@ export function verifyEd25519(bytes, sigText, publicKeyPem) {
 
 /** 从应用收件箱安全读取并立刻删除请求文件（O_NOFOLLOW 防符号链接提权，限制 4KB） */
 export function consumeInboxRequest(inboxFile) {
+  try {
+    if (lstatSync(inboxFile).isSymbolicLink()) {
+      try {
+        unlinkSync(inboxFile);
+      } catch {
+        /* ignore */
+      }
+      throw new Error('unsafe inbox file (ELOOP)');
+    }
+  } catch (e) {
+    if (e?.code === 'ENOENT') return null;
+    if (String(e?.message || '').startsWith('unsafe inbox file')) throw e;
+  }
   let fd;
   try {
     fd = openSync(inboxFile, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
@@ -799,7 +812,16 @@ function swapSymlinkAtomic(linkPath, target) {
   mkdirSync(dirname(linkPath), { recursive: true });
   const tmp = `${linkPath}.tmp.${process.pid}.${Date.now()}`;
   symlinkSync(target, tmp);
-  renameSync(tmp, linkPath);
+  try {
+    renameSync(tmp, linkPath);
+  } catch (e) {
+    if (process.platform === 'win32' && (e?.code === 'EPERM' || e?.code === 'EEXIST')) {
+      removePathSafe(linkPath);
+      renameSync(tmp, linkPath);
+      return;
+    }
+    throw e;
+  }
 }
 
 function removePathSafe(p) {

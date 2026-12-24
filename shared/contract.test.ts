@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chargesBetween, phaseSubs, subError, FALLBACK_FX } from './billing.ts';
 import { contractEvents, contractTerm, currentContract } from './contract.ts';
-import { maskForPublic } from './mask.ts';
 import { switchPlan, syncPhase, toEditForm } from './phases.ts';
 import { DEFAULT_SETTINGS, type Contract, type Subscription } from './types.ts';
 
@@ -151,13 +150,6 @@ test('合同期不影响扣款', () => {
   const b = strip(insurance({ contract: undefined }));
   assert.deepEqual(a, b);
   assert.equal(a.length, 36);
-});
-
-test('公开页不下发合同期', () => {
-  const after = switchPlan(insurance({ showOnPublic: true }), '2026-07-01', { price: 150, currency: 'USD', cycle: { unit: 'month', every: 1 } });
-  const pub = maskForPublic({ subscriptions: [after], methods: [], settings: { ...DEFAULT_SETTINGS, publicPage: true }, fx: FALLBACK_FX });
-  assert.ok(pub.subscriptions.length);
-  assert.ok(!JSON.stringify(pub).includes('"contract"'));
 });
 
 test('CSV 导出导入保留合同期，认不出的合同期在预览里拦下', async () => {

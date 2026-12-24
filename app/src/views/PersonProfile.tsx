@@ -17,9 +17,7 @@ import { toast, run } from '../toast.ts';
 import { deletePerson, mergePerson, savePerson } from '../store.ts';
 import type { MemberSheet } from './Members.tsx';
 import { ContactField, contactText, contactUrl, viaLabel } from '../components/Contact.tsx';
-import { LedgerSheet } from './proxy/sheets.tsx';
 import './people-list.css';
-import { PluginSectionSlot } from '../plugins/SectionSlot.tsx';
 
 /** 联系按钮：Telegram、WhatsApp、邮箱、手机等能直接打开的渠道 */
 export function ContactLink({ p }: { p: Person }) {
@@ -79,7 +77,6 @@ export function PersonSheet({
   const refs = l.person.id ? refsFor(state.subscriptions, l.person.id).length : l.items.length;
   const others = (state.people ?? []).filter((p) => p.id !== l.person.id).sort((a, b) => a.name.localeCompare(b.name));
   const [member, setMember] = useState<{ s: Subscription; m: ShareMember } | null>(null);
-  const [ledger, setLedger] = useState<Subscription | null>(null);
   const ro = !!state.readonly;
   const [avatarBusy, setAvatarBusy] = useState(false);
   const live = (s: Subscription) => state.subscriptions.find((x) => x.id === s.id) ?? s;
@@ -103,7 +100,7 @@ export function PersonSheet({
     if (i.kind === 'share') {
       const m = s.share?.members.find((x) => x.id === i.member!.id);
       if (m) setMember({ s, m });
-    } else setLedger(s);
+    }
   };
 
   return (
@@ -222,7 +219,6 @@ export function PersonSheet({
             );
           })}
         </Group>
-        {stored && <PluginSectionSlot slot="person.section" personId={stored.id} />}
       </div>
       {member && (
         <MemberDialog
@@ -232,7 +228,6 @@ export function PersonSheet({
           onClose={() => setMember(null)}
         />
       )}
-      {ledger && <LedgerSheet state={state} s={live(ledger)} onOpen={onOpen} onClose={() => setLedger(null)} />}
     </Sheet>
   );
 }

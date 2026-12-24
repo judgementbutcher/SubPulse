@@ -9,7 +9,6 @@ import { CarMembers } from '../carpool/Members.tsx';
 import { carRule } from '../../../../shared/carpool.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { detailHistoryEnd } from '../detail-data.ts';
-import { filesAt } from '../../../../shared/files.ts';
 import { collectNow, contractNow, PeriodBar, PeriodPair, periodLive } from './Periods.tsx';
 import { Note, Panel, Prop } from '../../components/DetailKit.tsx';
 
@@ -35,7 +34,7 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
           today={today}
           collect={collect}
           contract={contract}
-          contractClip={!!contract && filesAt(state.files ?? [], sub.id, 'contract', contract.from).length > 0}
+          contractClip={false}
         />
       ) : (
         live && <PeriodBar sub={barSub} today={today} titleOverride={barTitle} />

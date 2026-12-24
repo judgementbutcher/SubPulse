@@ -6,7 +6,6 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { openD1 } from '../docker/d1.mjs';
 import type { Env } from '../worker/env.ts';
-import { createToken } from '../worker/ai/mcp.ts';
 import { createSyncToken } from '../worker/sync-auth.ts';
 import { TOOLS } from '../worker/ai/mcp-tools.ts';
 import { ensureMigrated } from '../worker/migrate.ts';
@@ -31,8 +30,6 @@ async function fixture() {
   await ensureMigrated(env);
   await loadState(env);
   const { token } = await createSyncToken(env, 'Fixture sync');
-  const { token: mcpToken } = await createToken(env, 'Fixture MCP write', 'write');
-  const { token: readToken } = await createToken(env, 'Fixture read', 'read');
   const call = (path: string, init: RequestInit & { token?: string | null } = {}) =>
     worker.fetch(
       new Request(`https://example.test/api/sync/v1/${path}`, {
@@ -45,7 +42,7 @@ async function fixture() {
     Object.fromEntries(
       ((await env.DB.prepare('SELECT key, value FROM sync_meta').all()).results as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]),
     );
-  return { env, token, mcpToken, readToken, call, meta };
+  return { env, token, call, meta };
 }
 
 type Body = Record<string, unknown> & { objects?: Array<[string, unknown]>; rejections?: Array<{ mid: number; code: string }> };
@@ -81,7 +78,7 @@ async function device(env: Env, installId = 'install-a') {
   };
 }
 
-test('hello 可匿名，鉴权后带规模与 ledgerId；同步只认同步令牌，网页 Cookie 与 MCP 令牌（含写权限）都 401', async () => {
+test('hello 可匿名，鉴权后带规模与 ledgerId；同步只认同步令牌', async () => {
   const f = await fixture();
   const anon = await (await f.call('hello')).json();
   assert.equal(anon.protocol, 1);
@@ -93,11 +90,8 @@ test('hello 可匿名，鉴权后带规模与 ledgerId；同步只认同步令�
   const body = JSON.stringify({ protocol: 1, installId: 'x', register: true });
   // DEV_BYPASS_AUTH 让网页接口免登录，同步接口仍不认
   assert.equal((await f.call('sync', { method: 'POST', body })).status, 401);
-  assert.equal((await f.call('sync', { method: 'POST', body, token: f.readToken })).status, 401);
-  // 审查 P1-1：旧 MCP 写令牌不得获得同步（整本导入、清空）权限，hello 也不带规模
-  assert.equal((await f.call('sync', { method: 'POST', body, token: f.mcpToken })).status, 401);
-  assert.equal((await (await f.call('hello', { token: f.mcpToken })).json()).ledgerId, undefined);
   assert.equal((await f.call('sync', { method: 'POST', body, token: 'sub_fictional_wrong' })).status, 401);
+  assert.equal((await (await f.call('hello', { token: 'sub_fictional_wrong' })).json()).ledgerId, undefined);
   assert.equal((await f.call('sync', { method: 'POST', body, token: f.token })).status, 200);
   assert.equal((await f.call('sync', { method: 'GET', token: f.token })).status, 405);
   assert.equal((await f.call('nope', { token: f.token })).status, 404);
@@ -323,31 +317,19 @@ const setAi = (env: Env, on: boolean) =>
     .run();
 const codes = (r: { body: Body }) => r.body.rejections!.map((x) => x.code);
 
-test('审查 P1-1：AI 关闭时 MCP 写令牌不能经同步 import_ledger 清空账本；同步令牌进不了 /mcp；同步不受 AI 开关影响', async () => {
+test('同步不受 AI 开关影响，外部 /api/mcp 接口不暴露', async () => {
   const f = await fixture();
   const a = await device(f.env);
   await a.push([SUB()]);
   await setAi(f.env, false);
-  const rpc = (token: string) =>
-    worker.fetch(
-      new Request('https://example.test/mcp', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-      }),
-      f.env,
-    );
-  assert.equal((await rpc(f.mcpToken)).status, 403);
-  // 反例：同一 MCP 令牌注册同步并发 import_ledger(objects: []) —— 现在注册就 401，账本不动
-  const body = JSON.stringify({ protocol: 1, installId: 'evil', register: true });
-  assert.equal((await f.call('sync', { method: 'POST', body, token: f.mcpToken })).status, 401);
-  assert.equal((await loadState(f.env)).subscriptions.length, 1);
-  // 同步令牌不是 MCP 令牌：AI 打开时也进不了 /mcp
-  await setAi(f.env, true);
-  assert.equal((await rpc(f.token)).status, 401);
-  assert.equal((await rpc(f.mcpToken)).status, 200);
-  // AI 开关不影响同步
-  await setAi(f.env, false);
+  const mcpRes = await worker.fetch(
+    new Request('https://example.test/api/mcp/tokens', {
+      method: 'GET',
+      headers: { authorization: `Bearer ${f.token}` },
+    }),
+    f.env,
+  );
+  assert.equal(mcpRes.status, 404);
   assert.equal((await f.call('sync', { method: 'POST', body: JSON.stringify({ protocol: 1, installId: 'app', register: true }), token: f.token })).status, 200);
 });
 
@@ -479,10 +461,10 @@ test('审查 P1-2：同步操作是显式白名单；save_subscription 等整条
   const ops = (await (await f.call('hello')).json()).ops as Record<string, unknown>;
   const writes = TOOLS.filter((x) => x.write).map((x) => x.name);
   assert.equal(ops.save_subscription, undefined);
-  // 文件中心的写工具（upload_file、update_file）与尚未接入同步协议的新增写工具（record_resale）不在白名单内
+  // 尚未接入同步协议的整条保存与新增写工具（record_resale）不在白名单内
   assert.deepEqual(
     writes.filter((n) => !ops[n]),
-    ['save_subscription', 'record_resale', 'upload_file', 'update_file'],
+    ['save_subscription', 'record_resale'],
   );
   assert.deepEqual(Object.keys(ops).sort(), [...SYNC_INTENTS, 'noop', 'patch', 'create', 'delete', 'replace', 'set_member', 'fx_fill', 'import_ledger'].sort());
   // 反例：先记一笔付款，再用付款前的快照 save_subscription@1 改名 —— 现在整请求 426，付款仍在
@@ -738,14 +720,10 @@ test('审查 R3 P1-4：白名单逐个归类；修改、删除已有内容的意
     ['add_readings', { ...S, readings: [] }, 'sub/s1', 'expect.readings'],
     ['set_share', { ...S, role: 'owner', seats: 3 }, 'sub/s1', 'expect.share'],
     ['set_share', { ...S, role: 'none' }, 'sub/s1', 'expect.share'],
-    ['set_proxy', { ...S, for_name: 'Fictional' }, 'sub/s1', 'expect.proxy'],
-    ['set_proxy', { ...S, action: 'remove' }, 'sub/s1', 'expect.proxy'],
     ['save_share_member', { ...S, member: 'mb1', fee: 5 }, 'sub/s1', 'expect.member'],
     ['remove_share_member', { ...S, member: 'mb1' }, 'sub/s1', 'expect.member'],
     ['record_receivable', { ...S, member: 'mb1', action: 'update', id: 'r1', amount: 1 }, 'sub/s1', 'expect.record'],
     ['record_receivable', { ...S, member: 'mb1', action: 'delete', id: 'r1' }, 'sub/s1', 'expect.record'],
-    ['record_receivable', { ...S, kind: 'proxy', action: 'update', id: 'r1', amount: 1 }, 'sub/s1', 'expect.record'],
-    ['record_receivable', { ...S, action: 'charged', charge: '2026-02-05', charged_amount: 3 }, 'sub/s1', 'expect.charged'],
     ['record_payment', { ...S, date: '2026-02-05', amount: 1, replace: { date: '2026-02-05', index: 0 } }, 'sub/s1', 'locate'],
     ['delete_payment', { ...S, date: '2026-02-05', index: 0 }, 'sub/s1', 'locate'],
     ['record_transfer', { ...S, date: '2026-02-05', amount: 1, replace: { date: '2026-02-05', index: 0 } }, 'sub/s1', 'locate'],
@@ -793,24 +771,30 @@ test('审查 R3 P1-4：白名单逐个归类；修改、删除已有内容的意
   }
 });
 
-test('审查 R3 P1-4 反例：代付收款 rc1=30，旧设备不带期望改成 10 → invalid；期望不符 expect_failed；相符才改，删除同理', async () => {
+test('审查 R3 P1-4 反例：合租收款 rc1=30，旧设备不带期望改成 10 → invalid；期望不符 expect_failed；相符才改，删除同理', async () => {
   const f = await fixture();
   const a = await device(f.env);
   await a.push([SUB()]);
-  const proxy = await a.push([{ name: 'set_proxy@1', target: 'sub/s1', args: { subscription: 's1', for_name: 'Fictional Friend' }, expect: { proxy: null } }]);
-  assert.deepEqual(proxy.body.rejections, []);
+  const share = await a.push([
+    { name: 'set_share@1', target: 'sub/s1', args: { subscription: 's1', role: 'owner', seats: 2 }, expect: { share: null } },
+    { name: 'save_share_member@1', target: 'sub/s1', args: { subscription: 's1', name: 'Fictional Member', id: 'mb1', fee: 30 } },
+  ]);
+  assert.deepEqual(share.body.rejections, []);
   const rec = await a.push([
-    { name: 'record_receivable@1', target: 'sub/s1', args: { subscription: 's1', kind: 'proxy', id: 'rc1', amount: 30, date: '2026-02-06', count: 1 } },
+    { name: 'record_receivable@1', target: 'sub/s1', args: { subscription: 's1', member: 'mb1', id: 'rc1', amount: 30, date: '2026-02-06', count: 1 } },
   ]);
   assert.deepEqual(rec.body.rejections, []);
   type Receipt = { id: string; amount: number };
-  const receipt = async () => ((await rawSub(f.env)).proxy as { receipts?: Receipt[] } | undefined)?.receipts?.find((x) => x.id === 'rc1');
+  const receipt = async () =>
+    ((await rawSub(f.env)).share as { members?: Array<{ id: string; receipts?: Receipt[] }> } | undefined)?.members
+      ?.find((m) => m.id === 'mb1')
+      ?.receipts?.find((x) => x.id === 'rc1');
   const seen = await receipt();
   assert.equal(seen?.amount, 30);
   const upd = (expect?: unknown) => ({
     name: 'record_receivable@1',
     target: 'sub/s1',
-    args: { subscription: 's1', kind: 'proxy', action: 'update', id: 'rc1', amount: 10 },
+    args: { subscription: 's1', member: 'mb1', action: 'update', id: 'rc1', amount: 10 },
     ...(expect !== undefined ? { expect: { record: expect } } : {}),
   });
   assert.deepEqual(codes(await a.push([upd()])), ['invalid']);
@@ -823,7 +807,7 @@ test('审查 R3 P1-4 反例：代付收款 rc1=30，旧设备不带期望改成 
   const del = (expect: unknown) => ({
     name: 'record_receivable@1',
     target: 'sub/s1',
-    args: { subscription: 's1', kind: 'proxy', action: 'delete', id: 'rc1' },
+    args: { subscription: 's1', member: 'mb1', action: 'delete', id: 'rc1' },
     expect: { record: expect },
   });
   assert.deepEqual(codes(await a.push([del(seen)])), ['expect_failed']);
@@ -965,24 +949,23 @@ test('审查 R3 P1-1：0010 迁移把旧 kv 里的同步令牌搬进新表并删
   assert.equal(await env.DB.prepare("SELECT value FROM kv WHERE key IN ('syncTokens', 'syncTokenUse')").first(), null);
 });
 
-test('审查 R3 收口 P1：record_receivable 的 record / waive 只新建；id 已存在（代付或合租成员下）一律 id_conflict，数据不动', async () => {
+test('审查 R3 收口 P1：record_receivable 的 record / waive 只新建；id 已存在一律 id_conflict，数据不动', async () => {
   const f = await fixture();
   const a = await device(f.env);
   await a.push([SUB()]);
-  assert.deepEqual(
-    (await a.push([{ name: 'set_proxy@1', target: 'sub/s1', args: { subscription: 's1', for_name: 'Fictional Friend' }, expect: { proxy: null } }])).body
-      .rejections,
-    [],
-  );
+  await a.push([
+    { name: 'set_share@1', target: 'sub/s1', args: { subscription: 's1', role: 'owner', seats: 2 }, expect: { share: null } },
+    { name: 'save_share_member@1', target: 'sub/s1', args: { subscription: 's1', name: 'Fictional Member', id: 'mb1', fee: 30 } },
+  ]);
   const R = (extra: Record<string, unknown>) => ({
     name: 'record_receivable@1',
-    args: { subscription: 's1', kind: 'proxy', date: '2026-02-06', count: 1, ...extra },
+    args: { subscription: 's1', member: 'mb1', date: '2026-02-06', count: 1, ...extra },
   });
   assert.deepEqual((await a.push([R({ id: 'rc1', amount: 30 })])).body.rejections, []);
   type Rec = { id: string; amount?: number };
   const recs = async () => {
-    const p = (await rawSub(f.env)).proxy as { receipts?: Rec[]; waivers?: Rec[] };
-    return { receipts: p.receipts ?? [], waivers: p.waivers ?? [] };
+    const m = ((await rawSub(f.env)).share as { members: Array<{ id: string; receipts?: Rec[]; waivers?: Rec[] }> }).members[0];
+    return { receipts: m.receipts ?? [], waivers: m.waivers ?? [] };
   };
   const before = await recs();
   // action × 目标已存在：record（缺省与显式）、waive 都拒绝；新 id 照常新建
@@ -996,17 +979,6 @@ test('审查 R3 收口 P1：record_receivable 的 record / waive 只新建；id 
   }
   assert.deepEqual((await a.push([R({ id: 'rc2', action: 'waive', date: '2026-03-06' })])).body.rejections, []);
   assert.ok((await recs()).waivers.some((x) => x.id === 'rc2'));
-  // 别处的 id（代付下已有）也不能借合租成员 record 新建同 id
-  await a.push([
-    { name: 'set_share@1', target: 'sub/s1', args: { subscription: 's1', role: 'owner', seats: 2 }, expect: { share: null } },
-    { name: 'save_share_member@1', target: 'sub/s1', args: { subscription: 's1', name: 'Fictional Member', id: 'mb1', fee: 5 } },
-  ]);
-  const share = (await rawSub(f.env)).share as { members?: Array<{ id: string }> } | undefined;
-  assert.equal(share?.members?.length, 1);
-  const mid = share!.members![0].id;
-  assert.deepEqual(codes(await a.push([{ name: 'record_receivable@1', args: { subscription: 's1', member: mid, id: 'rc1', date: '2026-02-06', count: 1 } }])), [
-    'id_conflict',
-  ]);
 });
 
 test('审查 M3 P1-1：托管时安装归属首次写入它的主体；别的主体不能冒用进度、吞掉操作或作废它；只读主体不能作废；自部署不填 owner', async () => {

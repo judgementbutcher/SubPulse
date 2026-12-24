@@ -21,7 +21,14 @@ before(async () => {
   env = { DB: openD1(join(dir, 'test.sqlite')) };
   await ensureMigrated(env);
 });
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => {
+  env?.DB?.close?.();
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* Windows SQLite WAL cleanup best-effort */
+  }
+});
 beforeEach(async () => {
   for (const k of ['CALENDS_TELEMETRY', 'DO_NOT_TRACK', 'DEV_BYPASS_AUTH']) delete env[k];
   await env.DB.prepare("DELETE FROM kv WHERE key IN ('telemetry', 'telemetryCounts')").run();

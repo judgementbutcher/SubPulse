@@ -1,0 +1,31 @@
+/* 图片：点按放大、拖动平移；未放大时竖向滑动仍交给弹窗滚动 */
+.fp-zoom {
+  cursor: zoom-in;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fp-zoom.zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+.fp-zoom.dragging {
+  cursor: grabbing;
+}
+.fp-zoom:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.fp-zoom img {
+  transform-origin: center;
+  transition: transform var(--duration) var(--ease);
+  will-change: transform;
+}
+.fp-zoom.dragging img {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-zoom img {
+    transition: none;
+  }
+}

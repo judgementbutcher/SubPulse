@@ -19,18 +19,14 @@ function stylesFrom(entry) {
       visit(resolve(dirname(file), m[1]));
   };
   visit(join(SRC, entry));
-  return [...seen].filter((f) => f.endsWith('.css'));
+  return [...seen].filter((f) => f.endsWith('.css')).map((f) => f.replace(/\\/g, '/'));
 }
 
-test('应用静态用到的视图样式与 styles.css 打进同一个文件，公开页不受牵连', () => {
+test('应用静态用到的视图样式与 styles.css 打进同一个文件', () => {
   const source = /const APP_STYLES = \/(.+)\/;/.exec(readFileSync(new URL('../app/vite.config.ts', import.meta.url), 'utf8'));
   const grouped = new RegExp(source[1]);
   const app = stylesFrom('app.tsx');
   assert.ok(app.some((f) => f.endsWith('/styles.css')));
   const loose = app.filter((f) => (f.includes('/views/') || /\/(heroui|styles)\.css$/.test(f)) && !grouped.test(f));
   assert.deepEqual(loose, []);
-  assert.deepEqual(
-    stylesFrom('public/main.tsx').filter((f) => grouped.test(f)),
-    [],
-  );
 });

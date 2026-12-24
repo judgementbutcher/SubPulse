@@ -568,9 +568,9 @@ test('自定义 Webhook 有静态资源绑定时同时提供 inlineHtml 与 CID 
   assert.ok(payload.html.includes(`${site}/mail/ai/claude.png`));
   assert.ok(payload.html.includes(`${site}/brands/netflix.webp`));
   // inlineHtml 把所有站内资源改写成 cid:，并保留公网外链图片
-  assert.ok(payload.inlineHtml.includes('src="cid:calends-logo@calends"'));
-  assert.ok(payload.inlineHtml.includes('src="cid:mail-ai-claude@calends"'));
-  assert.ok(payload.inlineHtml.includes('src="cid:brands-netflix@calends"'));
+  assert.ok(payload.inlineHtml.includes('src="cid:subpulse-logo@subpulse"'));
+  assert.ok(payload.inlineHtml.includes('src="cid:mail-ai-claude@subpulse"'));
+  assert.ok(payload.inlineHtml.includes('src="cid:brands-netflix@subpulse"'));
   assert.ok(payload.inlineHtml.includes('src="https://cdn.example.test/ext.png"'));
   assert.ok(!payload.inlineHtml.includes(`src="${site}/`));
   // attachments 与 inlineHtml 里的 cid 一一对应
@@ -616,9 +616,9 @@ test('email 渠道：声明 supportsInlineAttachments 时自动传 CID 附件；
     digest,
   );
   assert.equal(sent.length, 1);
-  assert.ok(sent[0].html.includes('src="cid:calends-logo@calends"'));
+  assert.ok(sent[0].html.includes('src="cid:subpulse-logo@subpulse"'));
   assert.equal(sent[0].attachments?.length, 1);
-  assert.equal(sent[0].attachments?.[0].contentId, 'calends-logo@calends');
+  assert.equal(sent[0].attachments?.[0].contentId, 'subpulse-logo@subpulse');
   assert.equal(sent[0].attachments?.[0].disposition, 'inline');
   assert.equal(sent[0].attachments?.[0].type, 'image/png');
 

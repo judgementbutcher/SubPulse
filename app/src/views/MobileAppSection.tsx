@@ -2,7 +2,7 @@ import './mobile-app-showcase.css';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { encode } from 'uqr';
 import { localTime } from '../../../shared/format.ts';
-import { locale, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/i18n.ts';
 import { base } from '../base.ts';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Icon } from '../components/icons.tsx';
@@ -160,10 +160,7 @@ export function CalendsAppIcon({ size = 48 }: { size?: number }) {
 }
 
 /** 官网下载页，按界面语言跳到对应语言版本；简体中文在根路径 */
-export const appsPageUrl = () => {
-  const loc = locale().toLowerCase();
-  return `https://calends.date${loc === 'zh-cn' ? '' : `/${loc === 'en-au' ? 'en' : loc}`}/apps/`;
-};
+export const appsPageUrl = () => 'https://github.com/judgementbutcher/SubPulse/releases';
 
 function AppsLink() {
   return (
@@ -537,7 +534,7 @@ export function PairSheet({
   }, [code]);
   const secs = Math.ceil(left / 1000);
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  const url = pair ? `calends://connect?server=${encodeURIComponent(server)}&code=${encodeURIComponent(pair.code)}` : '';
+  const url = pair ? `subpulse://connect?server=${encodeURIComponent(server)}&code=${encodeURIComponent(pair.code)}` : '';
   return (
     <Sheet
       narrow

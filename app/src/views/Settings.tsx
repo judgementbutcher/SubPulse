@@ -12,19 +12,16 @@ import { AutoBackupCell, UnlockSheet } from './AutoBackup.tsx';
 import { isEncryptedBackup, type EncryptedBackup } from '../../../shared/backup-crypto.ts';
 import { avatarOf, REMIND_DAYS, type AppState } from '../../../shared/types.ts';
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
-import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { Icon } from '../components/icons.tsx';
 import { ask, LoadFailed, Sheet } from '../components/overlays.tsx';
 import { ClearablePreview, LinkInput, Toggle } from '../components/inputs.tsx';
 import { adoptRestored, api, logout, refreshFx, rotateIcs, saveSettings, saveSub, syncFx } from '../store.ts';
-import { backupFilesUrl, putBlobs, readBackupZip } from '../files.ts';
 import { copyText, run, toast } from '../toast.ts';
 import { compressSiteAvatar } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
 import { MethodPicker } from '../components/MethodPicker.tsx';
 import { ChannelsGroup } from './Channels.tsx';
-import { usePlugins } from '../plugins/runtime.ts';
-import { orderedModules, pluginNav, type ModuleDef } from '../registry.ts';
+import { orderedModules, type ModuleDef } from '../registry.ts';
 import { SecurityGroup } from './Security.tsx';
 import { EyeOff } from '../components/ui-icons.tsx';
 import {
@@ -39,8 +36,6 @@ import {
 } from './MobileAppSection.tsx';
 import { CategoriesGroup } from './Categories.tsx';
 import { usePref } from '../prefs.ts';
-import { PublicSubsSheet, publicCandidates } from './PublicSubs.tsx';
-import { go } from '../router.ts';
 import { LOCALES, intlLocale, isLocale, locale, t } from '../../../shared/i18n.ts';
 import { FlagBox } from '../components/marks.tsx';
 import { timeZones } from '../timezones.ts';
@@ -166,12 +161,9 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
   const [preview, setPreview] = useState<Preview | null>(null);
   const [name, setName] = useState(s.displayName);
   const [ics, setIcs] = useState(false);
-  const [pubSubs, setPubSubs] = useState(false);
   const [importing, setImporting] = useState<ImportSource | null>(null);
   const [reading, setReading] = useState(false);
   const [sendLog, setSendLog] = useState(false);
-  const pluginSnap = usePlugins();
-  const installedPlugins = pluginSnap.plugins;
   const apps = useSyncTokens(!state.readonly);
   const [appsDock, setAppsDock] = usePref<AppDock>('apps-dock', 'top', isAppDock);
   const appPosition = appEntryPosition(apps, appsDock, state.readonly);
@@ -216,7 +208,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
   const pickImport = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.csv,.zip,.db,.sqlite,text/csv,application/zip';
+    input.accept = '.csv,text/csv';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
@@ -240,18 +232,14 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
     methods: number;
     exportedAt?: string;
     version: number;
-    /** 「备份（含文件）」ZIP 里的文件内容，恢复 JSON 后逐个补回 */
-    blobs?: Map<string, Uint8Array>;
-    /** 备份里的文件条数（v4 起有） */
-    files: number;
   } | null>(null);
   // 自动备份上传的是加密文件：先要口令在浏览器里解开
   const [locked, setLocked] = useState<EncryptedBackup | null>(null);
-  const onJson = (text: string, blobs?: Map<string, Uint8Array>) => {
+  const onJson = (text: string) => {
     try {
       const raw = JSON.parse(text) as unknown;
       if (isEncryptedBackup(raw)) return setLocked(raw);
-      const j = raw as { subscriptions?: unknown[]; methods?: unknown[]; files?: unknown[]; exportedAt?: string; version?: number };
+      const j = raw as { subscriptions?: unknown[]; methods?: unknown[]; exportedAt?: string; version?: number };
       if (!Array.isArray(j.subscriptions)) throw new Error();
       setRestoring({
         raw: j,
@@ -259,29 +247,21 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
         methods: j.methods?.length ?? 0,
         exportedAt: j.exportedAt,
         version: j.version ?? 1,
-        blobs,
-        files: j.files?.length ?? 0,
       });
     } catch {
       toast(t('settings.toast.badBackup'), 'error');
     }
   };
 
-  // 恢复入口收 JSON 备份，也收「备份（含文件）」的 ZIP
+  // 恢复入口收 JSON 备份
   const pickRestore = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.json,.zip,application/json,application/zip';
+    input.accept = '.json,application/json';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
-      if (!/\.zip$/i.test(file.name) && file.type !== 'application/zip') return onJson(await file.text());
-      try {
-        const { json, blobs } = await readBackupZip(file);
-        onJson(json, blobs);
-      } catch {
-        toast(t('settings.toast.badBackup'), 'error');
-      }
+      onJson(await file.text());
     };
     input.click();
   };
@@ -399,26 +379,6 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           <VersionCells />
         </Group>
 
-        {!state.readonly && (
-          <Group title={t('plugins.title')}>
-            {installedPlugins.map((p) => {
-              // 异常（文件缺失、出错）只在副标题说一次，右侧不再重复
-              const abnormal = p.status === 'missing_assets' || p.status === 'error';
-              return (
-                <Cell
-                  key={p.id}
-                  label={p.manifest.name}
-                  sub={abnormal ? t(`plugins.status.${p.status}`) : undefined}
-                  onClick={() => go(`settings/plugins?plugin=${encodeURIComponent(p.id)}`)}
-                >
-                  {!abnormal && <span className={p.status === 'enabled' ? undefined : 'soft'}>{t(`plugins.status.${p.status}`)}</span>}
-                </Cell>
-              );
-            })}
-            <Cell label={<span style={{ color: 'var(--accent)' }}>{t('plugins.browse')}</span>} onClick={() => go('settings/plugins')} />
-          </Group>
-        )}
-
         <Group title={t('settings.sidebar.title')}>
           {/* 模块顺序：拖动把手调整，侧边栏跟着变；能隐藏的右边有开关 */}
           <DndContext
@@ -446,22 +406,6 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
               ))}
             </SortableContext>
           </DndContext>
-          {/* 启用中的插件独立页：与核心模块共用 hiddenNav，可随时在侧栏隐藏（仍可从插件卡片或 ⌘K 打开） */}
-          {pluginNav(pluginSnap).map(({ path, label }) => {
-            const shown = !(s.hiddenNav ?? []).includes(path);
-            return (
-              <Cell key={path} label={label}>
-                <Toggle
-                  label={label}
-                  checked={shown}
-                  onChange={(v) => {
-                    const rest = (s.hiddenNav ?? []).filter((x) => x !== path);
-                    void run(() => saveSettings({ hiddenNav: v ? rest : [...rest, path] }));
-                  }}
-                />
-              </Cell>
-            );
-          })}
           {/* 即将扣款在侧边栏最下面，这里也放在最后 */}
           <Cell label={t('settings.sidebar.upcoming')}>
             <Toggle
@@ -601,32 +545,6 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           )}
         </Group>
 
-        <Group title={t('settings.open.public')}>
-          <Cell label={t('settings.publicPage.access')} sub={s.publicView ? `${location.origin}${base('/public')}` : undefined}>
-            <Toggle
-              label={t('settings.publicPage.access')}
-              checked={s.publicView}
-              onChange={(v) => run(() => saveSettings({ publicView: v }), v ? t('settings.open.publicOn') : t('settings.open.publicOff'))}
-            />
-          </Cell>
-          <Cell label={t('settings.publicPage.title')} onClick={() => go('settings/public')} />
-          {s.publicView && (
-            <Cell label={t('settings.open.publicSubs')} onClick={() => setPubSubs(true)}>
-              {(() => {
-                const all = publicCandidates(state, today);
-                const hidden = new Set(s.publicHidden ?? []);
-                return `${all.filter((x) => !hidden.has(x.id)).length} / ${all.length}`;
-              })()}
-            </Cell>
-          )}
-          {s.publicView && (
-            <Cell
-              label={<span style={{ color: 'var(--accent)' }}>{t('settings.open.previewPublic')}</span>}
-              onClick={() => window.open(base('/public'), '_blank')}
-            />
-          )}
-        </Group>
-
         <Group
           title={t('settings.open.title')}
           action={
@@ -640,16 +558,6 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           <Cell label={t('settings.open.ics')} onClick={() => setIcs(true)}>
             {s.icsToken ? t('settings.open.on') : t('settings.open.off')}
           </Cell>
-          <Cell label={t('settings.open.ai')}>
-            <Toggle
-              label={t('settings.open.ai')}
-              checked={s.aiEnabled !== false}
-              onChange={(v) => run(() => saveSettings({ aiEnabled: v }), v ? t('settings.open.aiOn') : t('settings.open.aiOff'))}
-            />
-          </Cell>
-          {s.aiEnabled !== false && (
-            <Cell label={<span style={{ color: 'var(--accent)' }}>{t('settings.open.manageAi')}</span>} onClick={() => go('connect')} />
-          )}
         </Group>
 
         {!state.readonly && <SecurityGroup state={state} />}
@@ -663,7 +571,6 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           <Cell label={t('settings.data.restore')} onClick={pickRestore} />
           <Cell label={t('settings.data.exportCsv')} onClick={exportCsv} />
           <Cell label={t('settings.data.backup')} onClick={() => (location.href = base('/api/backup'))} />
-          {state.filesEnabled !== false && !!state.files?.length && <Cell label={t('files.backup')} onClick={() => (location.href = backupFilesUrl())} />}
           {!state.readonly && <AutoBackupCell timezone={s.timezone} />}
         </Group>
 
@@ -709,10 +616,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
                       body: JSON.stringify(restoring.raw),
                     });
                     adoptRestored(r.state);
-                    // 文件内容在账本恢复之后补回：服务端只收新元数据里引用到的
-                    const lost = restoring.blobs?.size ? await putBlobs(restoring.blobs) : 0;
                     setRestoring(null);
-                    if (lost) toast(t('files.failed', { count: lost }), 'error');
                     return r;
                   }, t('settings.restore.done'))
                 }
@@ -725,7 +629,6 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           <Group foot={t('settings.restore.warning')}>
             <Cell label={t('settings.restore.subs')}>{t('settings.restore.count', { count: restoring.subs })}</Cell>
             <Cell label={t('settings.restore.methods')}>{t('settings.restore.count', { count: restoring.methods })}</Cell>
-            {restoring.files > 0 && <Cell label={t('files.card')}>{t('settings.restore.count', { count: restoring.files })}</Cell>}
             {restoring.exportedAt && <Cell label={t('settings.restore.time')}>{localTime(restoring.exportedAt, state.settings.timezone)}</Cell>}
             {restoring.version < 2 && <Cell label={t('settings.restore.format')}>{t('settings.restore.legacy')}</Cell>}
           </Group>
@@ -745,7 +648,6 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
         </Sheet>
       )}
       {ics && <IcsSheet state={state} onClose={() => setIcs(false)} />}
-      {pubSubs && <PublicSubsSheet state={state} today={today} onClose={() => setPubSubs(false)} />}
       {importing && <ImportSheet source={importing} state={state} today={today} onClose={() => setImporting(null)} />}
     </>
   );
@@ -803,9 +705,7 @@ function VersionCells() {
     <span style={{ color: 'var(--accent)' }}>{t('settings.update.check')}</span>
   );
   const [sheet, setSheet] = useState(false);
-  const [cfSheet, setCfSheet] = useState(false);
-  const canOpenSheet = Boolean(update || active || rolledBack || lastFailed || updater?.cf?.previousVersionId);
-  // 面板开着时既没有新版也没有进行中/异常/可回滚状态才自动关闭
+  const canOpenSheet = Boolean(update || active || rolledBack || lastFailed);
   useEffect(() => {
     if (!canOpenSheet) setSheet(false);
   }, [canOpenSheet]);
@@ -845,153 +745,19 @@ function VersionCells() {
           status
         )}
       </Cell>
-      {updater?.runtime === 'cloudflare' && updater.reason !== 'base_path_unsupported' && (
-        <Cell label={t('settings.update.cfConfig')} onClick={() => setCfSheet(true)}>
-          <span className={updater.cf?.configured ? 'badge' : 'muted'}>
-            {t(updater.cf?.configured ? 'settings.update.cfConfigured' : 'settings.update.cfNotConfigured')}
-          </span>
-        </Cell>
-      )}
       {updater?.supported && (
         <Cell label={t('settings.update.auto')}>
           <Toggle checked={updater.autoUpdate} disabled={savingAuto || active} onChange={(v) => void toggleAuto(v)} label={t('settings.update.auto')} />
         </Cell>
       )}
       {sheet && canOpenSheet && (
-        <UpgradeSheet
-          release={update}
-          updater={updater}
-          onUpdaterChange={setUpdater}
-          onOpenCfConfig={() => {
-            setSheet(false);
-            setCfSheet(true);
-          }}
-          onClose={() => setSheet(false)}
-        />
-      )}
-      {cfSheet && updater?.runtime === 'cloudflare' && (
-        <CfUpdaterConfigSheet updater={updater} onUpdaterChange={setUpdater} onClose={() => setCfSheet(false)} />
+        <UpgradeSheet release={update} updater={updater} onUpdaterChange={setUpdater} onClose={() => setSheet(false)} />
       )}
     </>
   );
 }
 
-function CfUpdaterConfigSheet({
-  updater,
-  onUpdaterChange,
-  onClose,
-}: {
-  updater: UpdateStatusResponse;
-  onUpdaterChange: (next: UpdateStatusResponse) => void;
-  onClose: () => void;
-}) {
-  const cf = updater.cf;
-  const [accountId, setAccountId] = useState(cf?.accountId ?? '');
-  const [scriptName, setScriptName] = useState(cf?.scriptName || 'calends');
-  const [token, setToken] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      const next = await api<UpdateStatusResponse>('/api/update/cf-config', {
-        method: 'PUT',
-        body: JSON.stringify({ accountId: accountId.trim(), scriptName: scriptName.trim(), token: token.trim() || undefined }),
-      });
-      onUpdaterChange(next);
-      toast(t('settings.update.cfSaved'));
-      onClose();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const clear = async () => {
-    setSaving(true);
-    try {
-      const next = await api<UpdateStatusResponse>('/api/update/cf-config', { method: 'DELETE' });
-      onUpdaterChange(next);
-      toast(t('settings.update.cfCleared'));
-      onClose();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const fieldProps = { autoComplete: 'off', autoCapitalize: 'off', spellCheck: false } as const;
-
-  const foot = (
-    <>
-      {cf?.configured && (
-        <ConfirmButton disabled={saving} onConfirm={() => void clear()}>
-          {t('settings.update.cfClear')}
-        </ConfirmButton>
-      )}
-      <span className="grow" />
-      <button
-        type="button"
-        className="btn primary"
-        disabled={saving || !accountId.trim() || !scriptName.trim() || (!token.trim() && !cf?.hasToken)}
-        onClick={() => void save()}
-      >
-        {t('settings.update.cfSave')}
-      </button>
-    </>
-  );
-
-  return (
-    <Sheet narrow title={t('settings.update.cfTitle')} onClose={onClose} foot={foot}>
-      <div className="stack upgrade">
-        <Group
-          foot={
-            <>
-              {t('settings.update.cfHint')}{' '}
-              <a href={upgradeDocs('#cloudflare')} target="_blank" rel="noopener noreferrer">
-                {t('settings.update.guide')}
-                <Icon name="external" size={12} />
-              </a>
-            </>
-          }
-        >
-          <Cell label={t('settings.update.cfAccountId')}>
-            <input
-              {...fieldProps}
-              aria-label={t('settings.update.cfAccountId')}
-              value={accountId}
-              placeholder="32-hex Account ID"
-              onChange={(e) => setAccountId(e.target.value)}
-            />
-          </Cell>
-          <Cell label={t('settings.update.cfScriptName')}>
-            <input
-              {...fieldProps}
-              aria-label={t('settings.update.cfScriptName')}
-              value={scriptName}
-              placeholder="calends"
-              onChange={(e) => setScriptName(e.target.value)}
-            />
-          </Cell>
-          <Cell label={t('settings.update.cfToken')}>
-            <input
-              type="password"
-              autoComplete="new-password"
-              aria-label={t('settings.update.cfToken')}
-              value={token}
-              placeholder={cf?.hasToken ? t('settings.update.cfTokenKept') : 'Cloudflare API Token'}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </Cell>
-        </Group>
-      </div>
-    </Sheet>
-  );
-}
-
-/** 只有一行安装的升级命令是确定的；Docker（compose、docker run、固定标签、源码构建）和 Cloudflare 做法不一，只给文档 */
+/** 只有一行安装的升级命令是确定的；Docker 和 Cloudflare 做法不一，只给文档 */
 const UPGRADE_COMMANDS: Record<string, string> = {
   installer: 'curl -fsSL https://calends.date/install.sh | sudo bash',
 };
@@ -1026,13 +792,11 @@ function UpgradeSheet({
   release,
   updater,
   onUpdaterChange,
-  onOpenCfConfig,
   onClose,
 }: {
   release?: ReleaseInfo;
   updater: UpdateStatusResponse | null;
   onUpdaterChange: (next: UpdateStatusResponse) => void;
-  onOpenCfConfig?: () => void;
   onClose: () => void;
 }) {
   const [info, setInfo] = useState<UpdateStatusResponse | null>(updater);
@@ -1041,8 +805,6 @@ function UpgradeSheet({
   const [reconnecting, setReconnecting] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [cfStepError, setCfStepError] = useState(false);
-  const cfDrivingRef = useRef(false);
   const mountedRef = useRef(true);
   const u = useUpdateState();
 
@@ -1084,7 +846,6 @@ function UpgradeSheet({
   const liveState = localState;
   const targetVersion = liveState?.targetVersion || release?.version;
   const inProgress = Boolean(pendingId || isUpdateActive(liveState?.phase));
-  const isCloudflare = info?.runtime === 'cloudflare';
 
   const triggerReload = () => {
     setReloading(true);
@@ -1099,78 +860,9 @@ function UpgradeSheet({
     setTimeout(() => window.location.reload(), 800);
   };
 
-  const reconcileUpdateStatus = async (): Promise<UpdateStatusResponse | null> => {
-    const fresh = await api<UpdateStatusResponse>('/api/update').catch(() => null);
-    if (fresh && mountedRef.current) {
-      setInfo(fresh);
-      setLocalState(fresh.state);
-      onUpdaterChange(fresh);
-    }
-    return fresh;
-  };
-
-  // Cloudflare 分步推进：每次 POST /api/update/step 只上传一小批变更静态资源或切流，兼容 Free Plan 10ms CPU 限制
-  const driveCfSteps = async () => {
-    if (cfDrivingRef.current) return;
-    cfDrivingRef.current = true;
-    setCfStepError(false);
-    try {
-      for (let i = 0; i < 120; i++) {
-        if (!mountedRef.current) return;
-        let stepped: { ok: boolean; state: UpdateStateRecord; done: boolean; stepPending: boolean };
-        try {
-          stepped = await api<{ ok: boolean; state: UpdateStateRecord; done: boolean; stepPending: boolean }>('/api/update/step', {
-            method: 'POST',
-          });
-        } catch (stepErr) {
-          if ((stepErr as { status?: number })?.status === 409) {
-            await new Promise((r) => setTimeout(r, 1500));
-            continue;
-          }
-          throw stepErr;
-        }
-        if (!mountedRef.current) return;
-        setLocalState(stepped.state);
-        if (stepped.done || !stepped.stepPending) {
-          await reconcileUpdateStatus();
-          if (!mountedRef.current) return;
-          if (stepped.state.phase === 'succeeded') {
-            triggerReload();
-          } else {
-            setPendingId(null);
-          }
-          return;
-        }
-      }
-      const fresh = await reconcileUpdateStatus();
-      if (!mountedRef.current) return;
-      setPendingId(null);
-      if (fresh?.stepPending) setCfStepError(true);
-    } catch (e) {
-      const fresh = await reconcileUpdateStatus();
-      if (!mountedRef.current) return;
-      setPendingId(null);
-      if (fresh?.state?.phase === 'succeeded') {
-        triggerReload();
-        return;
-      }
-      if (fresh?.stepPending) setCfStepError(true);
-      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
-    } finally {
-      cfDrivingRef.current = false;
-    }
-  };
-
-  // 重开面板或浏览器刷新后，若 Cloudflare 服务端仍有未完成的更新会话则自动续传分步上传与切流
+  // Docker 容器更新进行中时轮询 /api/update：服务重启期间容忍断连与 502/503，确认新版本上线后刷新 SW 并重载
   useEffect(() => {
-    if (!info?.supported || !isCloudflare || !info.stepPending || reloading || cfStepError || cfDrivingRef.current) return;
-    if (info.state?.requestId) setPendingId(info.state.requestId);
-    void driveCfSteps();
-  }, [info?.supported, isCloudflare, info?.stepPending, info?.state?.requestId, reloading, cfStepError]);
-
-  // 非 Cloudflare（systemd / Docker）更新进行中时轮询 /api/update：服务重启期间容忍断连与 502/503，确认新版本上线后刷新 SW 并重载
-  useEffect(() => {
-    if (!info?.supported || isCloudflare || !inProgress || reloading) return;
+    if (!info?.supported || !inProgress || reloading) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
@@ -1207,7 +899,7 @@ function UpgradeSheet({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [info?.supported, isCloudflare, inProgress, reloading, pendingId, targetVersion, onUpdaterChange]);
+  }, [info?.supported, inProgress, reloading, pendingId, targetVersion, onUpdaterChange]);
 
   const startUpgrade = async () => {
     if (!release || starting || inProgress) return;
@@ -1215,43 +907,15 @@ function UpgradeSheet({
     if (!ok) return;
     setStarting(true);
     try {
-      const res = await api<{ ok: boolean; requestId: string; state: UpdateStateRecord; done?: boolean; stepPending?: boolean }>('/api/update/start', {
+      const res = await api<{ ok: boolean; requestId: string; state: UpdateStateRecord }>('/api/update/start', {
         method: 'POST',
         body: JSON.stringify({ targetVersion: release.version }),
       });
       setPendingId(res.requestId);
       setLocalState(res.state);
       setReconnecting(false);
-      if (isCloudflare && res.stepPending) {
-        await driveCfSteps();
-      }
     } catch (e) {
-      if (isCloudflare) await reconcileUpdateStatus();
       setPendingId(null);
-      toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const resumeCfUpgrade = async () => {
-    if (!isCloudflare || !info?.stepPending || cfDrivingRef.current) return;
-    if (info.state?.requestId) setPendingId(info.state.requestId);
-    await driveCfSteps();
-  };
-
-  const rollbackCf = async () => {
-    const prevVer = info?.cf?.previousVersion || 'previous';
-    const ok = await ask(() => t('settings.update.rollbackConfirm', { version: prevVer }), {
-      ok: () => t('settings.update.rollbackNow', { version: prevVer }),
-    });
-    if (!ok) return;
-    setStarting(true);
-    try {
-      await api('/api/update/rollback', { method: 'POST' });
-      toast(t('settings.update.rollbackDone', { version: prevVer }));
-      triggerReload();
-    } catch (e) {
       toast(e instanceof Error ? e.message : t('settings.update.updateFailed'), 'error');
     } finally {
       setStarting(false);
@@ -1269,29 +933,15 @@ function UpgradeSheet({
   );
   const phaseKey = liveState?.phase ? PHASE_KEYS[liveState.phase] : undefined;
   const phaseText = reconnecting ? t('settings.update.reconnecting') : phaseKey ? t(phaseKey, { version: targetVersion ?? '' }) : t('settings.update.updating');
-  const manifestReady = isCloudflare ? release?.cfManifestReady : release?.manifestReady;
+  const manifestReady = release?.manifestReady;
   const localizedNotes = notesForLocale(release, locale());
   const waitingManifest = supported && manifestReady === false && !inProgress && !reloading;
-  const canRollbackCf = Boolean(isCloudflare && supported && info?.cf?.previousVersionId && !inProgress && !reloading);
-  const canResumeCf = Boolean(isCloudflare && supported && info?.stepPending && cfStepError && !reloading);
 
-  const foot = canResumeCf ? (
-    <>
-      <span className="grow" />
-      <button type="button" className="btn primary" disabled={starting} onClick={() => void resumeCfUpgrade()}>
-        {t('settings.update.installNow', { version: targetVersion ?? APP_VERSION })}
-      </button>
-    </>
-  ) : supported && !inProgress && !reloading && (release || canRollbackCf) ? (
-    <>
-      {canRollbackCf && (
-        <button type="button" className="btn" disabled={starting} onClick={() => void rollbackCf()}>
-          {t('settings.update.rollbackNow', { version: info?.cf?.previousVersion || 'previous' })}
-        </button>
-      )}
-      <span className="grow" />
-      {release &&
-        (waitingManifest ? (
+  const foot =
+    supported && !inProgress && !reloading && release ? (
+      <>
+        <span className="grow" />
+        {waitingManifest ? (
           <button type="button" className="btn" disabled={u.checking} onClick={() => void checkUpdateNow()}>
             {t('settings.update.recheck')}
           </button>
@@ -1299,16 +949,9 @@ function UpgradeSheet({
           <button type="button" className="btn primary" disabled={starting} onClick={() => void startUpgrade()}>
             {t('settings.update.installNow', { version: release.version })}
           </button>
-        ))}
-    </>
-  ) : !supported && info?.reason === 'cf_not_configured' && onOpenCfConfig ? (
-    <>
-      <span className="grow" />
-      <button type="button" className="btn primary" onClick={onOpenCfConfig}>
-        {t('settings.update.cfOpenConfig')}
-      </button>
-    </>
-  ) : undefined;
+        )}
+      </>
+    ) : undefined;
 
   return (
     <Sheet title={t('settings.update.title', { version: targetVersion ?? APP_VERSION })} onClose={onClose} foot={foot}>

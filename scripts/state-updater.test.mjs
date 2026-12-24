@@ -2,6 +2,7 @@
 // 插件配置里先填服务器地址、再填密钥就是这样崩的：事件里的值必须先取出来，再交给更新函数。
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 /** 找出 setXxx((prev) => …) 里直接读 currentTarget 的位置（行号） */
@@ -23,8 +24,8 @@ function lateReads(source) {
 test('state updaters never read event.currentTarget', () => {
   assert.deepEqual(lateReads('onChange={(e) =>\n setSecrets((s) => ({ ...s, [k]: e.currentTarget.value }))}'), [2]);
   assert.deepEqual(lateReads('onChange={(e) => setName(e.currentTarget.value)}'), []);
-  const files = globSync('app/src/**/*.{ts,tsx}', { cwd: new URL('..', import.meta.url).pathname });
+  const files = globSync('app/src/**/*.{ts,tsx}', { cwd: fileURLToPath(new URL('..', import.meta.url)) });
   assert.ok(files.length > 50);
-  const found = files.flatMap((f) => lateReads(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).map((l) => `${f}:${l}`));
+  const found = files.flatMap((f) => lateReads(readFileSync(new URL(`../${f.replace(/\\/g, '/')}`, import.meta.url), 'utf8')).map((l) => `${f}:${l}`));
   assert.deepEqual(found, []);
 });

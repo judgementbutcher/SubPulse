@@ -230,7 +230,7 @@ export function emailAssetPaths(d: Digest): string[] {
 function cidForAsset(path: string, used: Set<string>): string {
   const base =
     path === EMAIL_LOGO_ASSET
-      ? 'calends-logo'
+      ? 'subpulse-logo'
       : path
           .replace(/^\/+/, '')
           .replace(/[?#].*$/, '')
@@ -238,8 +238,8 @@ function cidForAsset(path: string, used: Set<string>): string {
           .toLowerCase()
           .replace(/[^a-z0-9-]+/g, '-')
           .replace(/^-+|-+$/g, '') || 'image';
-  let id = `${base}@calends`;
-  for (let n = 2; used.has(id); n++) id = `${base}-${n}@calends`;
+  let id = `${base}@subpulse`;
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}@subpulse`;
   used.add(id);
   return id;
 }

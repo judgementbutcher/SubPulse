@@ -19,7 +19,6 @@ import {
 } from './billing.ts';
 import { cancelAtEnd, reactivate, resume, savePayment, statusChangeError, stopSubscription, switchPlan } from './phases.ts';
 import { cancelSavings, events, insights, prepaidValue, stopLosses, yearReview } from './metrics.ts';
-import { maskForPublic } from './mask.ts';
 import { chargeValue } from './fx.ts';
 import { flatten, TRANSLATED_LOCALES, setLocale, t } from './i18n.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
@@ -326,20 +325,6 @@ test('停用后新阶段保留原始停止、退款和并行阶段的截止日',
   assert.equal(phaseSubs(refund)[0].payments!.at(-1)!.amount, -2);
   assert.equal(stopSummary(phaseSubs(refund)[0])!.refunded, 8);
   assert.equal(currentPhase(refund, '2026-11-12').currency, 'EUR');
-});
-
-test('公开页保留已停用状态，顶层与历史阶段均不下发原因或退款', () => {
-  const stopped = stopSubscription(base(), today, 'terminate', today, 'PRIVATE ABUSE', { amount: 6, settled: { amount: 40, currency: 'CNY' } });
-  for (const original of [stopped, resume(stopped, '2026-11-01', { price: 10, currency: 'USD', cycle: { unit: 'month', every: 1 } })]) {
-    const exposed = maskForPublic(state(original));
-    assert.ok(!JSON.stringify(exposed).includes('PRIVATE ABUSE'));
-    assert.ok(!JSON.stringify(exposed).includes('refund'));
-    for (const p of phaseSubs(exposed.subscriptions[0])) {
-      assert.equal(p.stop?.reason, undefined);
-      assert.ok(!p.payments?.some((pay) => pay.kind === 'refund'));
-    }
-  }
-  assert.equal(effectiveStatus(maskForPublic(state(stopped)).subscriptions[0], today), 'terminated');
 });
 
 test('subError 覆盖非法 stop、账期与退款，退款累计包含已有记录', () => {
@@ -717,7 +702,7 @@ test('MCP 新阶段重新订阅保留终止原因，退款可显式记入旧阶�
   }
 });
 
-test('API 编辑器保存复用停止与退款校验、禁止恢复停用订阅，公开 API 脱敏', async () => {
+test('API 编辑器保存复用停止与退款校验、禁止恢复停用订阅', async () => {
   const { registerHooks } = await import('node:module');
   const hook = registerHooks({
     load(url, ctx, next) {
@@ -757,12 +742,6 @@ test('API 编辑器保存复用停止与退款校验、禁止恢复停用订阅�
     assert.equal((await response.json()).error, t('mcp.error.stopBeforeStart'));
     const resubscribed = resume(s, addDays(now, 1), { price: 20, currency: 'USD', cycle: { unit: 'month', every: 1 } });
     assert.equal((await request(resubscribed)).status, 200);
-    const publicResponse = await worker.fetch(new Request('http://localhost/api/public'), { ...f.ctx.env, DEV_BYPASS_AUTH: '1' });
-    assert.equal(publicResponse.status, 200);
-    const publicText = await publicResponse.text();
-    assert.ok(!publicText.includes('PRIVATE'));
-    assert.ok(!publicText.includes('refund'));
-    assert.ok(publicText.includes('terminate'));
   } finally {
     f.db.close();
     hook.deregister();
@@ -1105,64 +1084,28 @@ describe('MCP 合租统一收款与首期', () => {
     }
   });
 
-  test('Worker /mcp：无令牌拒绝，只读隐藏且拒绝全部写工具，读写预览和默认收款可执行', async () => {
-    const { registerHooks } = await import('node:module');
-    const hook = registerHooks({
-      load(url, ctx, next) {
-        if (url.endsWith('.json')) return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')}`, shortCircuit: true };
-        return next(url, ctx);
-      },
-    });
-    const { default: worker } = await import('../worker/index.ts');
-    const { createToken } = await import('../worker/ai/mcp.ts');
+  test('合租工具直调支持首期按天折算与默认金额收款', async () => {
     const f = fixture(owned());
-    f.db.exec('CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY, name TEXT UNIQUE)');
-    for (const m of MIGRATIONS) f.db.prepare('INSERT INTO d1_migrations (name) VALUES (?)').run(m.name);
-    const rpc = async (token: string, method: string, params: Record<string, unknown> = {}) => {
-      const response = await worker.fetch(
-        new Request('http://localhost/mcp', {
-          method: 'POST',
-          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        }),
-        f.ctx.env,
-      );
-      return { status: response.status, body: await response.json() };
-    };
+    const call = (name: string, a: Record<string, unknown>) =>
+      TOOLS.find((x) => x.name === name)!.run(a, { env: f.ctx.env, access: { client: 'assistant', scope: 'write' } }) as Promise<Record<string, any>>;
     try {
-      const read = (await createToken(f.ctx.env, 'Fictional read', 'read')).token;
-      const write = (await createToken(f.ctx.env, 'Fictional write', 'write')).token;
-      assert.equal((await rpc('', 'tools/list')).status, 401);
-      const list = await rpc(read, 'tools/list');
-      assert.equal(list.status, 200);
-      assert.ok(list.body.result.tools.some((x: { name: string }) => x.name === 'get_carpool'));
-      for (const name of ['set_share', 'save_share_member', 'remove_share_member', 'record_receivable']) {
-        assert.ok(!list.body.result.tools.some((x: { name: string }) => x.name === name));
-        for (const dry_run of [false, true]) {
-          const denied = await rpc(read, 'tools/call', { name, arguments: { subscription: f.sub.id, ...args, dry_run } });
-          assert.equal(denied.body.result.isError, true);
-        }
-      }
+      const preview = await call('save_share_member', { subscription: f.sub.id, ...args, dry_run: true });
+      assert.equal(preview.member.first_collection.amount, 29.02);
       assert.equal(f.saved().share!.members.length, 0);
-      const preview = await rpc(write, 'tools/call', { name: 'save_share_member', arguments: { subscription: f.sub.id, ...args, dry_run: true } });
-      assert.equal(preview.body.result.structuredContent.member.first_collection.amount, 29.02);
-      assert.equal(f.saved().share!.members.length, 0);
-      await rpc(write, 'tools/call', { name: 'save_share_member', arguments: { subscription: f.sub.id, ...args } });
-      const readback = await rpc(read, 'tools/call', { name: 'get_carpool', arguments: { subscription: f.sub.id } });
-      assert.equal(readback.body.result.structuredContent.plans[0].members[0].pending_amount.amount, 29.02);
+      await call('save_share_member', { subscription: f.sub.id, ...args });
+      const readback = await call('get_carpool', { subscription: f.sub.id });
+      assert.equal(readback.plans[0].members[0].pending_amount.amount, 29.02);
       const paymentArgs = { subscription: f.sub.id, member: 'jj' };
-      const receiptPreview = await rpc(write, 'tools/call', { name: 'record_receivable', arguments: { ...paymentArgs, dry_run: true } });
-      assert.equal(receiptPreview.body.result.structuredContent.after.amount, 29.02);
+      const receiptPreview = await call('record_receivable', { ...paymentArgs, dry_run: true });
+      assert.equal(receiptPreview.after.amount, 29.02);
       assert.equal(f.saved().share!.members[0].receipts, undefined);
-      const receipt = await rpc(write, 'tools/call', { name: 'record_receivable', arguments: paymentArgs });
-      assert.equal(receipt.body.result.structuredContent.member.next_collection_date, '2027-01-17');
+      const receipt = await call('record_receivable', paymentArgs);
+      assert.equal(receipt.member.next_collection_date, '2027-01-17');
       assert.equal(f.saved().share!.members[0].receipts![0].amount, 29.02);
-      const tools = (await rpc(write, 'tools/list')).body.result.tools;
-      const schema = tools.find((x: { name: string }) => x.name === 'record_receivable').inputSchema;
-      assert.ok(!schema.required.includes('amount'));
+      const schema = TOOLS.find((x) => x.name === 'record_receivable')!.inputSchema as { required?: string[] };
+      assert.ok(!(schema.required ?? []).includes('amount'));
     } finally {
       f.db.close();
-      hook.deregister();
       setLocale('en', [messages]);
     }
   });

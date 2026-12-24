@@ -24,7 +24,6 @@ import { Cell, Group } from '../components/ui.tsx';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { NoteInput, NumInput, useSubmit } from '../components/inputs.tsx';
 import { run } from '../toast.ts';
-import { useReceiptFiles } from './detail/FilesCard.tsx';
 
 /** 一期的起止：起始日带年份，同一年内的结束日不重复年份 */
 export const periodRange = (p: Pick<LedgerPeriod, 'from' | 'until'>) =>
@@ -142,8 +141,7 @@ export function ReceivableSheet({
   // 指向已不存在的期（改过加入日、收费周期）的旧记录：列出来，取消勾选后才能保存
   const lost = keys.filter((k) => !periods.some((p) => p.key === k));
   const [saving, guard] = useSubmit();
-  const receiptFiles = useReceiptFiles(mode === 'receipt' ? sub : undefined, today, date, isReceipt(edit) ? edit.id : undefined);
-  const blocked = saving || receiptFiles.uploading || !keys.length || lost.length > 0 || !date;
+  const blocked = saving || !keys.length || lost.length > 0 || !date;
   const invalid = blocked || (mode === 'receipt' && (!Number.isFinite(amount) || amount < 0));
   // 勾选只能连成一段（togglePeriodRange）；改了勾选就按新勾的期重新给出金额，再手改
   const toggle = (k: string) => {
@@ -174,7 +172,6 @@ export function ReceivableSheet({
       () => (kind === 'receipt' ? putRecord(record, 'receipt', { ...base, amount, currency }, periods) : putRecord(record, 'waiver', base, periods)),
       kind === 'receipt' ? t('receivable.toastReceived', { amount: flow(amount, currency) }) : t('receivable.toastWaived', { count: keys.length }),
       true,
-      kind === 'receipt' ? () => receiptFiles.syncAfterSave(id, date) : undefined,
     );
   };
 
@@ -239,7 +236,6 @@ export function ReceivableSheet({
             <NoteInput value={note} placeholder={t('receivable.notePh')} onValue={setNote} />
           </Cell>
         </Group>
-        {receiptFiles.group}
         <Group
           title={t('receivable.periods')}
           foot={

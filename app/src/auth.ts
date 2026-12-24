@@ -30,7 +30,7 @@ export function createAuth(core: {
     await boot();
   }
 
-  const authStatus = () => api<{ needsSetup: boolean; passkeys: number; publicView: boolean }>('/api/auth/status');
+  const authStatus = () => api<{ needsSetup: boolean; passkeys: number }>('/api/auth/status');
 
   /** 首次设置密码（需要部署时配置的初始化令牌） */
   async function setupPassword(setupToken: string, password: string): Promise<void> {
@@ -155,7 +155,7 @@ export function createAuth(core: {
     } catch {
       /* 隐私模式等 */
     }
-    await globalThis.caches?.delete(`calends:${base('/')}:data-v5`).catch(() => false);
+    await globalThis.caches?.delete(`subpulse:${base('/')}:data-v6`).catch(() => false);
     set({ phase: 'login', state: undefined });
   }
 

@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Calends</title>
-    <meta name="description" content="Calends — a self-hosted, AI-native subscription ledger." />
+    <title>SubPulse</title>
+    <meta name="description" content="SubPulse — lightweight personal recurring expense & renewal manager." />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#212121" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Calends" />
+    <meta name="apple-mobile-web-app-title" content="SubPulse" />
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="icon" href="%BASE_URL%icons/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="%BASE_URL%icons/favicon.svg" type="image/svg+xml" />
@@ -27,17 +27,6 @@
         t = localStorage.getItem('ledger:theme');
       } catch (e) {}
       document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      // 插件主题包：绘制前套上本机镜像的颜色令牌，换肤不闪烁；安全模式（?safe=1）与公开页跳过
-      try {
-        if (!/(?:^|[?&])safe=1(?:&|$)/.test(location.search) && !/\/public\/?$/.test(location.pathname)) {
-          var p = JSON.parse(localStorage.getItem('ledger:plugin-theme') || 'null');
-          var v = p && p[document.documentElement.dataset.theme];
-          if (v && typeof v === 'object')
-            for (var k in v)
-              if (/^--[a-z0-9-]{1,32}$/.test(k) && typeof v[k] === 'string' && /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9., ]{5,40}\))$/.test(v[k]))
-                document.documentElement.style.setProperty(k, v[k]);
-        }
-      } catch (e) {}
       // 刚部署完的几分钟里，新脚本可能还没同步到就近节点：画面出来前有任何一块没加载成功，就隔几秒重载，最多 5 次，不停在空白页（画面出来后由 main.tsx 清零）
       var retrying = false;
       function retryBoot() {

@@ -1,7 +1,8 @@
 // 前端审查修复的回归测试：只测不依赖浏览器的纯函数与 store 行为
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync as _readFileSync } from 'node:fs';
+const readFileSync = (path: string | URL, enc: BufferEncoding) => _readFileSync(path, enc).replace(/\r\n/g, '\n');
 import { cnDateFull } from './format.ts';
 import { followAfterScroll, headAlignDelta, isDateField, proposalDay } from '../app/src/views/assistant-fields.ts';
 
@@ -55,14 +56,6 @@ test('子路径安装：本机键带安装前缀，旧的无前缀键只读兼�
   assert.equal(readStored('ledger:locale'), 'de');
   values.set('ledger:locale:/ledger', 'ja');
   assert.equal(readStored('ledger:locale'), 'ja');
-});
-
-test('备份导入的已知问题带类型，不靠比对翻译文案识别', async () => {
-  const { ImportError, readImportBackup } = await import('./import-backup.ts');
-  assert.throws(
-    () => readImportBackup(new TextEncoder().encode('not a database'), () => ({ exec: () => [], close() {} })),
-    (e) => e instanceof ImportError,
-  );
 });
 
 test('视图合计：缺汇率不按 0 计，显示用合计为 NaN（金额显示「—」）', async (t) => {

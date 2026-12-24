@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { chargesBetween, nextCharge, subError } from './billing.ts';
 import { childrenOf } from './bundle.ts';
 import { listHaystack } from './list-scope.ts';
-import { maskForPublic } from './mask.ts';
 import { cashVsAccrual, yearReview } from './metrics.ts';
 import { buildLinkedSubRecord, cleanPerks, cleanResales, hasPerksOrBundles, perkStatus, resaleRows, resalesForChild, resolveResaleOwner } from './perks.ts';
 import { allOutlook, monthReport, scopeReport, spendPiecesBetween, yearOutlook } from './scope-report.ts';
@@ -305,11 +304,6 @@ test('Perk 状态优先级、校验、搜索索引、旧账零侵入与公开页
   const mh = mr.blocks.find((b) => b.type === 'headline' && b.mode === 'month');
   assert.ok(mh && mh.type === 'headline' && mh.mode === 'month' && mh.total === -40);
 
-  // 公开页完全脱敏：perks 与 resales 均不下发，且公开统计按原价计算
-  const pub = maskForPublic(st);
-  assert.equal(pub.subscriptions[0].perks, undefined);
-  assert.equal(pub.subscriptions[0].resales, undefined);
-  assert.equal(allOutlook(pub, today).total.value, 60); // 1-6 月原价 6 * 10 = 60，不受回血影响
   assert.equal(allOutlook(st, today).total.value, 10); // 私有统计 60 - 50 = 10
 
   // 仅含 transfers 无 resales 的旧账：cashVsAccrual 不漂移

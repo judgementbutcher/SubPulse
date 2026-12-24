@@ -12,8 +12,6 @@ import { chargeBaseEstimated, chargeBaseOrNaN, chargeKnownEstimated } from '../.
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { Panel } from '../../components/DetailKit.tsx';
-import { Icon } from '../../components/icons.tsx';
-import { filesAt } from '../../../../shared/files.ts';
 
 const MAX_SETTLED_DATES_IN_TOOLTIP = 120;
 
@@ -169,13 +167,7 @@ export function Charges({
   const base = state.settings.baseCurrency;
   // 缺汇率的一笔本位币金额为 NaN：行内与年小计显示「—」，不按 0 合计
   const rows = history.map((c) => ({ c, b: chargeBaseOrNaN(state, c, base) })).reverse();
-  // 这笔扣款挂了文件：日期后加回形针，文件本身在「文件」卡里
-  const clip = (c: Charge) =>
-    filesAt(state.files ?? [], sub.id, 'charge', c.date).length > 0 && (
-      <span className="dt-clip" aria-label={t('files.card')}>
-        <Icon name="clip" size={13} />
-      </span>
-    );
+  const clip = (_c: Charge) => null;
   // 原币金额按账单原币展示（即使已记卡上实扣，也保留商户原价）；某币种全是整数时不写 .00，省出宽度；
   // 当时成本按同一规则看本位币金额，同一行两列写法一致
   const whole = wholeCurrencies(history);

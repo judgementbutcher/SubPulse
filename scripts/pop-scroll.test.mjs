@@ -34,7 +34,7 @@ class FakeNode {
 }
 
 function mountPopHarness() {
-  const source = readFileSync(new URL('../app/src/components/Pop.tsx', import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '');
+  const source = readFileSync(new URL('../app/src/components/Pop.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^import[\s\S]*?;\n/gm, '');
   const compiled = transformSync('Pop.tsx', source, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
   assert.equal(compiled.fatal, false);
 

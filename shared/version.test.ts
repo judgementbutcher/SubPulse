@@ -51,8 +51,8 @@ test('开发版本或非语义化版本不参与比较，也不算有新版', ()
 });
 
 test('GitHub release 解析：只认本仓库的正式版发布页', () => {
-  const url = 'https://github.com/imetn/calends/releases/tag/v1.38.0';
-  assert.equal(LATEST_RELEASE_API, 'https://api.github.com/repos/imetn/calends/releases/latest');
+  const url = 'https://github.com/judgementbutcher/SubPulse/releases/tag/v1.38.0';
+  assert.equal(LATEST_RELEASE_API, 'https://api.github.com/repos/judgementbutcher/SubPulse/releases/latest');
   assert.deepEqual(parseRelease({ tag_name: 'v1.38.0', html_url: url, draft: false, prerelease: false }), { version: '1.38.0', url });
   assert.equal(parseRelease({ tag_name: 'v1.38.0', html_url: url, prerelease: true }), null);
   assert.equal(parseRelease({ tag_name: 'v1.38.0', html_url: url, draft: true }), null);
@@ -102,7 +102,7 @@ test('更新内容摘录：按小节取纯文本，去掉镜像小节、代码�
     { kind: 'h', text: 'Upgrading' },
     { kind: 'p', text: 'No new database migrations, dependency changes, or API/MCP changes.' },
   ]);
-  const url = 'https://github.com/imetn/calends/releases/tag/v1.45.0';
+  const url = 'https://github.com/judgementbutcher/SubPulse/releases/tag/v1.45.0';
   assert.deepEqual(parseRelease({ tag_name: 'v1.45.0', html_url: url, body: BODY_145 })?.notes, releaseNotes(BODY_145));
   // HTML、图片、表格、分隔线不进摘录；没有小标题时就是前几段
   assert.deepEqual(releaseNotes('<img src="x.png"> Intro ![shot](a.png)\n\n---\n\n| a | b |\n|---|---|\n\n<script>alert(1)</script>next'), [
@@ -161,7 +161,7 @@ test('自动检查每台设备每 6 小时最多一次；失败只记时间并�
   // 设备时钟被往回调过：记录在未来，不能因此永远不查
   assert.equal(autoCheckDue({ checkedAt: now + 60_000 }, now), true);
 
-  const latest = { version: '1.38.0', url: 'https://github.com/imetn/calends/releases/tag/v1.38.0' };
+  const latest = { version: '1.38.0', url: 'https://github.com/judgementbutcher/SubPulse/releases/tag/v1.38.0' };
   const ok = nextUpdateCache(null, now, latest);
   assert.deepEqual(ok, { checkedAt: now, latest });
   const failed = nextUpdateCache(ok, now + 1000, null);
@@ -170,7 +170,7 @@ test('自动检查每台设备每 6 小时最多一次；失败只记时间并�
 });
 
 test('缓存读回：坏数据当作没有缓存', () => {
-  const latest = { version: '1.38.0', url: 'https://github.com/imetn/calends/releases/tag/v1.38.0' };
+  const latest = { version: '1.38.0', url: 'https://github.com/judgementbutcher/SubPulse/releases/tag/v1.38.0' };
   assert.deepEqual(parseUpdateCache(JSON.stringify({ checkedAt: 5, latest })), { checkedAt: 5, latest });
   assert.deepEqual(parseUpdateCache(JSON.stringify({ checkedAt: 5, latest: { version: 'x', url: 1 } })), { checkedAt: 5, latest: undefined });
   for (const raw of [null, '', '{', '[]', '{"checkedAt":"5"}', 'null']) assert.equal(parseUpdateCache(raw), null, String(raw));
@@ -198,22 +198,15 @@ function importGraph(entry: string) {
   return seen;
 }
 
-test('公开页不检查更新：入口依赖里没有检查模块，也不请求 GitHub', () => {
+test('登录后的应用接入自动更新检查', () => {
   const root = fileURLToPath(new URL('../app/src/', import.meta.url));
-  const files = importGraph(join(root, 'public/main.tsx'));
-  assert.ok(files.size > 5);
-  for (const f of files) {
-    assert.ok(!f.endsWith('update-check.ts'), f);
-    assert.ok(!readFileSync(f, 'utf8').includes('api.github.com'), f);
-  }
-  // 登录后的应用确实接入了自动检查
   assert.ok(importGraph(join(root, 'app.tsx')).has(join(root, 'update-check.ts')));
   assert.match(readFileSync(join(root, 'app.tsx'), 'utf8'), /autoCheckUpdate\(\)/);
 });
 
 test('issue #21：一天发多个版本时不会整天停在「已是最新」', () => {
   const now = Date.UTC(2026, 10, 19, 12, 45);
-  const r = (version: string) => ({ version, url: `https://github.com/imetn/calends/releases/tag/v${version}` });
+  const r = (version: string) => ({ version, url: `https://github.com/judgementbutcher/SubPulse/releases/tag/v${version}` });
   // 刚查过不到 6 小时不重复打扰；满 6 小时后的刷新或回到前台会重查
   assert.equal(UPDATE_CHECK_INTERVAL, 6 * 60 * 60 * 1000);
   assert.equal(autoCheckDue({ checkedAt: now - 2 * 60 * 60 * 1000, latest: r('1.43.0') }, now, UPDATE_CHECK_INTERVAL, '1.43.0'), false);
@@ -240,10 +233,10 @@ test('issue #21：一天发多个版本时不会整天停在「已是最新」',
 test('多语言更新说明：支持注释标记、折叠语言块与语言标题，按用户语言回落链展示并兼容缓存', () => {
   assert.equal(parseReleaseLocale('zh-CN'), 'zh-CN');
   assert.equal(parseReleaseLocale('简体中文'), 'zh-CN');
-  assert.equal(parseReleaseLocale('日本語'), 'ja');
+  assert.equal(parseReleaseLocale('English'), 'en');
   assert.equal(parseReleaseLocale('Highlights'), undefined);
 
-  const url = 'https://github.com/imetn/calends/releases/tag/v1.103.0';
+  const url = 'https://github.com/judgementbutcher/SubPulse/releases/tag/v1.103.0';
 
   // 1. 显式 <!-- locale:xx --> 标记
   const markerBody = [
@@ -253,9 +246,6 @@ test('多语言更新说明：支持注释标记、折叠语言块与语言标�
     '<!-- locale:zh-CN -->',
     '## 更新亮点',
     '- 区分当前生效价与即将调价，并新增本地图标整理工具。',
-    '<!-- locale:ja -->',
-    '## ハイライト',
-    '- 現在の価格と今後の価格改定を分けて表示します。',
   ].join('\n');
   const parsedMarker = parseRelease({ tag_name: 'v1.103.0', html_url: url, body: markerBody });
   assert.ok(parsedMarker?.notesByLocale);
@@ -263,13 +253,7 @@ test('多语言更新说明：支持注释标记、折叠语言块与语言标�
     { kind: 'h', text: '更新亮点' },
     { kind: 'li', text: '区分当前生效价与即将调价，并新增本地图标整理工具。' },
   ]);
-  // 港繁 / 台繁无单独段时沿 fallbackChain 回落到简体中文，再回落英文
-  assert.deepEqual(notesForLocale(parsedMarker, 'zh-HK'), notesForLocale(parsedMarker, 'zh-CN'));
-  assert.deepEqual(notesForLocale(parsedMarker, 'ja'), [
-    { kind: 'h', text: 'ハイライト' },
-    { kind: 'li', text: '現在の価格と今後の価格改定を分けて表示します。' },
-  ]);
-  assert.deepEqual(notesForLocale(parsedMarker, 'fr'), [
+  assert.deepEqual(notesForLocale(parsedMarker, 'en'), [
     { kind: 'h', text: 'Highlights' },
     { kind: 'li', text: 'Separated current price from upcoming renewals.' },
   ]);

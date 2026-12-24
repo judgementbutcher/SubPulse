@@ -186,7 +186,6 @@ const call = async (mf, path, { method = 'GET', body, token, headers = {} } = {}
 };
 
 const syncToken = async (mf) => (await call(mf, '/api/sync/tokens', { method: 'POST', body: { name: 'Fictional phone' } })).body.token;
-const mcpToken = async (mf) => (await call(mf, '/api/mcp/tokens', { method: 'POST', body: { name: 'Fictional agent', scope: 'write' } })).body.token;
 
 /** 一台虚构设备，走真实 HTTP */
 async function device(mf, token, installId) {
@@ -250,21 +249,18 @@ test('D1：同一进程里两个库各自迁移', async () => {
   assert.deepEqual(two, one);
 });
 
-test('真实 HTTP 鉴权：同步只认同步令牌；MCP 写令牌、网页免登录都 401；同步令牌进不了 /mcp', async () => {
+test('真实 HTTP 鉴权：同步只认同步令牌；网页免登录与无效令牌都 401；外部 /api/mcp/tokens 不暴露', async () => {
   const sync = await syncToken(mfA);
-  const mcp = await mcpToken(mfA);
   assert.match(sync, /^cal_sync_/);
   const body = { protocol: 1, reqId: 'x', installId: 'auth-probe', register: true };
   assert.equal((await call(mfA, '/api/sync/v1/sync', { method: 'POST', body })).status, 401);
-  assert.equal((await call(mfA, '/api/sync/v1/sync', { method: 'POST', body, token: mcp })).status, 401);
   assert.equal((await call(mfA, '/api/sync/v1/sync', { method: 'POST', body, token: 'cal_sync_fictional' })).status, 401);
   assert.equal((await call(mfA, '/api/sync/v1/sync', { method: 'POST', body, token: sync })).status, 200);
   const anon = await call(mfA, '/api/sync/v1/hello');
   assert.equal(anon.body.ledgerId, undefined);
-  assert.equal((await call(mfA, '/api/sync/v1/hello', { token: mcp })).body.ledgerId, undefined);
+  assert.equal((await call(mfA, '/api/sync/v1/hello', { token: 'cal_sync_fictional' })).body.ledgerId, undefined);
   assert.match((await call(mfA, '/api/sync/v1/hello', { token: sync })).body.ledgerId, /^[0-9a-f]+$/);
-  const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
-  assert.equal((await call(mfA, '/mcp', { method: 'POST', body: rpc, token: sync })).status, 401);
+  assert.equal((await call(mfA, '/api/mcp/tokens', { method: 'GET' })).status, 404);
   // 吊销后下次请求 401
   const list = (await call(mfA, '/api/sync/tokens')).body;
   const id = list.find((k) => sync.startsWith(k.prefix))?.id ?? list[list.length - 1].id;
@@ -468,16 +464,14 @@ test('对拍：同步批量（含失败操作）== 经 /mcp 逐个调用成功�
   const expectFail = steps.flatMap(([, , , ok], i) => (ok ? [] : [i + 1]));
   assert.deepEqual(rejected, expectFail, JSON.stringify(r.body.rejections));
 
-  // 独立路径：另一个实例经 /mcp 逐个调用成功的工具
-  const mcp = await mcpToken(mfB);
+  // 独立路径：另一个实例经助手 apply 逐个调用成功的工具
   for (const [name, args, , ok] of steps) {
     if (!ok) continue;
-    const res = await call(mfB, '/mcp', {
+    const res = await call(mfB, '/api/assistant/apply', {
       method: 'POST',
-      token: mcp,
-      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+      body: { tool: name, args },
     });
-    assert.equal(res.body.result?.isError, undefined, `${name}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.status, 200, `${name}: ${JSON.stringify(res.body)}`);
   }
   const [x, y] = await Promise.all([dump(mfA), dump(mfB)]);
   assert.deepEqual(x.subs, y.subs);

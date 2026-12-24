@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FALLBACK_FX } from './billing.ts';
-import { maskForPublic } from './mask.ts';
-import { PUBLIC_GRID_SECTIONS } from './public-layout.ts';
 import { regionSpread } from './scope-report.ts';
-import { DEFAULT_SETTINGS, type AppState, type PublicPageConfig, type Subscription } from './types.ts';
+import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
 
 const TODAY = '2026-06-15';
 const sub = (over: Partial<Subscription>): Subscription =>
@@ -20,12 +18,12 @@ const sub = (over: Partial<Subscription>): Subscription =>
     status: 'active',
     ...over,
   }) as Subscription;
-const ledger = (subscriptions: Subscription[], publicPage?: PublicPageConfig): AppState =>
+const ledger = (subscriptions: Subscription[]): AppState =>
   ({
     fx: FALLBACK_FX,
     fxHistory: {},
     methods: [{ id: 'm-tr', kind: 'appstore', name: 'Fiction Store', currency: 'TRY', region: 'TR' }],
-    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD', timezone: 'UTC', publicPage },
+    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD', timezone: 'UTC' },
     subscriptions,
   }) as unknown as AppState;
 const regionOf = (state: AppState) => (v: Subscription) => v.region || state.methods.find((m) => m.id === v.methodId)?.region;
@@ -72,50 +70,6 @@ test('订阅地区：缺汇率的金额保留原币、不当成 0，排在能折
   assert.ok(zz.unconverted.XXX > 0);
 });
 
-const only = (id: string): PublicPageConfig =>
-  ({
-    sections: [
-      ...PUBLIC_GRID_SECTIONS.map(({ id: x, x: left, y, w, h }) => ({ id: x, x: left, y, w, h, ...(x === id ? {} : { hidden: true }) })),
-      // 底部的订阅堆会带名字，这里一并隐藏，只看这个组件本身要什么
-      { id: 'pile', hidden: true },
-    ],
-  }) as PublicPageConfig;
-
-test('公开页只放地球：地区和金额下发，名字不下发；结果与原始账本一致', () => {
-  const subs = [
-    sub({ id: 'us', name: 'Secret One', region: 'US', price: 30 }),
-    sub({ id: 'tr', name: 'Secret Two', methodId: 'm-tr', price: 5 }),
-    sub({
-      id: 'move',
-      name: 'Secret Three',
-      phases: [
-        { start: '2025-01-01', end: '2026-07-31', price: 4, currency: 'USD', cycle: { unit: 'month', every: 1 }, region: 'JP' },
-        { start: '2026-06-01', price: 8, currency: 'USD', cycle: { unit: 'month', every: 1 }, region: 'NG' },
-      ],
-    } as unknown as Partial<Subscription>),
-  ];
-  const raw = ledger(subs);
-  const masked = maskForPublic(ledger(subs, only('globe')));
-  assert.ok(!JSON.stringify(masked).includes('Secret'));
-  assert.ok(!JSON.stringify(masked).includes('Fiction Store'));
-  const view = (s: AppState) => regionSpread(s, TODAY, regionOf(s)).map((r) => [r.cc, r.subs.length, r.monthly.value]);
-  assert.deepEqual(view(masked), view(raw));
-});
-
-test('公开页不放地球也不放带名字的组件：订阅、阶段和付款来源的地区都不下发', () => {
-  const subs = [
-    sub({ id: 'us', region: 'US' }),
-    sub({ id: 'tr', methodId: 'm-tr' }),
-    sub({
-      id: 'move',
-      phases: [{ start: '2025-01-01', price: 4, currency: 'USD', cycle: { unit: 'month', every: 1 }, region: 'JP' }],
-    } as unknown as Partial<Subscription>),
-  ];
-  const masked = maskForPublic(ledger(subs, only('composition')));
-  assert.ok(masked.subscriptions.every((s) => !s.region && (s.phases ?? []).every((p) => !p.region)));
-  assert.ok(masked.methods.every((m) => !m.region));
-});
-
 test('订阅地区：同一订阅在同一地区两段并行，只算一个订阅，金额相加', () => {
   const state = ledger([
     sub({ id: 'us', region: 'US', price: 1 }),
@@ -145,15 +99,4 @@ test('订阅地区：同一地区部分能折算时，标为不完整并保留�
   assert.equal(us.monthly.incomplete, true);
   assert.equal(us.monthly.value, 3);
   assert.ok(us.monthly.unconverted.XXX > 0);
-});
-
-test('公开页地球：设置里取消展示的订阅不下发，也不计入地区', () => {
-  const subs = [sub({ id: 'us', region: 'US' }), sub({ id: 'hide', region: 'DE' })];
-  const state = ledger(subs, only('globe'));
-  state.settings.publicHidden = ['hide'];
-  const masked = maskForPublic(state);
-  assert.deepEqual(
-    regionSpread(masked, TODAY, regionOf(masked)).map((r) => r.cc),
-    ['US'],
-  );
 });

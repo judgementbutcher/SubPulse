@@ -77,7 +77,7 @@ test('PairSheet keeps QR on top on mobile with Open in Calends below, hides Open
   const openIdx = mobileNodes.findIndex((n) => n.type === 'a' && n.props?.className?.includes('pair-open-btn'));
   assert.ok(qrIdx >= 0, 'QR code stays visible on mobile');
   assert.ok(openIdx > qrIdx, 'Open in Calends renders below QR code on mobile');
-  assert.equal(mobileNodes[openIdx].props.href, 'calends://connect?server=https%3A%2F%2Fcalends.example.com&code=XA44-XU2U-AJVJ');
+  assert.equal(mobileNodes[openIdx].props.href, 'subpulse://connect?server=https%3A%2F%2Fcalends.example.com&code=XA44-XU2U-AJVJ');
   assert.equal(mobileNodes[openIdx].props['aria-disabled'], undefined);
   assert.equal(
     mobileNodes.some((n) => JSON.stringify(n).includes('androidInDevelopment')),
@@ -102,5 +102,5 @@ test('PairSheet keeps QR on top on mobile with Open in Calends below, hides Open
     copyRows.map((n) => n.props.label),
     ['settings.security.apps.server', 'settings.security.apps.code', 'settings.security.apps.link'],
   );
-  assert.equal(copyRows[2].props.value, 'calends://connect?server=https%3A%2F%2Fcalends.example.com&code=XA44-XU2U-AJVJ');
+  assert.equal(copyRows[2].props.value, 'subpulse://connect?server=https%3A%2F%2Fcalends.example.com&code=XA44-XU2U-AJVJ');
 });

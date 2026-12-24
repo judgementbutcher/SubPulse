@@ -5,7 +5,6 @@ import { ensureMigrated } from './migrate.ts';
 import { enableHostedSync } from './sync-mode.ts';
 
 export { syncHandler, runSync, parseSyncRequest, hello as syncHello, disasterRecovery, type SyncOptions, type SyncPrincipal } from './sync.ts';
-export { mcpHandler, type McpIdentity } from './ai/mcp.ts';
 /** 实时提醒（docs/sync-api.md「Live updates」）：同步头与协议常量、消息校验只有这一份，托管经 vendor/calends 引用 */
 export { readHead } from './live.ts';
 export {

@@ -4,7 +4,6 @@ import { DAYS_PER_MONTH, FALLBACK_FX, subError } from './billing.ts';
 import { stopSubscription } from './phases.ts';
 import { mrrOn, stopLosses, yearReview } from './metrics.ts';
 import { monthReport } from './scope-report.ts';
-import { maskForPublic } from './mask.ts';
 import { holdingPeriod, netCost, transferredStop } from './transfers.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription, type Transfer } from './types.ts';
 
@@ -105,12 +104,6 @@ test('年度回顾与月报现金流计入转让；MRR、扣款笔数不计', ()
   const jan = monthReport(state(s), '2025-01', today).blocks[0];
   assert.ok(jan.type === 'headline' && jan.mode === 'month');
   near(jan.total, 1100);
-});
-
-test('公开页不下发转让及备注', () => {
-  const pub = maskForPublic({ ...state(vps([buy, sell])), settings: { ...DEFAULT_SETTINGS, baseCurrency: 'CNY', publicView: true } });
-  assert.equal(pub.subscriptions[0].transfers, undefined);
-  assert.doesNotMatch(JSON.stringify(pub), /premium|3500/);
 });
 
 test('保存校验转让：种类、日期、正数金额、大写币种', () => {

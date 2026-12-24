@@ -35,8 +35,6 @@ import { toBase } from '../../derive.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { detailForecast, detailHistoryEnd } from '../detail-data.ts';
 import { regular } from './shared.tsx';
-import { proxyRows, proxyTotals } from '../../../../shared/proxy.ts';
-import { OwedOrNet } from '../proxy/common.tsx';
 
 /** 分开记的各期账单（截至今天、同一期的已缴与未缴合成一条），用于比较账单单价 */
 function billPrices(sub: Subscription, today: string): Charge[] {
@@ -270,32 +268,6 @@ export function Kpis({
   ) : (
     durationCell
   );
-
-  // 代付不是我的支出：下次扣款之后与代付页卡片同一套（已代付 · 已收 · 待收或盈亏）
-  if (sub.proxy) {
-    const list = proxyRows(state, sub, today);
-    const { partial } = proxyTotals(list);
-    return (
-      <Panel className="dt-metrics metric-stack">
-        <MetricCards inline>
-          {firstCell}
-          <Metric
-            label={t('proxy.paidPeriods', { count: list.length })}
-            value={formatTotal(partial.charged, base, { direction: -1, compact: true, main: true })}
-            note={totalNote(partial.charged) || undefined}
-          />
-          <Metric
-            label={t('proxy.received')}
-            value={formatTotal(partial.received, base, { direction: 1, compact: true, main: true })}
-            note={totalNote(partial.received) || undefined}
-            valueClassName="green"
-          />
-          <OwedOrNet list={list} base={base} />
-        </MetricCards>
-        {usage && <MetricCards inline>{usage}</MetricCards>}
-      </Panel>
-    );
-  }
 
   return (
     <Panel className="dt-metrics metric-stack">

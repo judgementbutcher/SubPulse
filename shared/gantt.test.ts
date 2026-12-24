@@ -10,7 +10,7 @@ import * as gantt from './gantt.ts';
 import { TRANSLATED_LOCALES, flatten, intlLocale, setLocale, t } from './i18n.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 
-const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 test('名称列上下限包含实际内边距、图标与间距，默认随短名称收窄并保留半幅轨道', () => {
   const style = { paddingLeft: 16, paddingRight: 12, iconWidth: 20, gap: 8 };

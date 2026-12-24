@@ -1,5 +1,4 @@
 import { useSnapshotRender } from '../snapshot-render.tsx';
-import { PluginSlot } from '../plugins/CardSpecRenderer.tsx';
 import type { SectionDef, SectionProps } from '../registry.ts';
 import { chargeTotal, chargesTotal, formatTotal, scaleTotal, totalDifference, totalNote, totalRatio } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
@@ -81,7 +80,6 @@ export function Overview({
           {sections.map(({ order, component: Section }) => (
             <Section key={order} state={state} today={today} onOpen={onOpen} />
           ))}
-          <PluginSlot slot="overview.card" state={state} today={today} />
         </div>
       )}
     </>

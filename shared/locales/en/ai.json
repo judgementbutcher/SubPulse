@@ -55,8 +55,8 @@
     "file": "Add this to {path}.",
     "grokbot": "In Grok Bot, open Settings → Plugins, add an MCP server and fill in the name, URL and header below. Grok Bot runs in the cloud, so the address must be publicly reachable.",
     "http": "Any MCP client that speaks Streamable HTTP. This is a quick test request.",
-    "claude": "Open Claude Settings → Connectors, add a custom connector named Calends and paste the URL below.",
-    "chatgpt": "Open ChatGPT Settings → Apps → Advanced settings, turn on developer mode, create an app named Calends and paste the URL below.",
+    "claude": "Open Claude Settings → Connectors, add a custom connector named SubPulse and paste the URL below.",
+    "chatgpt": "Open ChatGPT Settings → Apps → Advanced settings, turn on developer mode, create an app named SubPulse and paste the URL below.",
     "antigravity": "In Antigravity's MCP server manager, click View raw config and add the config below."
   },
   "via": {
@@ -84,7 +84,7 @@
   "promptLabel": "Prompt",
   "copyConfigOnly": "Copy config only",
   "configCopied": "Config copied",
-  "agentPrompt": "Connect my Calends subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's set up, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
+  "agentPrompt": "Connect my SubPulse subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's set up, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
   "col": {
     "name": "Name",
     "created": "Created",
@@ -112,7 +112,7 @@
   "oauth": {
     "confirmRevoke": "Revoke “{name}”? Its access and refresh tokens will stop working immediately.",
     "title": "Authorize connection",
-    "subtitle": "“{name}” wants to access your Calends ledger via MCP.",
+    "subtitle": "“{name}” wants to access your SubPulse ledger via MCP.",
     "clientLabel": "Application",
     "callbackLabel": "Callback",
     "dynamicClient": "Dynamic client",
@@ -123,30 +123,30 @@
     "errorTitle": "Can’t authorize",
     "invalidRequest": "This authorization request is invalid or incomplete.",
     "loadFailed": "Couldn’t verify this authorization request. Please try again.",
-    "aiDisabled": "AI access is currently turned off in Calends. Enable it first on the AI access page.",
+    "aiDisabled": "AI access is currently turned off in SubPulse. Enable it first on the AI access page.",
     "readonly": "OAuth authorization is unavailable in read-only mode.",
-    "backHome": "Back to Calends",
+    "backHome": "Back to SubPulse",
     "returnToApp": "Return to app",
     "err": {
       "invalidClient": "This application is not registered or its client metadata could not be verified.",
       "invalidRedirect": "The callback URL does not match this application’s registered redirect addresses.",
-      "invalidTarget": "The requested MCP server address does not match this Calends instance."
+      "invalidTarget": "The requested MCP server address does not match this SubPulse instance."
     }
   },
-  "agentPromptOAuth": "Connect my Calends subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's added, remind me to finish authorizing: {auth}\n\nAfter that, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
+  "agentPromptOAuth": "Connect my SubPulse subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's added, remind me to finish authorizing: {auth}\n\nAfter that, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
   "auth": {
-    "claudeCode": "In Claude Code, type /mcp, pick calends and sign in. When the Calends authorization page opens in your browser, click Authorize.",
-    "codex": "The second command opens your browser. When the Calends authorization page opens in your browser, click Authorize.",
-    "cursor": "In Cursor Settings, find calends in the MCP list and click its sign-in button. When the Calends authorization page opens in your browser, click Authorize.",
-    "claude": "Click Connect. The connector works on web, desktop and mobile. When the Calends authorization page opens in your browser, click Authorize.",
-    "chatgpt": "Choose OAuth for authentication and click Create. When the Calends authorization page opens in your browser, click Authorize.",
-    "gemini": "In Gemini CLI, type /mcp auth calends. When the Calends authorization page opens in your browser, click Authorize.",
-    "antigravity": "After saving, sign in to calends from the MCP list in Antigravity. When the Calends authorization page opens in your browser, click Authorize."
+    "claudeCode": "In Claude Code, type /mcp, pick calends and sign in. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "codex": "The second command opens your browser. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "cursor": "In Cursor Settings, find calends in the MCP list and click its sign-in button. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "claude": "Click Connect. The connector works on web, desktop and mobile. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "chatgpt": "Choose OAuth for authentication and click Create. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "gemini": "In Gemini CLI, type /mcp auth calends. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "antigravity": "After saving, sign in to calends from the MCP list in Antigravity. When the SubPulse authorization page opens in your browser, click Authorize."
   },
   "method": {
     "label": "Connection method",
     "oauth": "Sign in (OAuth)",
-    "oauthDesc": "Open the Calends authorization page from your AI app and click Authorize. No key to copy. The app must support it, like Claude, ChatGPT or Cursor.",
+    "oauthDesc": "Open the SubPulse authorization page from your AI app and click Authorize. No key to copy. The app must support it, like Claude, ChatGPT or Cursor.",
     "token": "Token",
     "tokenDesc": "Generate a key and paste it into your AI app’s config. Works with any app. The key is shown only once, so keep it safe."
   }

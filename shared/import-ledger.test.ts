@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import initSqlJs from 'sql.js';
-import { zipSync } from 'fflate';
-import { readImportBackup, IMPORT_LIMIT } from './import-backup.ts';
 import { readImportCsv, prepareImport, readImportTables } from './import-ledger.ts';
 import { importSubscriptionsCsv } from './csv.ts';
 import { chargesBetween, subError } from './billing.ts';
 import { setLocale, flatten } from './i18n.ts';
-import { maskForPublic } from './mask.ts';
-import { DEFAULT_SETTINGS } from './types.ts';
 
 setLocale(
   'en',
@@ -81,98 +76,27 @@ test('invalid amounts/cycles and unsupported currencies block import until corre
   assert.equal(prepareImport(unsafeUrl, [], today, { '0': { currency: 'USD' } }).subscriptions[0].url, undefined);
 });
 
-const SQL = await initSqlJs({ locateFile: () => new URL('../node_modules/sql.js/dist/sql-wasm.wasm', import.meta.url).pathname });
-function backup() {
-  const db = new SQL.Database();
-  db.run(`CREATE TABLE user(id INTEGER, username TEXT, password TEXT, api_key TEXT);
-CREATE TABLE currencies(id INTEGER, code TEXT);
-CREATE TABLE subscriptions(id INTEGER, user_id INTEGER, name TEXT, price REAL, currency_id INTEGER, cycle INTEGER, frequency INTEGER, start_date TEXT, next_payment TEXT, inactive INTEGER, auto_renew INTEGER, category_id INTEGER, payment_method_id INTEGER, payer_user_id INTEGER, notes TEXT, url TEXT, logo TEXT, notify INTEGER, notify_days_before INTEGER);
-CREATE TABLE categories(id INTEGER, name TEXT);
-CREATE TABLE household(id INTEGER, name TEXT);
-CREATE TABLE payment_methods(id INTEGER, name TEXT);
-CREATE TABLE subscription_categories(subscription_id INTEGER, category_id INTEGER);
-CREATE TABLE subscription_payers(subscription_id INTEGER, payer_id INTEGER);
-CREATE TABLE notifications(api_key TEXT);
-INSERT INTO user VALUES(1,'Personal','NEVER_IMPORT_ME','NEVER_IMPORT_ME'),(2,'Work','NEVER_IMPORT_ME','NEVER_IMPORT_ME');
-INSERT INTO currencies VALUES(1,'USD'),(2,'CAD');
-INSERT INTO subscriptions VALUES(10,1,'ChatGPT',20,1,3,1,'2020-01-01','2026-11-01',0,1,1,1,1,'Personal note','https://example.test','logo.png',1,3),(11,2,'ChatGPT',25,2,3,1,'2022-01-01','2026-11-02',0,0,1,1,1,'Work note','https://example.test',NULL,0,0);
-INSERT INTO categories VALUES(1,'Tools'),(2,'Work');
-INSERT INTO household VALUES(1,'Fictional member');
-INSERT INTO payment_methods VALUES(1,'Example Card');
-INSERT INTO subscription_categories VALUES(10,1),(10,2);
-INSERT INTO subscription_payers VALUES(10,1);
-INSERT INTO notifications VALUES('NEVER_IMPORT_ME');`);
-  const bytes = db.export();
-  db.close();
-  return bytes;
-}
-
-test('offline ZIP/SQLite reads only business fields, preserves ownership/currencies, and requires owner selection', () => {
-  const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII=', 'base64'));
-  const files = zipSync({ 'wallos.db': backup(), 'logos/logo.png': png, 'private-config.txt': new TextEncoder().encode('NEVER_IMPORT_ME') });
-  const source = readImportBackup(files, (bytes) => new SQL.Database(bytes));
-  assert.equal(source.users.length, 2);
-  assert.equal(source.rows.length, 2);
-  assert.ok(!JSON.stringify(source).includes('NEVER_IMPORT_ME'));
-  assert.equal(prepareImport(source, [], today).subscriptions.length, 0);
-  const personal = prepareImport(source, [], today, {}, '1');
-  const work = prepareImport(source, [], today, {}, '2');
-  assert.equal(personal.subscriptions[0].currency, 'USD');
-  assert.equal(work.subscriptions[0].currency, 'CAD');
-  assert.equal(personal.subscriptions[0].start, '2020-01-01');
-  assert.equal(personal.subscriptions[0].nextDue, '2026-11-01');
-  assert.deepEqual(personal.subscriptions[0].tags, ['Work']);
-  assert.match(personal.subscriptions[0].notes!, /Fictional member/);
-  assert.match(personal.subscriptions[0].icon!, /^data:image\/png;base64,/);
-  assert.equal(work.subscriptions[0].status, 'active');
-  assert.equal(work.subscriptions[0].renewal, 'manual');
-  assert.equal(work.subscriptions[0].pausedAt, undefined);
-  assert.equal(work.subscriptions[0].nextDue, '2026-11-02');
-  assert.equal(personal.subscriptions[0].remindDays, 3);
-  assert.equal(work.subscriptions[0].remindDays, -1);
-  assert.equal(readImportBackup(backup(), (bytes) => new SQL.Database(bytes)).rows.length, 2);
-});
-
-test('Wallos 存库时的 HTML 转义在导入时还原一层，名字、分类、支付方式和网址都不带 &amp;', () => {
-  const db = new SQL.Database(backup());
-  db.run(`UPDATE subscriptions SET name='Fict &amp; &lt;b&gt; &quot;Q&quot; &#039;s&#039; &amp;amp;', notes='A &amp; B', url='https://example.test/?a=1&amp;b=2' WHERE id=10;
-UPDATE categories SET name='Food &amp; Drinks' WHERE id=1; UPDATE payment_methods SET name='Card &amp; Co' WHERE id=1; UPDATE household SET name='Ann &amp; Bo' WHERE id=1;`);
-  const row = readImportBackup(db.export(), (bytes) => new SQL.Database(bytes)).rows[0];
-  db.close();
-  assert.equal(row.name, `Fict & <b> "Q" 's' &amp;`);
-  assert.equal(row.url, 'https://example.test/?a=1&b=2');
-  assert.equal(row.category, 'Food & Drinks');
-  assert.equal(row.method, 'Card & Co');
-  assert.match(row.notes!, /^A & B\n.*Ann & Bo/);
-  const csv = 'Name,Payment Cycle,Next Payment,Price,Category,URL\nA &amp; B,Monthly,2026-12-01,USD 5,X &amp; Y,https://example.test/?a=1&amp;b=2';
-  const fromCsv = readImportCsv(csv, [], today).rows[0];
+test('Wallos CSV HTML entities are decoded cleanly', () => {
+  const csvRow = 'Name,Payment Cycle,Next Payment,Price,Category,URL\nA &amp; B,Monthly,2026-12-01,USD 5,X &amp; Y,https://example.test/?a=1&amp;b=2';
+  const fromCsv = readImportCsv(csvRow, [], today).rows[0];
   assert.deepEqual([fromCsv.name, fromCsv.category, fromCsv.url], ['A & B', 'X & Y', 'https://example.test/?a=1&b=2']);
 });
 
-test('imported records do not reconstruct payments before import, but retain explicit payments and future forecasts', () => {
-  const source = readImportBackup(backup(), (bytes) => new SQL.Database(bytes));
-  const sub = prepareImport(source, [], today, {}, '1').subscriptions[0];
+test('imported table records do not reconstruct payments before import, but retain explicit payments and future forecasts', () => {
+  const source = readImportTables({
+    subscriptions: [{ id: 10, user_id: 1, name: 'ChatGPT', price: 20, currency_id: 1, cycle: 3, frequency: 1, start_date: '2020-01-01', next_payment: '2026-11-01', inactive: 0, auto_renew: 1 }],
+    currencies: [{ id: 1, code: 'USD' }],
+  });
+  const sub = prepareImport(source, [], today).subscriptions[0];
   assert.equal(chargesBetween(sub, '2020-01-01', '2026-10-23', today).length, 0);
   assert.equal(chargesBetween(sub, today, '2026-11-30', today)[0].date, '2026-11-01');
   const recorded = { ...sub, payments: [{ date: '2026-09-01', amount: 7 }] };
   assert.equal(chargesBetween(recorded, '2020-01-01', '2026-10-23', today)[0].amount, 7);
   const phased = { ...sub, phases: [{ start: sub.start, price: 20, currency: 'USD', cycle: sub.cycle, nextDue: sub.nextDue }] };
   assert.equal(chargesBetween(phased, '2020-01-01', '2026-10-23', today).length, 0);
-  const masked = maskForPublic({ subscriptions: [sub], methods: [], settings: DEFAULT_SETTINGS, fx: { base: 'USD', rates: { USD: 1 }, fetchedAt: '' } });
-  assert.equal(masked.subscriptions[0].estimateFrom, today);
-  assert.equal(chargesBetween(masked.subscriptions[0], '2020-01-01', '2026-10-23', today).length, 0);
 });
 
-test('corrupt, ambiguous, pending-WAL and oversized backups fail without returning an empty ledger', () => {
-  const open = (bytes: Uint8Array) => new SQL.Database(bytes);
-  assert.throws(() => readImportBackup(new Uint8Array([1, 2, 3]), open));
-  assert.throws(() => readImportBackup(zipSync({ 'a/wallos.db': backup(), 'b/wallos.db': backup() }), open));
-  assert.throws(() => readImportBackup(zipSync({ 'wallos.db': backup(), 'wallos.db-wal': new Uint8Array([1]) }), open), /pending/);
-  assert.throws(() => readImportBackup(new Uint8Array(IMPORT_LIMIT + 1), open), /32 MB/);
-  const invalid = new SQL.Database();
-  invalid.run('CREATE TABLE unrelated(id INTEGER)');
-  assert.throws(() => readImportBackup(invalid.export(), open));
-  invalid.close();
+test('table import flags invalid rows without returning an empty ledger silently', () => {
   const source = readImportTables({
     subscriptions: [{ id: 1, name: 'Example', price: null, cycle: 3, frequency: 1, currency_id: 1 }],
     currencies: [{ id: 1, code: 'USD' }],

@@ -10,7 +10,6 @@ import { exportAll, restoreAll } from '../worker/backup.ts';
 import { backfill, putFxDayStmt, recordToday } from '../worker/fx.ts';
 import { TOOLS } from '../worker/ai/mcp-tools.ts';
 import { apply, clearChats, saveChat, saveConfig } from '../worker/ai/assistant.ts';
-import { createToken } from '../worker/ai/mcp.ts';
 import { DEFAULT_SETTINGS, type Subscription } from './types.ts';
 import { FALLBACK_FX, todayIn } from './billing.ts';
 
@@ -257,7 +256,6 @@ test('read APIs, authentication/config/token bookkeeping, notifications and chat
     await putKv(f.env, 'settings', settings);
     const before = await getRev(f.env);
     await putKv(f.env, 'auth', { salt: 'fixture', hash: 'fictional' });
-    await createToken(f.env, 'Fixture token', 'read');
     await saveConfig(f.env, { baseUrl: 'https://example.test', apiKey: 'fictional' });
     await saveChat(f.env, 'fixture', { createdAt: new Date().toISOString(), turns: [], history: [] });
     await clearChats(f.env);
@@ -266,7 +264,6 @@ test('read APIs, authentication/config/token bookkeeping, notifications and chat
     f.db.exec("INSERT INTO notify_log (dedupe_key, kind, subject, status) VALUES ('fixture', 'test', 'Fixture', 'sent')");
     await f.request('state');
     await f.request('rev');
-    await f.request('public');
     await exportAll(f.env);
     assert.equal(await getRev(f.env), before);
   } finally {

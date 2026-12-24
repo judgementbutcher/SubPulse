@@ -38,20 +38,12 @@ import { searchAppStore } from '../appstore.ts';
 import { getKv, getRev, loadState, putKv, RevConflictError } from '../store.ts';
 import { WriteConflict } from '../write-guard.ts';
 import { sha256 } from '../auth.ts';
-import { pluginHint, type PluginSnapshot } from '../plugins/discovery.ts';
-import { pluginMcpTools } from '../plugins/mcp.ts';
-import { pluginRecordMismatches, savedPluginRun } from '../plugins/tools.ts';
 
 const KEY = 'assistant';
 /** 一次提问里最多跟模型来回几轮（每轮可能调用多个工具） */
 const MAX_ROUNDS = 12;
 
-/**
- * Every ledger tool is available; writes are always drafted and only the apply endpoint saves.
- * upload_file / get_file move file bytes, which the chat cannot hand over or show: files are uploaded and opened in the app.
- */
-const NOT_IN_ASSISTANT = new Set(['upload_file', 'get_file']);
-export const ASSISTANT_TOOLS: Tool[] = TOOLS.filter((x) => !NOT_IN_ASSISTANT.has(x.name));
+export const ASSISTANT_TOOLS: Tool[] = TOOLS;
 
 export const getConfig = (env: Env) => getKv<AssistantConfig>(env, KEY);
 
@@ -111,8 +103,8 @@ export async function systemPrompt(env: Env): Promise<string> {
   const cats = categoryList(st.settings, st.subscriptions).map((c) => c.name);
   const methods = st.methods.map((m) => `${m.id}: ${m.name} (${m.kind}, ${m.currency}${m.region ? `, ${m.region}` : ''})`);
   return [
-    `You are the assistant inside Calends, the user's personal subscription ledger. Reply in the user's interface language (${locale()}), briefly and warmly; use Markdown sparingly (short lists, **bold** for key numbers).`,
-    'You can maintain every non-security ledger entity: wallets (update_payment_method action=create/update/delete), categories (save_category), people (save_person), proxy relationships (set_proxy), receivables (record_receivable action=record/waive/update/delete/charged) and settings/preferences (get_settings/update_settings). Never access authentication, credentials, sessions/tokens, backups, resets, migrations or whole-ledger deletion.',
+    `You are the assistant inside SubPulse, the user's personal subscription ledger. Reply in the user's interface language (${locale()}), briefly and warmly; use Markdown sparingly (short lists, **bold** for key numbers).`,
+    'You can maintain every non-security ledger entity: wallets (update_payment_method action=create/update/delete), categories (save_category), people (save_person), receivables (record_receivable action=record/waive/update/delete) and settings/preferences (get_settings/update_settings). Never access authentication, credentials, sessions/tokens, backups, resets, migrations or whole-ledger deletion.',
     'Main job: the user pastes receipts, App Store / Google Play emails, bank or SMS notices, subscription pages, invoices or screenshots. Extract every subscription in it and call create_subscription once per subscription.',
     '- Every write tool call is only a draft: the app shows it as a card and the user confirms it. Draft directly without asking for text confirmation first, do not repeat a call you already made, and do not claim anything was saved.',
     '- Read amounts exactly as shown, with the currency of the store or receipt (App Store Turkey → TRY and region TR). Price is per billing cycle; cycle unit day/week/month/year with every N.',
@@ -143,7 +135,6 @@ export async function systemPrompt(env: Env): Promise<string> {
     '- History missing before an existing subscription’s start (e.g. it was a one-time purchase before it became a subscription) → change_plan action=earlier on that subscription rather than creating a separate subscription.',
     '- Drafts in the same turn build on each other: later tools already see earlier drafts (a new subscription’s id from create_subscription, a member just added). Draft multi-step requests in one turn — e.g. create_subscription, then set_share on the returned id, then save_share_member for each member, then record_receivable — without stopping to ask the user to confirm an earlier card first; the user confirms all cards together, in order.',
     '- Spending questions: for one calendar month ("how much in March", "this month vs last month") use get_insights section=month_report with month=YYYY-MM so numbers match the calendar (net cash incl. second-hand transfers). For a subset (a category, status, payment method, tag, region, search words or named subscriptions) use get_insights section=scope_report with filter. Use spending_stats for other periods or groupings (pass the same filter; include_transfers=true for transfers and include_resales=true for resale receipts). If a result has incomplete=true, say which currencies lack FX rates instead of treating the null amounts as zero.',
-    '- File center & collection receipts: use list_files (supports kind, receipt_scope="carpool"|"proxy", receipt, duplicate_only, query) to inspect invoices, contracts, and shared-plan/proxy collection screenshots, and update_file (with kind="receipt" and receipt=<receipt_id> from get_subscription or record_receivable) to relink existing files. Surface duplicate_receipt warnings when the same file is attached to multiple collection receipts.',
     '- After the tool calls, reply with one or two sentences summarizing what you drafted. For questions about spending, use the read tools and answer with concrete numbers.',
     '- Check the returned preview (subscription.service_expires, upcoming_phase, computed.after, next_charges, after, changes) against the user’s request before declaring a complex history complete, and describe only what the preview actually contains. With phases, payments belong inside the owning phase rather than at the top level. Prefer one save_subscription for a complete multi-phase history; its schema includes a gift/early-renewal example. A free gift has price 0; an early payment date is not the paid phase start. Do not report unresolved steps as complete. No draft is saved until user confirmation.',
     '',
@@ -271,19 +262,13 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
       // 同轮内的活跃消息列表保留各家 Provider 元数据（如 Anthropic thinking signature / Gemini thoughtSignature）
       const liveMessages: ModelMessage[] = toModelMessages([...history, user], preset.protocol);
       // 这一问里的草稿叠在一起，后面的工具能看到前面的草稿
-      // 按请求拼装工具：静态 40 个加上用户放行的插件元工具（零插件库 plugin_rev 为 0 时不多查）
-      const installed: PluginSnapshot = {};
-      const pluginTools = await pluginMcpTools(env, { client: 'assistant', scope: 'write' }, installed);
-      const tools: Tool[] = pluginTools.length ? [...ASSISTANT_TOOLS, ...pluginTools] : ASSISTANT_TOOLS;
+      const tools: Tool[] = ASSISTANT_TOOLS;
       const ctx = {
         env,
         overlay: new Map(),
-        pluginRecords: new Map(),
         access: { client: 'assistant', scope: 'write' },
-        pluginTools,
-        installed,
       } satisfies ToolCtx;
-      const sysPrompt = [await systemPrompt(env), ...pluginHint(pluginTools)].join('\n');
+      const sysPrompt = await systemPrompt(env);
       const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
       let forceOpenCode = false;
       const drafted = new Set<string>();
@@ -459,12 +444,9 @@ const APPLY_TTL_MS = 7 * 86_400_000;
 const APPLY_PREFIX = 'assistant-apply:';
 type ApplyRecord = { state: 'pending' | 'done'; tool: string; exp: number; result?: Record<string, unknown> };
 
-/** 用户确认草稿：经同一个 MCP 工具真正执行（不再 dry_run）。带 key 时同一张卡只写一次，重复请求返回第一次的结果。 */
+/** 用户确认草稿：经同一个内部工具真正执行（不再 dry_run）。带 key 时同一张卡只写一次，重复请求返回第一次的结果。 */
 export async function apply(env: Env, b: { tool?: string; args?: Record<string, unknown>; key?: unknown }, now = Date.now()) {
-  // 插件操作按当下的授权重新找：确认前关掉开关、停用或吊销了插件就不能再写
-  const tool =
-    ASSISTANT_TOOLS.find((x) => x.name === b.tool && x.write) ??
-    (await pluginMcpTools(env, { client: 'assistant', scope: 'write' })).find((x) => x.name === b.tool && x.write);
+  const tool = ASSISTANT_TOOLS.find((x) => x.name === b.tool && x.write);
   if (!tool) throw new Error(t('server.assistant.badTool'));
   if (b.key !== undefined && (typeof b.key !== 'string' || !b.key || b.key.length > 300)) throw new Error(t('mcp.error.invalidInput', { field: 'key' }));
   const slot = typeof b.key === 'string' ? `${APPLY_PREFIX}${await sha256(b.key)}` : undefined;
@@ -476,9 +458,6 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
     if (!reserved.meta.changes) {
       const prior = await getKv<ApplyRecord>(env, slot);
       if (prior?.state === 'done' && prior.tool === tool.name && prior.result) return { ...prior.result, replayed: true };
-      // 插件操作按计划落了票据：上次没等到结果时，票据说已写就是已写
-      const saved = tool.name === 'run_plugin_tool' ? await savedPluginRun(env, b.args ?? {}).catch(() => undefined) : undefined;
-      if (saved) return { ...saved, verification: UNVERIFIED, replayed: true };
       // Same card still saving, or a previous attempt ended without a known outcome.
       throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
     }
@@ -498,17 +477,10 @@ export async function apply(env: Env, b: { tool?: string; args?: Record<string, 
   return committed;
 }
 
-/** 票据只证明写成过，不证明现在仍与预览一致 */
-const UNVERIFIED: WriteVerification = { status: 'unverified', fields: [] };
-
 /** Preview, write, then read back. Errors thrown before the commit propagate; after it, the result is unverified instead. */
 async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const byPlugin = tool.name === 'run_plugin_tool';
-  // 上次其实写成了（回应丢了）：直接交回当时的结果，不再预览
-  const done = byPlugin ? await savedPluginRun(env, input) : undefined;
-  if (done) return { ...done, verification: UNVERIFIED };
   const before = await loadState(env, false);
-  const ctx: ToolCtx = { env, overlay: new Map(), pluginRecords: new Map(), access: { client: 'assistant', scope: 'write' } };
+  const ctx: ToolCtx = { env, overlay: new Map(), access: { client: 'assistant', scope: 'write' } };
   const preview = await tool.run({ ...input, dry_run: true }, ctx);
   const args = confirmationArgs(tool.name, input, preview);
   const expected = (await state(ctx)).st;
@@ -519,30 +491,20 @@ async function commit(env: Env, tool: Tool, input: Record<string, unknown>): Pro
   } catch (e) {
     // A rejected revision/CAS guard rolls the whole batch back; nothing was written.
     if (e instanceof RevConflictError || e instanceof WriteConflict) throw e;
-    // 只写插件记录时账本版本不变，不能拿它判断：以票据为准，票据读不到就是结果未知
-    if (byPlugin) {
-      const saved = await savedPluginRun(env, args).catch(() => {
-        throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
-      });
-      if (!saved) throw e;
-      // 写成了只是回应丢了：照常往下回读核对
-      result = saved;
-    } else {
-      // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
-      const rev = await getRev(env).catch(() => undefined);
-      if (rev === revBefore) throw e;
-      // A moved revision may be a concurrent writer (FX job, sync, MCP). Report success only when the intended
-      // change is provably in the ledger; otherwise the outcome is unknown.
-      const now = rev === undefined ? undefined : await loadState(env, false).catch(() => undefined);
-      const intended = writeMismatches(before, expected, before);
-      if (!now || !intended.length || writeMismatches(before, expected, now).length) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
-      return { verification: { status: 'verified', fields: [] } satisfies WriteVerification };
-    }
+    // Every ledger table bumps the revision in the same transaction as the write: unchanged means nothing was written.
+    const rev = await getRev(env).catch(() => undefined);
+    if (rev === revBefore) throw e;
+    // A moved revision may be a concurrent writer (FX job, sync). Report success only when the intended
+    // change is provably in the ledger; otherwise the outcome is unknown.
+    const now = rev === undefined ? undefined : await loadState(env, false).catch(() => undefined);
+    const intended = writeMismatches(before, expected, before);
+    if (!now || !intended.length || writeMismatches(before, expected, now).length) throw new ApplyUncertainError(t('server.assistant.applyUncertain'));
+    return { verification: { status: 'verified', fields: [] } satisfies WriteVerification };
   }
   // The write has committed: a failed read-back must never invite blind retries.
   let verification: WriteVerification;
   try {
-    const fields = [...writeMismatches(before, expected, await loadState(env, false)), ...(await pluginRecordMismatches(env, ctx.pluginRecords!))];
+    const fields = writeMismatches(before, expected, await loadState(env, false));
     verification = { status: fields.length ? 'unverified' : 'verified', fields };
   } catch {
     verification = { status: 'unverified', fields: [] };
@@ -591,7 +553,6 @@ export function confirmationArgs(name: string, args: Record<string, unknown>, pr
     clean.owner = p.owner_subscription.id;
     if (!clean.delete_id) Object.assign(clean, { id: p.resale_id, date: p.resale.date, item: p.resale.item, currency: p.resale.currency });
   }
-  if (name === 'run_plugin_tool' && p.plan) clean.plan = p.plan;
   if (p.created?.id) clean.id = p.created.id;
   if (name === 'create_subscription' && p.subscription?.id) clean.id = p.subscription.id;
   if (name === 'create_subscription' && Array.isArray(p.after?.perks) && clean.perks !== undefined) clean.perks = p.after.perks;

@@ -7,8 +7,6 @@ import { ArrowUpRight, ReceiptText } from '../components/ui-icons.tsx';
 import type { AssistantConfigView } from '../../../shared/deepseek.ts';
 import { cachedAssistantConfigured, compressImage, handoff, loadAssistantConfigured } from '../handoff.ts';
 import { t } from '../../../shared/i18n.ts';
-import { filesOf } from '../../../shared/files.ts';
-import { relinkFile } from '../files.ts';
 import type { AppState, Subscription } from '../../../shared/types.ts';
 import { ask, Sheet } from '../components/overlays.tsx';
 import { useSubmit } from '../components/inputs.tsx';
@@ -19,14 +17,12 @@ import { affectedPriceCharges, canShiftPhaseBilling, correctPhaseStart, payments
 import { ChangePanel } from '../components/ChangePanel.tsx';
 
 import { currentRoute } from '../router.ts';
-import { api, deleteSub, getState, savePerson, saveSettings, saveSub, saveSubsBatch } from '../store.ts';
+import { api, deleteSub, getState, savePerson, saveSub, saveSubsBatch } from '../store.ts';
 import { run, toast } from '../toast.ts';
 import { linkPerson } from './person-fields.tsx';
 
 import { writeDraft } from './editor/draft.ts';
 import { Form } from './editor/Form.tsx';
-import { usePlugins } from '../plugins/runtime.ts';
-import { EditorSchemaSection, usePluginEntities, type EntityFieldError } from '../plugins/EditorSchemaSection.tsx';
 import { applyChildLink, buildLinkedChildSub, unlinkChildSub, validateExistingChildLink } from './editor/linked.ts';
 
 export function Editor({ sub, state, today, onClose }: { sub: Subscription; state: AppState; today: string; onClose: () => void }) {
@@ -56,7 +52,6 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
     handoff(f.name.trim() ? `${f.name.trim()}\n` : '', images, returnTo);
   };
 
-  const plg = usePluginEntities(usePlugins(), sub.id, isNew);
   const [busy, submit] = useSubmit();
   const [iconBusy, setIconBusy] = useState(false);
   const editStart = async (start: string, nextStart: string) => {
@@ -134,16 +129,8 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
             if (cur) batch.push(applyChildLink(cur, final.id, item.follow, today));
           }
         }
-        const pluginEntities = plg.payload();
-        try {
-          if (batch.length > 1) await saveSubsBatch(batch, pluginEntities ? { pluginEntities, pluginTarget: final.id } : {});
-          else await saveSub(final, pluginEntities ? { pluginEntities } : {});
-        } catch (e) {
-          // 插件字段不合规：整批回滚，把出错的字段标在插件分区里
-          const fieldErrors = (e as { fieldErrors?: EntityFieldError[] }).fieldErrors;
-          if (Array.isArray(fieldErrors)) plg.setErrors(fieldErrors);
-          throw e;
-        }
+        if (batch.length > 1) await saveSubsBatch(batch);
+        else await saveSub(final);
         if (link.after) await savePerson(link.after);
         writeDraft(key, undefined);
         onClose();
@@ -151,7 +138,6 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
       t(isNew ? 'editor.toast.added' : 'editor.toast.saved'),
     );
   };
-  const subFiles = isNew ? [] : filesOf(state.files ?? [], sub.id);
 
   return (
     <Sheet
@@ -162,20 +148,10 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
         <>
           {!isNew && (
             <ConfirmButton
-              hint={[t('editor.confirmDelete', { name: sub.name }), subFiles.length ? t('files.keep', { count: subFiles.length }) : '']
-                .filter(Boolean)
-                .join('\n')}
+              hint={t('editor.confirmDelete', { name: sub.name })}
               onConfirm={() => {
-                // 删除会把它移出公开页隐藏列表、它的文件变成「已删除」；撤销时一并放回、文件挂回原处
-                const hidden = getState().settings.publicHidden?.includes(sub.id);
-                const anchored = filesOf(getState().files ?? [], sub.id);
                 const restore = async () => {
                   await saveSub(sub);
-                  const list = getState().settings.publicHidden ?? [];
-                  if (hidden && !list.includes(sub.id)) await saveSettings({ publicHidden: [...list, sub.id] });
-                  // 期间删掉的文件挂不回去，不影响其余的
-                  for (const f of anchored)
-                    await relinkFile(f, { subId: sub.id, kind: f.kind ?? 'sub', date: f.kind === 'sub' ? null : (f.date ?? null) }).catch(() => {});
                 };
                 return run(
                   async () => {
@@ -262,7 +238,6 @@ export function Editor({ sub, state, today, onClose }: { sub: Subscription; stat
             !isNew && <ChangePanel key={historyReset} onStart={editStart} f={f} setF={setF} state={state} today={today} onPriceValidity={setPriceValid} />
           }
         />
-        <EditorSchemaSection ctx={plg} />
       </div>
     </Sheet>
   );

@@ -1449,8 +1449,6 @@ export const delete_subscription: Tool = {
         phases: s.phases?.length ?? 1,
         payments: (s.payments?.length ?? 0) + (s.phases ?? []).reduce((n, p) => n + (p.payments?.length ?? 0), 0),
         share: s.share ?? null,
-        proxy: s.proxy ?? null,
-        default_public_hidden: st.settings.publicHidden?.includes(s.id) ?? false,
         linked_children: allChildrenOf(s.id, st.subscriptions).map((c) => ({ id: c.id, name: c.name })),
       },
     };

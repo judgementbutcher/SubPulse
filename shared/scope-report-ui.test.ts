@@ -25,7 +25,6 @@ import * as metrics from './metrics.ts';
 import * as carpool from './carpool.ts';
 import * as contract from './contract.ts';
 import * as carpoolTimeline from './carpool-timeline.ts';
-import * as proxy from './proxy.ts';
 import * as receivables from './receivables.ts';
 import * as periodGrid from './period-grid.ts';
 import * as assistantFields from '../app/src/views/assistant-fields.ts';
@@ -51,26 +50,26 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
   const source = readUiSource(new URL(file, import.meta.url))
     .replace(/^import[\s\S]*?;\n/gm, '')
     .replace(/^export \{.*\};\n/gm, '');
-  const copySource = readFileSync(new URL('../app/src/components/copy.tsx', import.meta.url), 'utf8').replace(/^import.*;\n/gm, '');
+  const copySource = readUiSource(new URL('../app/src/components/copy.tsx', import.meta.url)).replace(/^import.*;\n/gm, '');
   // 详情类视图共用的头部、面板与事实项在 DetailKit，与被测文件一起编译
   const kitSource = /DetailKit\.tsx/.test(readUiSource(new URL(file, import.meta.url)))
-    ? readFileSync(new URL('../app/src/components/DetailKit.tsx', import.meta.url), 'utf8').replace(/^import[\s\S]*?;\n/gm, '')
+    ? readUiSource(new URL('../app/src/components/DetailKit.tsx', import.meta.url)).replace(/^import[\s\S]*?;\n/gm, '')
     : '';
   // 合租、订阅详情的收付款表共用 YearLedger：一起编译并在渲染时展开
   const ledgerSource = /YearLedger\.tsx/.test(readUiSource(new URL(file, import.meta.url)))
-    ? readFileSync(new URL('../app/src/components/YearLedger.tsx', import.meta.url), 'utf8')
+    ? readUiSource(new URL('../app/src/components/YearLedger.tsx', import.meta.url))
         .replace(/^import[\s\S]*?;\n/gm, '')
         .replace(/export function /g, 'function ')
     : '';
   // 合租与代付共用的按期收款表单：一起编译并在渲染时展开
   const receivableSource = /Receivable\.tsx/.test(readUiSource(new URL(file, import.meta.url)))
-    ? readFileSync(new URL('../app/src/views/Receivable.tsx', import.meta.url), 'utf8')
+    ? readUiSource(new URL('../app/src/views/Receivable.tsx', import.meta.url))
         .replace(/^import[\s\S]*?;\n/gm, '')
         .replace(/export (function|const) /g, '$1 ')
     : '';
   // 联系方式工具在 components/Contact.tsx：一起编译
   const contactSource = /Contact\.tsx/.test(readUiSource(new URL(file, import.meta.url)))
-    ? readFileSync(new URL('../app/src/components/Contact.tsx', import.meta.url), 'utf8')
+    ? readUiSource(new URL('../app/src/components/Contact.tsx', import.meta.url))
         .replace(/^import[\s\S]*?;\n/gm, '')
         .replace(/export (function|const) /g, '$1 ')
     : '';
@@ -128,7 +127,6 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     statusOf: carpool.memberStatus,
     ...metrics,
     ...carpoolTimeline,
-    ...proxy,
     ...receivables,
     ...periodGrid,
     ...(!source.includes('export function TipTable') ? { TipTable: 'TipTable' } : {}),
@@ -433,22 +431,6 @@ test('overview upcoming excludes today, refunds and failed charges; timeline own
   assert.deepEqual(calls[0], ['2026-10-23', '2026-11-21']);
   r.render('ChargeTimeline', { state, today, onOpen() {} });
   assert.deepEqual(calls.at(-1), ['2026-09-23', today]);
-  const publicView = harness(
-    '../app/src/public/page.tsx',
-    'derive',
-    {},
-    {
-      syncCategories: () => [],
-      periodRange: () => ['2026-10-01', '2026-10-31'],
-      allCharges: (s: AppState, from: string, to: string, at: string) => s.subscriptions.flatMap((sub) => billing.chargesBetween(sub, from, to, at)),
-      sumBase: (s: AppState, rows: billing.Charge[]) => rows.reduce((n, c) => n + fx.chargeValue(s, c), 0),
-    },
-  );
-  const derived = publicView.call('derive', state, today);
-  assert.deepEqual(
-    derived.upcoming.map((c: billing.Charge) => c.sub.id),
-    ['future'],
-  );
 });
 
 test('report changes use unsigned spending direction and omit the current total already owned by the hero', () => {
@@ -655,71 +637,6 @@ test('member with a receipt and no paid-through date never claims no receipts an
     'no separate receipt list',
   );
   assert.equal(saved, undefined);
-});
-
-test('public rows keep the amount once for an ordinary monthly plan and distinguish trials and sharing', () => {
-  const r = harness(
-    '../app/src/public/page.tsx',
-    'Row',
-    {},
-    {
-      AppIcon: 'AppIcon',
-      Badge: 'Badge',
-      cn: (...s: string[]) => s.filter(Boolean).join(' '),
-      t: (key: string, params?: { date?: string }) => (params?.date ? `${key} ${params.date}` : key),
-    },
-  );
-  const s = {
-    id: 'service',
-    name: 'Service',
-    category: 'Tools',
-    tags: [],
-    price: 10,
-    currency: 'USD',
-    start: '2026-01-01',
-    cycle: { unit: 'month' as const, every: 1 },
-    status: 'active' as const,
-  };
-  const render = (sub: Subscription, v: number) => r.render('Row', { s: sub, v, today, ccy: 'USD', k: 1, fmt: (n: number) => format.money(n, 'USD') });
-  let nodes = render(s, 10);
-  const todayNodes = render({ ...s, start: today }, 10);
-  assert.ok(
-    todayNodes.some((n) => n.children.includes(`public.row.renews ${format.cnDate(today)}`)),
-    'a charge due today is still the next charge',
-  );
-  assert.equal(nodes.filter((n) => n.children.includes('$10.00')).length, 1);
-  assert.equal(
-    nodes.some((n) => n.children.includes(' $10.00')),
-    false,
-  );
-  nodes = render({ ...s, status: 'trial', trialEnd: '2026-11-01' }, 0);
-  assert.equal(
-    nodes.some((n) => n.children.includes('list.status.trial')),
-    true,
-  );
-  assert.equal(
-    nodes.some((n) => n.children.includes(' $10.00')),
-    true,
-    'future list price remains separate from zero trial MRR',
-  );
-  for (const stopped of [
-    { ...s, end: '2026-11-01', status: 'cancelled' as const },
-    { ...s, status: 'terminated' as const, stop: { kind: 'terminate' as const, date: today, paidThrough: '2026-11-01' } },
-  ]) {
-    const ended = render(stopped, 0);
-    assert.ok(ended.some((n) => n.children.some((child) => String(child).startsWith('public.row.ends'))));
-    assert.ok(!ended.some((n) => n.children.some((child) => String(child).startsWith('public.row.renews'))));
-  }
-  nodes = render(s, 6);
-  assert.equal(
-    nodes.some((n) => n.children.includes(' $10.00')),
-    true,
-    'full plan price remains when my share differs',
-  );
-  assert.equal(
-    nodes.some((n) => n.children.includes('$6.00')),
-    true,
-  );
 });
 
 test('a single charge owns its amount instead of repeating an identical cumulative-spend KPI', () => {
@@ -1542,40 +1459,6 @@ test('用量图汇总成月、季、年时写明每根柱是合计，和「平�
   const source = readFileSync(new URL('../app/src/views/detail/Meters.tsx', import.meta.url), 'utf8');
   assert.match(source, /onBucket=\{setBucket\}/);
   assert.match(source, /bucket > 0 && <span>\{t\(`detail\.chart\.bucket\.m\$\{bucket\}`\)\}<\/span>/);
-});
-
-test('公开页时间线的支出和退款使用同一收支格式，关闭符号后同时移除', () => {
-  let load: (from: string, to: string) => any[];
-  const captured = new Error('timeline captured');
-  const r = harness(
-    '../app/src/public/page.tsx',
-    'Ledger',
-    {},
-    {
-      syncCategories: () => [],
-      periodRange: () => ['2026-10-01', '2026-10-31'],
-      AppIcon: 'AppIcon',
-      useCallback: (fn: typeof load) => {
-        load = fn;
-        throw captured;
-      },
-      allCharges: () => [
-        { sub: { id: 's', name: 'Service' }, date: today, amount: 10, currency: 'USD', projected: false },
-        { sub: { id: 's', name: 'Service' }, date: today, amount: -3, currency: 'USD', projected: false, kind: 'refund' },
-      ],
-    },
-  );
-  try {
-    for (const on of [true, false]) {
-      format.setSignedAmounts(on);
-      assert.throws(() => r.render('Ledger', { state: st }), captured);
-      const items = load!(today, today)[0].items;
-      assert.deepEqual([items[0].name, items[0].amount], ['Service', `${on ? '−' : ''}$10.00`]);
-      assert.deepEqual([items[1].name, items[1].amount], ['Service', `${on ? '+' : ''}$3.00`]);
-    }
-  } finally {
-    format.setSignedAmounts(true);
-  }
 });
 
 test('小票结束语按实际状态显示停止日、到期日或下期见', () => {
@@ -3524,31 +3407,6 @@ test('收款表点某一笔直接进入这笔收款的编辑，而不是成员�
   assert.equal(calls[0][2], 'r1');
 });
 
-test('代付结清后第三格显示盈亏而不是「已结清」，未结清时仍是待收', () => {
-  const r = harness('../app/src/views/Proxy.tsx', 'OwedOrNet', {}, { proxyRows: () => [] });
-  const text = (nodes: Node[]) => JSON.stringify(nodes.map((n) => n.children));
-  // 虚构的三期代付：全部收回，比实扣多收 ¥15
-  const settled = [
-    { chargedBase: 100, receivedBase: 105 },
-    { chargedBase: 100, receivedBase: 105 },
-    { chargedBase: 100, receivedBase: 105 },
-  ];
-  const done = r.render('OwedOrNet', { list: settled, base: 'CNY' });
-  assert.match(text(done), /family\.strip\.profit/);
-  assert.doesNotMatch(text(done), /proxy\.settled/);
-  assert.ok(done.some((n) => n.props.className?.includes('done')));
-  // 少收：亏损用红色
-  const loss = r.render('OwedOrNet', { list: settled.map((x) => ({ ...x, receivedBase: 90 })), base: 'CNY' });
-  assert.ok(loss.some((n) => n.props.className?.includes('loss')));
-  // 收回与实扣相差不到 0.5 视为持平，不着色
-  const even = r.render('OwedOrNet', { list: [{ chargedBase: 100, receivedBase: 100.2 }], base: 'CNY' });
-  assert.match(text(even), /proxy\.table\.even/);
-  // 还有待收：照旧显示待收期数
-  const owed = r.render('OwedOrNet', { list: [...settled, { chargedBase: 100 }], base: 'CNY' });
-  assert.match(text(owed), /proxy\.owedPeriods/);
-  assert.doesNotMatch(text(owed), /family\.strip\.profit/);
-});
-
 test('所有入口打开同一个成员弹窗：欠款也不自动叠收款表单，点某笔收款才直接改那一笔；记下这笔推进已付至', async () => {
   const opening = (...periods: string[]) => [{ id: 'o', date: '2025-01-17', amount: 0, currency: 'CNY', periods, opening: true }];
   // 收了第一期，之后都欠着
@@ -3851,7 +3709,6 @@ test('phase2 rendered ledger sections and assistant summaries retain their froze
       history: billing.chargesBetween(sub, sub.start, today, today),
       book: carpool.carLedger(state, sub, today),
       base: 'USD',
-      list: proxy.proxyRows(state, { ...sub, share: undefined, proxy: { forName: 'Fictional recipient' } }, today),
       onClose() {},
       onOpen() {},
       onMember() {},
@@ -3861,7 +3718,6 @@ test('phase2 rendered ledger sections and assistant summaries retain their froze
       ['Detail', 'Kpis'],
       ['Carpool', 'CarFacts'],
       ['Members', 'MemberForm'],
-      ['Proxy', 'OwedOrNet'],
     ]) {
       const h = harness(`../app/src/views/${file}.tsx`, name, {}, extra);
       output[`${kind}/${name}`] = h.render(name, props);
@@ -4032,52 +3888,6 @@ test('a complete original history with missing FX still uses actual monthly and 
   assert.ok(text.includes('detail.stats.perMonth'));
   assert.ok(!text.includes('detail.kpi.expectedMonthly'));
   assert.ok(text.includes('XCD'));
-});
-
-test('incomplete proxy net keeps known receipt and native debit without assigning a profit or loss color', () => {
-  const sub: Subscription = {
-    id: 'native-proxy-net',
-    name: 'Fictional incomplete net',
-    category: 'Tools',
-    tags: [],
-    price: 27,
-    currency: 'XCD',
-    cycle: { unit: 'month', every: 1 },
-    start: '2026-10-01',
-    status: 'active',
-    proxy: { forName: 'Fictional', receipts: [{ id: 'r', date: '2026-10-01', amount: 8, currency: 'USD', periods: ['2026-10-01'] }] },
-  };
-  const state = { ...st, subscriptions: [sub] };
-  const list = proxy.proxyRows(state, sub, today);
-  const h = harness('../app/src/views/Proxy.tsx', 'OwedOrNet');
-  const nodes = h.render('OwedOrNet', { list, base: 'USD' });
-  assert.ok(!nodes.some((n) => n.props.className === 'metric-value loss' || n.props.className === 'metric-value done'));
-  assert.ok(JSON.stringify(nodes).includes('core.fxUnconverted'));
-  assert.equal(proxy.proxyTotals(list).partial.diff.unconverted.XCD, -27);
-});
-
-test('全缺汇率的代付待收显示原币且不加约等号，完整折算仍保留估算标记', () => {
-  const h = harness('../app/src/views/Proxy.tsx', 'OwedOrNet');
-  const sub: Subscription = {
-    id: 'fx-owed',
-    name: 'Fictional',
-    category: 'Tools',
-    tags: [],
-    price: 27,
-    currency: 'XCD',
-    cycle: { unit: 'month', every: 1 },
-    start: '2026-10-01',
-    status: 'active',
-    proxy: { forName: 'Fictional' },
-  };
-  const state = { ...st, settings: { ...st.settings, baseCurrency: 'USD' }, subscriptions: [sub] };
-  const missing = JSON.stringify(h.render('OwedOrNet', { list: proxy.proxyRows(state, sub, today), base: 'USD' }).map((n) => n.children));
-  assert.match(missing, /XCD/);
-  assert.doesNotMatch(missing, /≈/);
-  const complete = JSON.stringify(
-    h.render('OwedOrNet', { list: proxy.proxyRows(state, { ...sub, currency: 'USD' }, today), base: 'USD' }).map((n) => n.children),
-  );
-  assert.match(complete, /≈/);
 });
 
 test('selection lifecycle renders four metrics without a stop card and retains timeline detail actions and six-event disclosure; copying includes all events', () => {
@@ -4336,84 +4146,6 @@ test('annual review new/ended metric keeps counts and its existing note without 
       assert.ok(nodes.some((n) => n.children.includes('review.card.newEnded')));
     }
   }
-});
-
-test('public stopped card omits the avoided-renewal total while retaining each old monthly price and stop month', async () => {
-  const { maskForPublic } = await import('./mask.ts');
-  const { collapseEmpty, fillRows, flowSpans, PUBLIC_GRID_SECTIONS, isCustomLayout, publicGrid, publicParts, tabletSpan } = await import('./public-layout.ts');
-  const sub: Subscription = {
-    id: 'public-stopped',
-    name: 'Fictional stopped',
-    category: 'Tools',
-    tags: [],
-    price: 12,
-    currency: 'USD',
-    cycle: { unit: 'month', every: 1 },
-    start: '2026-01-01',
-    end: '2026-08-01',
-    status: 'ended',
-    account: 'private-fictional-account',
-  };
-  const state = maskForPublic({ ...st, subscriptions: [sub] });
-  const components = Object.fromEntries(
-    [
-      'Card',
-      'CardContent',
-      'CardHeader',
-      'CardTitle',
-      'CardDescription',
-      'CardAction',
-      'Separator',
-      'Tabs',
-      'TabsList',
-      'TabsTrigger',
-      'TabsContent',
-      'Num',
-      'AppIcon',
-      'Badge',
-      'IconPile',
-    ].map((name) => [name, name]),
-  );
-  const r = harness(
-    '../app/src/public/page.tsx',
-    'Ledger, derive',
-    {},
-    {
-      ...components,
-      ...Object.fromEntries(
-        ['CalendarCard', 'YearsCard', 'TenureCard', 'TreemapCard', 'ChangesCard', 'WaterfallCard', 'MetricCard'].map((name) => [name, name]),
-      ),
-      metricValues: () => ({}),
-      yearBefore: (day: string) => day,
-      collapseEmpty,
-      flowSpans,
-      PUBLIC_GRID_SECTIONS,
-      fillRows,
-      isCustomLayout,
-      publicGrid,
-      publicParts,
-      tabletSpan,
-      readStored: () => null,
-      cn: (...v: string[]) => v.join(' '),
-      syncCategories: () => [],
-      periodRange: () => ['2026-10-01', '2026-10-31'],
-      todayIn: () => today,
-      appPath: (s: string) => s,
-      PROJECT_NAME: 'Calends',
-      PROJECT_URL: 'https://example.invalid',
-      __APP_VERSION__: 'test',
-    },
-  );
-  const d = r.call('derive', state, today);
-  assert.equal(d.ended.length, 1);
-  assert.equal(d.ended[0].monthly, metrics.cancelSavings(state, today).items[0].monthly);
-  assert.equal(d.ended[0].since, sub.end);
-  const nodes = r.render('Ledger', { state, view: {} });
-  assert.ok(!JSON.stringify(nodes).includes('public.ended.saved'));
-  assert.ok(!JSON.stringify(nodes).includes(sub.account!));
-  assert.ok(nodes.some((n) => String(n.props.className).includes('line-through') && n.children.includes('public.perMonth')));
-  assert.ok(nodes.some((n) => n.children.includes(format.monthLabel(sub.end!.slice(0, 7)))));
-  assert.ok(!('endedMonthly' in d));
 });
 
 test('点开已收的格子弹出这一笔的明细，可改可删；没收的格子弹出这一期，可改应收或记收款；不再有收款记录列表', () => {

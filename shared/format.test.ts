@@ -249,7 +249,7 @@ test('display points no longer hand-build MM/DD, YY/M or YYYY-MM date strings', 
   assert.doesNotMatch(read('views/Review.tsx'), /\{ date: today \}/);
   assert.doesNotMatch(read('views/Settings.tsx'), /\{ day: preview\.day \}|\{ date: fxs\.first \}|localTime\([^)]*\)\.slice\(/);
   assert.doesNotMatch(read('components/History.tsx'), /\{ date: p\.from \}/);
-  for (const f of ['views/Settings.tsx', 'views/Security.tsx', 'views/Ai.tsx']) assert.doesNotMatch(read(f), /localTime\([^)]*, true\)/, f);
+  for (const f of ['views/Settings.tsx', 'views/Security.tsx']) assert.doesNotMatch(read(f), /localTime\([^)]*, true\)/, f);
   assert.doesNotMatch(readFileSync(new URL('../worker/ics.ts', import.meta.url), 'utf8'), /\{ date: deadline \}/);
 });
 
@@ -316,16 +316,16 @@ test('Chrome 缺名称的新货币在每种语言都有名称，文案放在 Wor
   const { flatten } = await import('./i18n.ts');
   const root = new URL('./locales/', import.meta.url);
   const locales = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory());
-  assert.equal(locales.length, 14);
+  assert.equal(locales.length, 2);
   assert.match(readFileSync(new URL('../scripts/i18n.mjs', import.meta.url), 'utf8'), /SERVER_NS = \[[^\]]*'core'/);
   for (const { name } of locales) {
     const core = JSON.parse(readFileSync(new URL(`${name}/core.json`, root), 'utf8'));
     for (const code of ['SLE', 'XCG', 'ZWG']) assert.ok(core.currency?.[code] && core.currency[code] !== code, `${name} ${code}`);
-    if (name !== 'zh-TW') continue;
+    if (name !== 'zh-CN') continue;
     const messages = {};
     flatten('core', core, messages);
-    setLocale('zh-TW', [messages]);
-    assert.equal(ccyName('SLE'), '獅子山利昂');
+    setLocale('zh-CN', [messages]);
+    assert.equal(ccyName('SLE'), core.currency.SLE);
   }
 });
 

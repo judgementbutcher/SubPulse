@@ -1,12 +1,12 @@
-// 订阅账本 Service Worker：每个安装前缀有独立作用域和缓存。
+// SubPulse Service Worker：每个安装前缀有独立作用域和缓存。
 const VERSION = 'v6';
 const ROOT = new URL(self.registration.scope).pathname;
 const path = (value) => ROOT + value.replace(/^\//, '');
-const PREFIX = `calends:${ROOT}:`;
+const PREFIX = `subpulse:${ROOT}:`;
 const SHELL = `${PREFIX}shell-${VERSION}`;
 const DATA = `${PREFIX}data-${VERSION}`;
-// 与 app/src/app.tsx 的路由一致
-const PAGES = /^(|login|public|overview|list|calendar|report|wallet|family|family\/people|behalf|assistant|connect|settings|settings\/(public|plugins)|plugins\/[^/]+|cat\/[^/]+)\/?$/;
+// 与 app/src/modules.tsx 的路由一致
+const PAGES = /^(|login|overview|list|calendar|report|wallet|family|family\/people|assistant|settings|cat\/[^/]+)\/?$/;
 // 静态文件拿到 HTML，说明部署刚换版、文件还没同步到就近节点（回落成了首页）：不缓存，旧缓存里有也不用，否则会一直空白
 const isPage = (res) => /text\/html/.test(res.headers.get('content-type') || '');
 const match = async (name, request) => (await caches.open(name)).match(request);
@@ -18,7 +18,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.filter((k) =>
-      (k.startsWith(PREFIX) || (ROOT === '/' && /^(shell|data)-v\d+$/.test(k))) && ![SHELL, DATA].includes(k),
+      (k.startsWith(PREFIX) || k.startsWith(`calends:${ROOT}:`) || (ROOT === '/' && /^(shell|data)-v\d+$/.test(k))) && ![SHELL, DATA].includes(k),
     ).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
@@ -44,10 +44,10 @@ self.addEventListener('fetch', (e) => {
       );
       return;
     }
-    if (relative.startsWith('cal/') || relative === 'mcp' || /(?:^|\/)(api|cal|mcp)(?:\/|$)/.test(relative)) return;
+    if (relative.startsWith('cal/') || /(?:^|\/)(api|cal)(?:\/|$)/.test(relative)) return;
   }
   if (req.mode === 'navigate') {
-    // 只接管本安装的页面路由；根目录的 SW 不碰别的安装前缀（如 /claude/list）
+    // 只接管本安装的页面路由；根目录的 SW 不碰别的安装前缀
     if (url.origin !== location.origin || !url.pathname.startsWith(ROOT) || !PAGES.test(url.pathname.slice(ROOT.length))) return;
     e.respondWith(
       fetch(req)

@@ -61,7 +61,6 @@ test('概览区块的结构、顺序与属性', () => {
       '<x-spending data-props="onOpen state today"></x-spending>' +
       '<div class="grid g-2"><x-due data-props="onOpen state today"></x-due><x-wallet data-props="state today"></x-wallet></div>' +
       '<x-tips data-props="onOpen state today"></x-tips>' +
-      '<x-cards data-props="slot state today"></x-cards>' +
       '</div>',
   );
 });

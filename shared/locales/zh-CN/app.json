@@ -1,5 +1,5 @@
 {
-  "name": "订阅账本",
+  "name": "SubPulse",
   "offline": "离线",
   "offlineError": "无法连接：{error}",
   "nav": {
@@ -36,7 +36,7 @@
   "login": {
     "username": "账号",
     "setupHint": "首次使用，请设置登录密码。",
-    "tagline": "每一笔订阅、每一张卡、每一份合租。",
+    "tagline": "手机卡、VPS、域名与周期订阅，月年账目清晰，续费绝不遗漏。",
     "setupToken": "初始化令牌（SETUP_TOKEN）",
     "newPassword": "新密码（至少 8 位）",
     "password": "密码",

@@ -12,7 +12,6 @@ import {
   renewalDates,
 } from '../../../../shared/billing.ts';
 import { carRule, collectionPeriod, memberStatus } from '../../../../shared/carpool.ts';
-import { Icon } from '../../components/icons.tsx';
 import { currentContract, type ContractTerm } from '../../../../shared/contract.ts';
 import { cnDateAuto } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
@@ -90,14 +89,7 @@ function Bar({
   return (
     <div className={`dt-period ${kind}`}>
       <p className="dt-period-h">
-        <b>
-          {title}
-          {clip && (
-            <span className="dt-clip" aria-label={t('files.card')}>
-              <Icon name="clip" size={13} />
-            </span>
-          )}
-        </b>
+        <b>{title}</b>
         {/* 并排时位置窄，只写百分比 */}
         <span>{short ? `${pct}%` : t('detail.renewal.elapsed', { pct })}</span>
       </p>

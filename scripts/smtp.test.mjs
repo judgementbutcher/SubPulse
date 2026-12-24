@@ -1,7 +1,7 @@
 // 原生 SMTP 适配器单测与本地 mock TCP/TLS/STARTTLS 端到端测试（全程 loopback，不连外网）。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer as netServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,11 +15,16 @@ let certPem;
 let wrongKeyPem;
 let wrongCertPem;
 
+const OPENSSL =
+  process.platform === 'win32' && existsSync('C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe')
+    ? 'C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe'
+    : 'openssl';
+
 function makeCert(prefix, cn, san) {
   const keyPath = join(certDir, `${prefix}-key.pem`);
   const certPath = join(certDir, `${prefix}-cert.pem`);
   execFileSync(
-    'openssl',
+    OPENSSL,
     [
       'req',
       '-x509',

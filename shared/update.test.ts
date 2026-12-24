@@ -33,7 +33,7 @@ test('严格稳定版本号与资源地址校验', () => {
   for (const bad of ['v1.92.0', '1.92.0-rc.1', '1.92.0+build', '1.92', '../1.0.0', '', 123]) {
     assert.equal(isStrictReleaseVersion(bad), false, String(bad));
   }
-  assert.equal(releaseAssetUrl('1.92.0', 'release-manifest.json'), 'https://github.com/imetn/calends/releases/download/v1.92.0/release-manifest.json');
+  assert.equal(releaseAssetUrl('1.92.0', 'release-manifest.json'), 'https://github.com/judgementbutcher/SubPulse/releases/download/v1.92.0/release-manifest.json');
   assert.throws(() => releaseAssetUrl('1.92.0-rc.1', 'release-manifest.json'));
   assert.throws(() => releaseAssetUrl('1.92.0', '../evil.tar.gz'));
 });
@@ -63,7 +63,7 @@ test('发布清单解析与升级资格校验（禁止降级、拦截手动升�
 });
 
 test('GitHub release 资产检测：只有同时附带清单和签名才标记 manifestReady', () => {
-  const base = { tag_name: 'v1.92.0', html_url: 'https://github.com/imetn/calends/releases/tag/v1.92.0' };
+  const base = { tag_name: 'v1.92.0', html_url: 'https://github.com/judgementbutcher/SubPulse/releases/tag/v1.92.0' };
   assert.equal(parseRelease(base)?.manifestReady, undefined);
   assert.equal(parseRelease({ ...base, assets: [{ name: 'calends-1.92.0.tar.gz' }] })?.manifestReady, false);
   assert.equal(parseRelease({ ...base, assets: [{ name: 'release-manifest.json' }] })?.manifestReady, false);

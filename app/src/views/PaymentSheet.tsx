@@ -33,7 +33,6 @@ import { Cell, Group, IconButton } from '../components/ui.tsx';
 import { Icon } from '../components/icons.tsx';
 import { getState, saveSub } from '../store.ts';
 import { run } from '../toast.ts';
-import { useChargeFiles } from './detail/FilesCard.tsx';
 
 type Kind = 'charge' | NonNullable<Payment['kind']>;
 const KINDS: Kind[] = ['charge', 'refund', 'adjust', 'failed'];
@@ -78,7 +77,6 @@ export function PaymentSheet({
   const [settled, setSettled] = useState(existingPay?.settled ? String(Math.abs(existingPay.settled.amount)) : '');
   const [settledCcyOverride, setSettledCcy] = useState(existingPay?.settled?.currency);
   const [note, setNote] = useState(existingPay?.note ?? '');
-  const files = useChargeFiles(sub, today, date, originalDate);
   const sign = kind === 'refund' ? -1 : 1;
   // 支付方式：缺省为这一笔单独记的，否则是所属这一段的；换了卡时选只改这一笔，还是整段一起改
   const [method, setMethod] = useState(existingPay?.methodId ?? phase.methodId);
@@ -227,8 +225,6 @@ export function PaymentSheet({
             next = setPeriodValues(next, period.from, period.until, usage, { id: uid(), date: day });
           }
           await saveSub(next);
-          // 弹窗里传的、原来挂在这笔上的文件跟着新日期走
-          await files.moveTo(date);
           onClose();
         },
         t(edit ? 'editor.payment.toast.edited' : 'editor.payment.toast.added'),
@@ -262,7 +258,7 @@ export function PaymentSheet({
           </button>
           <button
             className="btn primary"
-            disabled={busy || !amountValid || files.uploading || (!!track && keys.reduce((a, k) => a + pieceOf(k), 0) < (Number(amount) || 0) - 0.005)}
+            disabled={busy || !amountValid || (!!track && keys.reduce((a, k) => a + pieceOf(k), 0) < (Number(amount) || 0) - 0.005)}
             onClick={save}
           >
             {t('common.save')}
@@ -531,7 +527,6 @@ export function PaymentSheet({
             ))}
           </Group>
         )}
-        {files.group}
         <Group>
           <Cell label={t('editor.field.notes')}>
             <NoteInput value={note} placeholder={t('editor.field.optional')} onValue={setNote} />

@@ -5,21 +5,9 @@ import { flatten, setLocale, t } from './i18n.ts';
 
 const labels = {
   'zh-CN': ['买入', '卖出'],
-  'zh-TW': ['買入', '賣出'],
-  'zh-HK': ['買入', '賣出'],
   en: ['Bought', 'Sold'],
-  de: ['Gekauft', 'Verkauft'],
-  es: ['Comprado', 'Vendido'],
-  fr: ['Acheté', 'Vendu'],
-  id: ['Dibeli', 'Dijual'],
-  ja: ['買付', '売却'],
-  ko: ['매수', '매도'],
-  'pt-BR': ['Comprado', 'Vendido'],
-  ru: ['Куплено', 'Продано'],
-  tr: ['Satın alındı', 'Satıldı'],
-  vi: ['Mua vào', 'Bán ra'],
 } as const;
-test('all 14 locales use purchase/sale labels through the shared translation keys', () => {
+test('supported locales use purchase/sale labels through the shared translation keys', () => {
   try {
     for (const [loc, expected] of Object.entries(labels)) {
       const messages = {};

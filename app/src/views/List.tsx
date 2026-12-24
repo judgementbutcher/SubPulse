@@ -34,7 +34,6 @@ import { CatChip, CatIcon, MethodMark, PayBadge, RegionTag, FlagImg, SubIcon } f
 import { regionLabel, subRegion } from '../region.ts';
 import { Icon } from '../components/icons.tsx';
 import { Tag, TrendingDown, TrendingUp } from '../components/ui-icons.tsx';
-import { proxyOwed } from './proxy/common.tsx';
 import { locale, t } from '../../../shared/i18n.ts';
 import { tx } from '../i18n.ts';
 import { catColor, categories, isDomainCat, subImage, toBase } from '../derive.ts';
@@ -827,19 +826,6 @@ function ParallelNote({ sub, cur, today }: { sub: Subscription; cur: Subscriptio
   );
 }
 
-/** 只在代付仍有待收时显示状态角标。 */
-function ProxyBadge({ state, s, today }: { state: AppState; s: Subscription; today: string }) {
-  const n = proxyOwed(state, s, today);
-  const name = s.proxy?.forName;
-  if (!n) return null;
-  const key = `list.proxyBadge.owed${name ? 'For' : ''}`;
-  return (
-    <span className="badge orange" title={s.proxy?.note}>
-      {t(key, { count: n, name })}
-    </span>
-  );
-}
-
 /**
  * 卡片顶部的背景渐变：取图标里的两三种主色铺开，再用蒙版向下淡出
  * （白底图标模糊后只剩一片白，所以不直接铺图片）。方向、颜色顺序、中间色位置和淡出深度
@@ -930,7 +916,6 @@ function SubBadges({ state, s, today, children }: { state: AppState; s: Subscrip
       )}
       {s.share?.role === 'owner' && s.share.members.length > 0 && <span className="badge blue">{t('list.badge.share')}</span>}
       {s.share?.role === 'member' && <span className="badge blue">{t('list.badge.joined')}</span>}
-      {s.proxy && <ProxyBadge state={state} s={s} today={today} />}
     </>
   );
 }

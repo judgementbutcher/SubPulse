@@ -19,7 +19,6 @@ import {
   todayIn,
   totals,
 } from './billing.ts';
-import { PUBLIC_BOTTOM_SECTIONS, PUBLIC_GRID_SECTIONS, type PublicGridId } from './public-layout.ts';
 import {
   allChildrenOf,
   availActiveDays,
@@ -41,7 +40,6 @@ import { carLedger, carYear, carpoolYear, memberStatus } from './carpool.ts';
 import { contractEvents } from './contract.ts';
 import { yearsTimeline } from './gantt.ts';
 import { inListScope, listHaystack } from './list-scope.ts';
-import { maskForPublic } from './mask.ts';
 import { meterRows, meterView } from './meters.ts';
 import { cancelSavings, cashVsAccrual, contributionOn, events, insights, mrrOn, prepaidValue, stopHistory, stopLosses } from './metrics.ts';
 import { netCost } from './transfers.ts';
@@ -714,122 +712,6 @@ test('shared bundled paid add-on stops accruing member dues when parent pauses o
   assert.equal(pl[0].periodsOwed, 2);
 });
 
-// ---------- 7. Public Masking Privacy & Consistency ----------
-
-test('maskForPublic preserves visible parent links and protects hidden/anonymized parents with included + publicBundleAvail', () => {
-  const today = todayIn('UTC');
-  const start = addMonths(today, -2);
-  const pauseFrom = addDays(today, -30);
-  const pauseTo = addDays(today, -15);
-  const publicPageOnly = (visible: PublicGridId[]) => ({
-    sections: [
-      ...PUBLIC_GRID_SECTIONS.map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, hidden: !visible.includes(s.id) })),
-      ...PUBLIC_BOTTOM_SECTIONS.map((id) => ({ id, x: 0, y: 100, w: 12, h: 4, hidden: true })),
-    ],
-  });
-
-  const ultra = mkSub({
-    id: 'ultra',
-    name: 'Google AI Ultra 30TB',
-    price: 249.99,
-    start,
-    cycle: { unit: 'year', every: 1 },
-    pauses: [{ from: pauseFrom, to: pauseTo }],
-  });
-  const yt = mkSub({
-    id: 'yt',
-    name: 'YouTube Premium',
-    price: 0,
-    start,
-    cycle: { unit: 'month', every: 1 },
-    bundle: { parentId: 'ultra', follow: true },
-  });
-  const endedParent = mkSub({
-    id: 'ep',
-    name: 'Ended Secret',
-    price: 30,
-    start: addMonths(today, -12),
-    end: addMonths(today, -2),
-    status: 'cancelled',
-  });
-  const indepFree = mkSub({
-    id: 'ifree',
-    name: 'Independent Perk',
-    price: 0,
-    start: addMonths(today, -12),
-    bundle: { parentId: 'ep', follow: false },
-  });
-
-  // Case A: visible parent -> keeps mapped bundle (default follow omitted), no included/bundleAvail
-  const pubVisible = maskForPublic(mkState([ultra, yt]));
-  const pubYtA = pubVisible.subscriptions.find((s) => s.name === 'YouTube Premium')!;
-  const pubUltraA = pubVisible.subscriptions.find((s) => s.name === 'Google AI Ultra 30TB')!;
-  assert.deepEqual(pubYtA.bundle, { parentId: pubUltraA.id });
-  assert.equal(pubYtA.included, undefined);
-  assert.equal(pubYtA.bundleAvail, undefined);
-
-  // Case B: parent hidden in publicHidden -> strips bundle, attaches included + sanitized bundleAvail, ZERO $0 charges, parent cycle preserved
-  const stHidden = mkState([ultra, yt], {
-    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD', timezone: 'UTC', publicView: true, publicHidden: ['ultra'] },
-  });
-  const pubHidden = maskForPublic(stHidden);
-  assert.equal(pubHidden.subscriptions.length, 1);
-  const pubYtB = pubHidden.subscriptions[0];
-  assert.equal(pubYtB.bundle, undefined);
-  assert.equal(pubYtB.included, true);
-  assert.ok(pubYtB.bundleAvail);
-  assert.equal(JSON.stringify(pubHidden).includes('ultra'), false, 'hidden parent id must not leak');
-  assert.equal(JSON.stringify(pubHidden).includes('Google AI Ultra'), false, 'hidden parent name must not leak');
-  const resolvedPubB = resolveState(pubHidden);
-  assert.deepEqual(chargesBetween(resolvedPubB.subscriptions[0], start, addMonths(today, 6), today), []);
-  assert.deepEqual(displayCycle(resolvedPubB.subscriptions[0], today), { unit: 'year', every: 1 });
-
-  // Case C: keepNames = false (only stats + composition visible) -> strips bundle, keeps included + bundleAvail
-  const stAnon = mkState([ultra, yt], {
-    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD', timezone: 'UTC', publicView: true, publicPage: publicPageOnly(['stats', 'composition']) },
-  });
-  const pubAnon = maskForPublic(stAnon);
-  const pubYtC = pubAnon.subscriptions.find((s) => s.included);
-  assert.ok(pubYtC);
-  assert.equal(pubYtC.bundle, undefined);
-  assert.ok(pubYtC.bundleAvail);
-
-  // Case D: keepEnded = false (only composition visible) -> ended parent filtered out while independent free child survives with included: true
-  const stNoEnded = mkState([endedParent, indepFree], {
-    settings: { ...DEFAULT_SETTINGS, baseCurrency: 'USD', timezone: 'UTC', publicView: true, publicPage: publicPageOnly(['composition']) },
-  });
-  const pubNoEnded = maskForPublic(stNoEnded);
-  assert.equal(pubNoEnded.subscriptions.length, 1);
-  assert.equal(pubNoEnded.subscriptions[0].bundle, undefined);
-  assert.equal(pubNoEnded.subscriptions[0].included, true);
-  assert.deepEqual(chargesBetween(resolveState(pubNoEnded).subscriptions[0], addMonths(today, -12), addMonths(today, 6), today), []);
-
-  // Case E: keepHistory = false (only composition visible) while parent is in multi-phase gap -> gap state preserved!
-  const gappedParent = mkSub({
-    id: 'gp',
-    name: 'Gapped Parent',
-    price: 20,
-    start: addMonths(today, -6),
-    phases: [
-      { start: addMonths(today, -6), end: addDays(today, -10), price: 20, currency: 'USD', cycle: { unit: 'month', every: 1 } },
-      { start: addDays(today, 30), price: 20, currency: 'USD', cycle: { unit: 'month', every: 1 } },
-    ],
-  });
-  const gapChild = mkSub({ id: 'gc', name: 'Gap Child', price: 5, start: addMonths(today, -6), bundle: { parentId: 'gp' } });
-  const stNoHist = mkState([gappedParent, gapChild], {
-    settings: {
-      ...DEFAULT_SETTINGS,
-      baseCurrency: 'USD',
-      timezone: 'UTC',
-      publicView: true,
-      publicHidden: ['gp'],
-      publicPage: publicPageOnly(['composition']),
-    },
-  });
-  const pubGap = resolveState(maskForPublic(stNoHist));
-  assert.equal(effectiveStatus(pubGap.subscriptions[0], today), 'paused');
-});
-
 // ---------- 8. Validation, Referential Integrity & Worker HTTP API ----------
 
 test('bundleError and bundleLinkError enforce invariants and allow unrelated edits on pre-existing dangling links', () => {
@@ -875,7 +757,7 @@ test('bundleError and bundleLinkError enforce invariants and allow unrelated edi
   assert.equal(prep.error, undefined);
 });
 
-test('Worker HTTP API enforces bundle referential integrity on PUT, DELETE, import, and masks GET /api/public', async () => {
+test('Worker HTTP API enforces bundle referential integrity on PUT, DELETE, and import', async () => {
   const { request } = dbFixture();
   const parent = mkSub({ id: 'ultra', name: 'Google AI Ultra', price: 249.99, start: '2026-01-01' });
   const child = mkSub({ id: 'yt', name: 'YouTube Premium', price: 0, start: '2026-01-01', bundle: { parentId: 'ultra' } });
@@ -894,16 +776,6 @@ test('Worker HTTP API enforces bundle referential integrity on PUT, DELETE, impo
 
   // Rejects private PUT with derived included/bundleAvail
   assert.equal((await request('subscriptions/yt', 'PUT', { ...child, included: true })).status, 400);
-
-  // Public API with hidden parent hides parent identity and keeps included perk
-  assert.equal((await request('settings', 'PUT', { ...DEFAULT_SETTINGS, baseCurrency: 'USD', publicView: true, publicHidden: ['ultra'] })).status, 200);
-  const pubRes = await request('public', 'GET', undefined, false);
-  assert.equal(pubRes.status, 200);
-  const pubBody = (await pubRes.json()) as { subscriptions: Subscription[] };
-  assert.equal(pubBody.subscriptions.length, 1);
-  assert.equal(pubBody.subscriptions[0].name, 'YouTube Premium');
-  assert.equal(pubBody.subscriptions[0].included, true);
-  assert.equal(pubBody.subscriptions[0].bundle, undefined);
 
   // Unlink child -> deleting parent now succeeds
   assert.equal((await request('subscriptions/yt', 'PUT', { ...child, bundle: undefined })).status, 200);

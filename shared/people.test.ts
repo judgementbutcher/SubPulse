@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FALLBACK_FX, memberDues } from './billing.ts';
-import { maskForPublic } from './mask.ts';
 import { linkPeople, mergePeople, namesInQuery, normContact, peopleLedger, peopleListRows, personKey, personLink, refsFor, syncPerson } from './people.ts';
-import { proxyRows } from './proxy.ts';
 import { DEFAULT_SETTINGS, type AppState, type Person, type Subscription } from './types.ts';
 
 const sub = (o: Partial<Subscription>): Subscription => ({
@@ -80,13 +78,6 @@ const yt = sub({
     ],
   },
 });
-const proxy = sub({
-  id: 'gpt',
-  name: 'ChatGPT',
-  price: 20,
-  start: '2026-08-01',
-  proxy: { forName: 'Bob', receipts: [{ id: 'r1', date: '2026-08-03', amount: 20, currency: 'USD', periods: ['2026-08-01'] }] },
-});
 
 test('联系方式归一化', () => {
   assert.equal(normContact('Telegram', '@Alice'), 'Telegram:alice');
@@ -96,27 +87,26 @@ test('联系方式归一化', () => {
   assert.equal(personKey('Ａlice ', 'Telegram', 'alice'), 'alice|Telegram:alice');
 });
 
-test('自动建档：同名同联系方式合为一人，只有称呼的归到唯一同名者，可重复执行', () => {
-  const r = linkPeople([], [spotify, yt, proxy]);
-  // Alice（两处同一 TG）、Bob（TG + 代付只有称呼）、Carol
+test('自动建档：同名同联系方式合为一人，可重复执行', () => {
+  const r = linkPeople([], [spotify, yt]);
+  // Alice（两处同一 TG）、Bob、Carol
   assert.equal(r.created.length, 3);
-  const id = (sid: string, mid?: string) => {
+  const id = (sid: string, mid: string) => {
     const s = r.subs.find((x) => x.id === sid)!;
-    return mid ? s.share!.members.find((m) => m.id === mid)!.personId : s.proxy!.personId;
+    return s.share!.members.find((m) => m.id === mid)!.personId;
   };
   assert.equal(id('sp', 'a'), id('yt', 'a2'));
-  assert.equal(id('sp', 'b'), id('gpt'));
   assert.notEqual(id('sp', 'a'), id('sp', 'b'));
   // 原有字段一个不动
   assert.equal(r.subs.find((x) => x.id === 'yt')!.share!.members[0].name, ' alice ');
   assert.equal(r.subs.find((x) => x.id === 'sp')!.share!.members[1].tg, 'bob');
   // 再跑一次：没有改动
-  const again = linkPeople(r.people, [r.subs.find((x) => x.id === 'sp')!, r.subs.find((x) => x.id === 'yt')!, r.subs.find((x) => x.id === 'gpt')!]);
+  const again = linkPeople(r.people, [r.subs.find((x) => x.id === 'sp')!, r.subs.find((x) => x.id === 'yt')!]);
   assert.equal(again.created.length, 0);
   assert.equal(again.subs.length, 0);
   // 同样的数据（并发迁移）得到同样的 id
   assert.deepEqual(
-    linkPeople([], [spotify, yt, proxy]).created.map((p) => p.id),
+    linkPeople([], [spotify, yt]).created.map((p) => p.id),
     r.created.map((p) => p.id),
   );
 });
@@ -154,68 +144,42 @@ test('关联到已有的人；指向不存在的人时重新关联', () => {
 });
 
 test('改人的联系方式处处生效；合并两个人', () => {
-  const linked = linkPeople([], [spotify, yt, proxy]);
-  const subs = [spotify, yt, proxy].map((s) => linked.subs.find((x) => x.id === s.id) ?? s);
+  const linked = linkPeople([], [spotify, yt]);
+  const subs = [spotify, yt].map((s) => linked.subs.find((x) => x.id === s.id) ?? s);
   const bob = linked.people.find((p) => p.name === 'Bob')!;
   const changed = syncPerson(subs, { ...bob, contactVia: 'WhatsApp', contact: '+63 900' });
-  assert.equal(changed.length, 2);
+  assert.equal(changed.length, 1);
   const m = changed.find((s) => s.id === 'sp')!.share!.members.find((x) => x.id === 'b')!;
   assert.equal(m.contact, '+63 900');
   assert.equal(m.tg, undefined);
-  assert.equal(changed.find((s) => s.id === 'gpt')!.proxy!.contactVia, 'WhatsApp');
 
   const carol = linked.people.find((p) => p.name === 'Carol')!;
   const merged = mergePeople(linked.people, subs, carol.id, bob.id);
   assert.equal(merged.people.length, 2);
   const after = subs.map((s) => merged.subs.find((x) => x.id === s.id) ?? s);
-  assert.equal(refsFor(after, bob.id).length, 3);
+  assert.equal(refsFor(after, bob.id).length, 2);
   assert.equal(after.find((s) => s.id === 'yt')!.share!.members.find((x) => x.id === 'c')!.name, 'Bob');
 });
 
-test('按人汇总应收：与 memberDues、proxyRows 的结果一致', () => {
-  const linked = linkPeople([], [spotify, yt, proxy]);
+test('按人汇总应收：与 memberDues 的结果一致', () => {
+  const linked = linkPeople([], [spotify, yt]);
   const state = st(
-    [spotify, yt, proxy].map((s) => linked.subs.find((x) => x.id === s.id) ?? s),
+    [spotify, yt].map((s) => linked.subs.find((x) => x.id === s.id) ?? s),
     linked.people,
   );
   const today = '2026-10-19';
   const book = peopleLedger(state, today);
   const bob = book.find((l) => l.person.name === 'Bob')!;
   const shareOwed = memberDues(state.subscriptions[0], today).find((d) => d.member.id === 'b')!.owed;
-  const proxyOwed = proxyRows(state, state.subscriptions[2], today)
-    .filter((r) => r.receivedBase == null)
-    .reduce((a, r) => a + r.chargedBase, 0);
-  assert.equal(bob.items.length, 2);
-  assert.equal(Math.round(bob.owed * 100), Math.round((shareOwed + proxyOwed) * 100));
-  assert.equal(bob.received, 20);
-  assert.equal(bob.lastPaid, '2026-08-03');
+  assert.equal(bob.items.length, 1);
+  assert.equal(Math.round(bob.owed * 100), Math.round(shareOwed * 100));
   const alice = book.find((l) => l.person.name === 'Alice')!;
   assert.equal(alice.items.length, 2);
   // 欠得多的在前
   assert.ok(book[0].owed >= book[book.length - 1].owed);
 });
 
-test('公开页不下发名册，也不带成员的 personId', () => {
-  const linked = linkPeople([], [spotify]);
-  const pub = maskForPublic(st(linked.subs, linked.people));
-  assert.equal(pub.people, undefined);
-  const json = JSON.stringify(pub);
-  assert.ok(!json.includes('Alice') && !json.includes('alice') && !json.includes('personId'));
-});
-
-test('公开页不下发设置里取消展示的订阅', () => {
-  const state = st([sub({ id: 'a', name: 'A' }), sub({ id: 'b', name: 'B' })]);
-  state.settings.publicHidden = ['b'];
-  const pub = maskForPublic(state);
-  assert.deepEqual(
-    pub.subscriptions.map((s) => s.name),
-    ['A'],
-  );
-  // 隐藏列表本身不公开
-  assert.equal(pub.settings.publicHidden, undefined);
-});
-
-test('同一人的两辆车各有账号，人员同步、合并和公开脱敏保持关系边界', () => {
+test('同一人的两辆车各有账号，人员同步、合并保持关系边界', () => {
   const person: Person = { id: 'alex', name: 'Alex', contact: 'contact@example.test', contactVia: '邮箱', note: 'Profile note' };
   const youtube = sub({
     id: 'youtube',
@@ -237,13 +201,10 @@ test('同一人的两辆车各有账号，人员同步、合并和公开脱敏�
     merged.subs.map((s) => s.share!.members[0].account),
     ['alex@example.test', '+65 8000 0000'],
   );
-  const publicState = maskForPublic(state);
-  for (const s of publicState.subscriptions) assert.equal(s.share, undefined);
-  assert.equal(publicState.people, undefined);
 });
 
 test('人员列表按待收、最近收款排序，筛选不重复跨车人员且不修改总账', () => {
-  const linked = linkPeople([], [spotify, yt, proxy]);
+  const linked = linkPeople([], [spotify, yt]);
   const book = peopleLedger(st(linked.subs, linked.people), '2026-10-22');
   assert.equal(book.length, 3);
   assert.equal(book.find((l) => l.person.name === 'Alice')?.items.length, 2);

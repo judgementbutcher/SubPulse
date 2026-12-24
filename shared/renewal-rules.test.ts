@@ -14,7 +14,6 @@ import {
 } from './billing.ts';
 import { cancelAtEnd, removePhase, stopSubscription, switchPlan, syncPhase, toEditForm } from './phases.ts';
 import { DEFAULT_SETTINGS, type AppState, type Subscription } from './types.ts';
-import { maskForPublic } from './mask.ts';
 import { parseBackup } from '../worker/backup.ts';
 import { buildDaily } from '../worker/notify.ts';
 import { stopForm } from './stop-form.ts';
@@ -147,12 +146,6 @@ test('legacy backups keep their version, preserve actual payments and round-trip
   assert.deepEqual(backup.subscriptions[0].payments, s.payments);
   assert.equal(backup.subscriptions[0].chargeLeadDays, 30);
   assert.deepEqual(parseBackup(JSON.parse(JSON.stringify(backup))), backup);
-});
-test('public cash dates agree with private dates without exposing notes', () => {
-  const s = sub({ chargeLeadDays: 5, cancelLeadDays: 1, notes: 'private' });
-  const masked = maskForPublic(state(s)).subscriptions[0];
-  assert.deepEqual(dates(masked), dates(s));
-  assert.equal(masked.notes, undefined);
 });
 test('charge and cancellation reminders use independent dates and existing lead setting', () => {
   const s = sub({ start: '2026-01-01', chargeLeadDays: 5, cancelLeadDays: 1 });

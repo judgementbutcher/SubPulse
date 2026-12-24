@@ -7,7 +7,7 @@ import { fixedBarInsets, tooltipPlacement } from './tooltip-position.ts';
 import type { ReactElement, ReactNode as ComponentChildren } from 'react';
 import { Button as AriaButton, Tooltip, TooltipTrigger, Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { createContext, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { t, withoutOverlay } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/i18n.ts';
 import { Toaster } from 'sonner';
 import { Icon } from './icons.tsx';
 import { attachSheetDrag, isDragInputTarget } from './sheet-drag.ts';
@@ -15,8 +15,7 @@ import { usePopNestedOverlay } from './Pop.tsx';
 import { IconButton } from './ui.tsx';
 import { Cell } from './ui.tsx';
 
-/** 确认框与弹层外壳的文字只用宿主自带的，插件语言包改不了 */
-const hostText = (key: string) => withoutOverlay(() => t(key));
+const hostText = (key: string) => t(key);
 
 // ---------- 弹层 ----------
 /** 打开中的弹窗，按打开顺序（seq 在首次渲染时取，父弹窗先于里面嵌的子弹窗），后开的在上面 */
@@ -192,12 +191,12 @@ export function AskLayer() {
             {hostText('common.cancel')}
           </button>
           <button className="btn danger-solid" onClick={() => done(true)}>
-            {req.ok ? withoutOverlay(req.ok) : hostText('common.confirm')}
+            {req.ok ? req.ok() : hostText('common.confirm')}
           </button>
         </>
       }
     >
-      <p className="ask-msg">{typeof req.message === 'function' ? withoutOverlay(req.message) : req.message}</p>
+      <p className="ask-msg">{typeof req.message === 'function' ? req.message() : req.message}</p>
     </Sheet>
   );
 }

@@ -1,7 +1,4 @@
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
-import { usePluginRowActions } from '../plugins/PluginNav.tsx';
-import { PluginSectionSlot } from '../plugins/SectionSlot.tsx';
-import { Icon } from '../components/icons.tsx';
 import { isStopped, pauseDay } from '../../../shared/billing.ts';
 import { bundleSource, bundleView, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { amountTotal, formatTotal, sumTotals } from '../../../shared/fx-total.ts';
@@ -10,7 +7,7 @@ import { meterView } from '../../../shared/meters.ts';
 import { createPortal } from 'react-dom';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Paperclip, Pause, Pencil, Play, Plus, Repeat2, Settings2, Share, TrendingDown, TrendingUp } from '../components/ui-icons.tsx';
+import { Pause, Pencil, Play, Plus, Repeat2, Settings2, Share, TrendingDown, TrendingUp } from '../components/ui-icons.tsx';
 import {
   cashChargesBetween,
   chargesBetween,
@@ -38,7 +35,6 @@ import { RenewSheet } from './RenewSheet.tsx';
 import { IconButton } from '../components/ui.tsx';
 import { CatChip, RegionTag, SubIcon } from '../components/marks.tsx';
 import { PersonAvatar, personFor } from '../components/PersonAvatar.tsx';
-import { withProxyCharged } from '../../../shared/proxy.ts';
 import { subRegion } from '../region.ts';
 import { run } from '../toast.ts';
 import { saveSub, saveSubsBatch } from '../store.ts';
@@ -68,10 +64,6 @@ import { Charges } from './detail/Ledgers.tsx';
 import { Meters, usageMetrics } from './detail/Meters.tsx';
 import { BundleCard, ParentCard } from './detail/BundleCard.tsx';
 import { PerksCard } from './detail/PerksCard.tsx';
-import { canAttach, FilesCard } from './detail/FilesCard.tsx';
-import { filesRouteFor } from '../files.ts';
-import { go } from '../router.ts';
-import { useFilePicker, useUpload } from '../components/FileUpload.tsx';
 
 /**
  * 详情顶部的操作按钮。宽屏：常用的带文字（胶囊），次要的只有图标（正圆）；
@@ -150,10 +142,7 @@ export function Detail({
   const parentMissing = !!cur.bundle?.parentId && !parentInfo;
   // 账单（权责）：走势图、用量按账单日期；扣款记录与指标按实际付款。账单与缴费分开记时两者不同，其余订阅是同一份
   // 逾期未缴的部分由走势图另行画成虚线（overdueBills），这里不重复
-  const history = withProxyCharged(
-    view,
-    chargesBetween(view, historyStart(view), today, today).filter((c) => c.unpaid !== 'overdue'),
-  );
+  const history = chargesBetween(view, historyStart(view), today, today).filter((c) => c.unpaid !== 'overdue');
   const separate = phaseSubs(view).some(isSeparate);
   const paid = separate ? cashChargesBetween(view, historyStart(view), today, today) : history;
   const [pay, setPay] = useState<{ pay?: Payment; index?: number; phase?: string } | null>(null);
@@ -179,9 +168,6 @@ export function Detail({
       )
     : undefined;
   const root = useRef<HTMLDivElement>(null);
-  // 回形针与拖入详情：上传为这个订阅的资料
-  const attach = useUpload({ subId: sub.id, kind: 'sub', date: null });
-  const [picker, pickFiles] = useFilePicker(attach.upload);
 
   const nowPrice = currentPrice(view, today);
   const priceCh = upcomingPriceChange(view, today);
@@ -240,8 +226,6 @@ export function Detail({
   const events = !compact ? <Events sub={view} state={state} today={today} /> : null;
   const canRenewManual = !state.readonly && !isStopped(st) && !paused && !parentPaused && isManual(cur) && !freeBundle && !upcomingPhase(view, today);
   const renewUrgent = md?.state === 'due' || md?.state === 'overdue';
-  // 插件行操作：没有插件声明时是空数组，不多出任何按钮
-  const rowActions = usePluginRowActions(sub, onClose);
   const actions = (
     <>
       {canRenewManual && <Act primary={renewUrgent} icon={<Repeat2 size={15} />} label={t('detail.action.renew')} onClick={() => setRenewOpen(true)} />}
@@ -263,15 +247,11 @@ export function Detail({
       )}
       {st === 'terminated' && <Act icon={<Plus size={15} />} label={t('editor.change.resume')} onClick={onEdit} />}
       {sub.manageUrl && <Act icon={<Settings2 size={15} />} label={t('detail.action.manage')} href={sub.manageUrl} />}
-      {rowActions.map((a) => (
-        <Act key={a.key} icon={<Icon name={a.icon} size={15} />} label={a.label} onClick={a.run} />
-      ))}
       <Act primary={!renewUrgent} icon={<Pencil size={15} />} label={t('detail.action.edit')} onClick={onEdit} />
     </>
   );
   const utilityActions = (
     <>
-      {canAttach(state) && <Act icon={<Paperclip size={15} />} label={t('files.add')} onClick={pickFiles} round />}
       <CopyImageButton render={() => detailImage(root.current!)} />
       <Act icon={<Share size={15} />} label={t('detail.action.share')} onClick={() => setShare(true)} round />
     </>
@@ -379,18 +359,6 @@ export function Detail({
         <BundleCard sub={sub} state={state} today={today} onOpen={onOpen} />
         <PerksCard sub={sub} state={state} today={today} onEdit={(perkId) => setPerkSheet({ perkId })} />
         {charges}
-        <FilesCard
-          sub={sub}
-          state={state}
-          today={today}
-          pending={attach.pending}
-          onFiles={attach.upload}
-          onOpen={onOpen}
-          onFilesPage={() => {
-            onClose();
-            go(filesRouteFor(sub.id));
-          }}
-        />
         <Resales
           sub={sub}
           state={state}
@@ -402,10 +370,8 @@ export function Detail({
         {!sub.meters?.length && <Meters key={`m${sub.id}`} sub={sub} state={state} today={today} />}
         {events}
         <NoteBlock sub={sub} />
-        {!sub.proxy && <PluginSectionSlot slot="subscription.section" subscriptionId={sub.id} />}
       </div>
 
-      {picker}
       {/* 挂到 body：详情本身在弹层里，嵌套的弹层放在里面会被裁切 */}
       {share && createPortal(<SubShare sub={sub} state={state} today={today} onClose={() => setShare(false)} />, document.body)}
       {car &&

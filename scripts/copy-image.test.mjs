@@ -5,7 +5,7 @@ import { transformSync } from 'oxc-transform-react';
 import * as React from 'react';
 
 function harness({ supported = true, write = async () => {} } = {}) {
-  const source = readFileSync(new URL('../app/src/components/CopyImageButton.tsx', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
+  const source = readFileSync(new URL('../app/src/components/CopyImageButton.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '');
   const result = transformSync('CopyImageButton.tsx', source, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
   assert.equal(result.fatal, false);
   const feedback = [];

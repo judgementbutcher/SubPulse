@@ -28,7 +28,6 @@ import { exportSubscriptionsCsv } from './csv.ts';
 import { ganttOpenEnd, ganttPaidUntil, yearsTimeline } from './gantt.ts';
 import { flatten, setLocale } from './i18n.ts';
 import { prepareImport, readImportCsv, readImportTables } from './import-ledger.ts';
-import { maskForPublic } from './mask.ts';
 import { cashVsAccrual, prepaidValue } from './metrics.ts';
 import { deletePayment, manualRenewPreview, renewManual, savePayment } from './phases.ts';
 import { validateToolInput } from './tool-schema.ts';
@@ -261,7 +260,7 @@ test('renewManual handles same-plan renewal, price change, multi-period, overdue
   assert.equal(effectiveStatus(rLifetime, '2026-02-05'), 'lifetime');
 });
 
-test('Gantt and maskForPublic handle manual renewal boundaries and history stripping accurately', () => {
+test('Gantt handles manual renewal boundaries accurately', () => {
   const s = manualSub({ start: '2026-01-01', nextDue: '2026-02-01' });
   assert.equal(ganttOpenEnd(s, '2026-01-15'), '2026-02-01');
   assert.equal(ganttPaidUntil(s, '2026-01-01', '2026-01-15'), '2026-02-01');
@@ -270,20 +269,6 @@ test('Gantt and maskForPublic handle manual renewal boundaries and history strip
   const years = yearsTimeline([s], '2026-03-01');
   assert.equal(years.rows[0].bars[0].to, '2026-01-31');
   assert.equal(years.rows[0].bars[0].ongoing, false);
-
-  // maskForPublic keeps renewal and preserves nextDue for manual phases even when history is stripped
-  const st = baseState([s]);
-  const maskedFull = maskForPublic(st, { untrimmed: true });
-  assert.equal(maskedFull.subscriptions[0].renewal, 'manual');
-  assert.equal(maskedFull.subscriptions[0].nextDue, '2026-02-01');
-
-  const maskedNoHistory = maskForPublic({
-    ...st,
-    settings: { ...st.settings, publicPage: { layout: [{ id: 's', type: 'composition' }] } },
-  });
-  assert.equal(maskedNoHistory.subscriptions[0].renewal, 'manual');
-  assert.equal(maskedNoHistory.subscriptions[0].nextDue, '2026-02-01');
-  assert.equal(monthlyGross(maskedNoHistory.subscriptions[0], '2026-03-01'), 0);
 });
 
 test('Wallos import and Calends CSV preserve manual renewal natively without pausing active subscriptions', () => {
@@ -652,9 +637,7 @@ test('accrual, prepaidValue, lead-day switch, bonus guard, public serviceDate, a
     ['2026-01-01'],
   );
 
-  // P1-4: maskForPublic preserves serviceDate on payments
-  const masked = maskForPublic(baseState([early3]), { untrimmed: true });
-  assert.equal(masked.subscriptions[0].payments?.at(-1)?.serviceDate, '2026-02-01');
+  assert.equal(early3.payments?.at(-1)?.serviceDate, '2026-02-01');
 
   // P1-5 & P1-6: renewManual rejects postpaid/separate/upcoming-phase subs and truncates intro on price change
   assert.throws(() =>

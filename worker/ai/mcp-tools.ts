@@ -1,7 +1,6 @@
 import { categoryList } from '../../shared/categories.ts';
 import type { AppState } from '../../shared/types.ts';
 import { t } from '../../shared/i18n.ts';
-import { filesEnabled } from '../files.ts';
 import { ledgerTools, paymentMethodTool } from './ledger-tools.ts';
 import { validateToolInput, type Schema } from '../../shared/tool-schema.ts';
 import type { ToolCtx, Tool } from './tool-kit.ts';
@@ -36,7 +35,6 @@ import {
   add_readings,
   delete_subscription,
 } from './subscription-tools.ts';
-import { fileTools } from './file-tools.ts';
 import { get_carpool, set_share, save_share_member, remove_share_member, record_receivable } from './share-tools.ts';
 
 export const toolTitle = (name: string) => t(`mcp.tool.${name}`);
@@ -52,13 +50,12 @@ export function connectionInfo(ctx: ToolCtx, st: AppState, today: string) {
     /* Unconfigured deployment. */
   }
   return {
-    ledger: settings.displayName || 'Calends',
+    ledger: settings.displayName || 'SubPulse',
     site_url: site,
     timezone: settings.timezone,
     today,
     base_currency: settings.baseCurrency,
     default_method_id: settings.defaultMethodId ?? null,
-    files_enabled: filesEnabled(ctx.env),
     categories: categoryList(settings, st.subscriptions).map((c) => c.name),
     payment_methods: st.methods.map((m) => ({
       id: m.id,
@@ -70,7 +67,7 @@ export function connectionInfo(ctx: ToolCtx, st: AppState, today: string) {
     client: ctx.access?.client ?? 'unknown',
     scope,
     writes_require_confirmation: ctx.access?.client === 'assistant',
-    tools: [...TOOLS, ...(ctx.pluginTools ?? [])]
+    tools: TOOLS
       .filter((x) => scope === 'write' || !x.write)
       .map((x) => ({ name: x.name, read_only: !x.write, preview: !!x.write })),
   };
@@ -111,7 +108,6 @@ export const CATALOGUE: Tool[] = [
   remove_share_member,
   record_receivable,
   paymentMethodTool,
-  ...fileTools,
 ];
 
 export const TOOLS: Tool[] = CATALOGUE.map((tool) => ({
