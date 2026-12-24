@@ -70,6 +70,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Build interaction APKs before starting the emulator
+        run: gradle -p android assembleDebug assembleDebugAndroidTest --no-daemon
+
       - name: Verify system unlock and scanner lifecycle on Android
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -77,6 +80,10 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            adb shell settings put system screen_off_timeout 2147483647
+            adb shell svc power stayon true
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
             adb shell locksettings set-pin 1234
             gradle -p android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.subpulse.app.PermissionScannerActivityTest --no-daemon
             gradle -p android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.subpulse.app.PermissionScannerActivityTest --no-daemon

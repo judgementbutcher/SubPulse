@@ -2,11 +2,11 @@ package dev.subpulse.app
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,9 +31,9 @@ class PermissionScannerActivityTest {
             ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA))
         compose.onNodeWithText("去连接服务器").performClick()
         compose.onNodeWithText("扫码配对").performClick()
-            val deny = By.res(Pattern.compile(".*:id/permission_deny_button"))
-            assertTrue("Tapping pair must request system camera access", device.wait(Until.hasObject(deny), 5_000))
-            device.findObject(deny).click()
+        val deny = By.res(Pattern.compile(".*:id/permission_deny_button"))
+        assertTrue("Tapping pair must request system camera access", device.wait(Until.hasObject(deny), 5_000))
+        device.findObject(deny).click()
         compose.onNodeWithText("需要相机权限以扫描配对二维码").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(Lifecycle.State.RESUMED, compose.activity.lifecycle.currentState)
