@@ -8,7 +8,7 @@ import java.util.UUID
 
 /**
  * Hardware-backed encrypted storage for server URL, Sync Token, pairing metadata,
- * privacy lock settings, and widget amount-masking preference.
+ * theme/display preferences, privacy lock settings, and widget amount-masking.
  */
 class SecureStore(context: Context) {
     private val prefs: SharedPreferences by lazy {
@@ -73,6 +73,15 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean(KEY_WIDGET_HIDE_AMOUNTS, false)
         set(value) = prefs.edit().putBoolean(KEY_WIDGET_HIDE_AMOUNTS, value).apply()
 
+    /** "system" | "light" | "dark" */
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME_MODE, "system") ?: "system"
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
+    var showOriginalCurrency: Boolean
+        get() = prefs.getBoolean(KEY_ORIG_CURRENCY, false)
+        set(value) = prefs.edit().putBoolean(KEY_ORIG_CURRENCY, value).apply()
+
     val isPaired: Boolean
         get() = !serverUrl.isNullOrBlank() && !syncToken.isNullOrBlank()
 
@@ -115,5 +124,7 @@ class SecureStore(context: Context) {
         private const val KEY_LAST_SYNC_MS = "last_sync_ms"
         private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
         private const val KEY_WIDGET_HIDE_AMOUNTS = "widget_hide_amounts"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_ORIG_CURRENCY = "orig_currency"
     }
 }

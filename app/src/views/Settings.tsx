@@ -625,6 +625,15 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
             )
           }
         >
+          {!state.readonly && appPosition !== 'top' && appPosition !== 'manage' && (
+            <Cell
+              label={t('settings.security.apps.sectionTitle')}
+              sub={t('settings.security.apps.syncDescription')}
+              onClick={() => apps.setSheet('pair')}
+            >
+              <span style={{ color: 'var(--accent)' }}>{t('settings.security.apps.connectDevice')}</span>
+            </Cell>
+          )}
           <Cell label={t('settings.open.ics')} onClick={() => setIcs(true)}>
             {s.icsToken ? t('settings.open.on') : t('settings.open.off')}
           </Cell>

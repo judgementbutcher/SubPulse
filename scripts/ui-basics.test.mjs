@@ -2422,9 +2422,9 @@ test('The device connection group precedes General and respects deployment, dock
   const iconsHtml = renderToStaticMarkup(
     React.createElement(React.Fragment, null, React.createElement(CalendsAppIcon, { size: 44 }), React.createElement(CalendsAppIcon, { size: 36 })),
   );
-  const frostIds = [...iconsHtml.matchAll(/id="(cai-frost-[^"]+)"/g)].map((m) => m[1]);
-  assert.equal(frostIds.length, 2);
-  assert.notEqual(frostIds[0], frostIds[1], 'CalendsAppIcon instances must use independent SVG gradient IDs');
+  const bgIds = [...iconsHtml.matchAll(/id="(sp-bg-[^"]+)"/g)].map((m) => m[1]);
+  assert.equal(bgIds.length, 2);
+  assert.notEqual(bgIds[0], bgIds[1], 'CalendsAppIcon instances must use independent SVG gradient IDs');
 
   let open = false;
   const sheets = [];

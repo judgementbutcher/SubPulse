@@ -1,6 +1,6 @@
 {
   "name": "subpulse",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Lightweight personal recurring expense and renewal manager (Web + Cloudflare Workers / Docker + Android).",

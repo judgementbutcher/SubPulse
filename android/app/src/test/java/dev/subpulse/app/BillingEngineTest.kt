@@ -3,13 +3,16 @@ package dev.subpulse.app
 import dev.subpulse.app.data.model.CycleDto
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.IntroOfferDto
+import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlin.math.abs
 
 class BillingEngineTest {
@@ -76,5 +79,35 @@ class BillingEngineTest {
     fun formatMoneyRespectsMasking() {
         assertEquals("****", BillingEngine.formatMoney(128.5, "CNY", masked = true))
         assertEquals("¥128.50", BillingEngine.formatMoney(128.5, "CNY", masked = false))
+    }
+
+    @Test
+    fun monthSummaryAndWalletRunwayComputeOffline() {
+        val method = PaymentMethodDto(
+            id = "pm1",
+            name = "Apple Balance",
+            kind = "balance",
+            currency = "USD",
+            balance = 25.0,
+        )
+        val sub = SubscriptionDto(
+            id = "s1",
+            name = "iCloud+",
+            category = "工具",
+            price = 10.0,
+            currency = "USD",
+            cycle = CycleDto("month", 1),
+            start = "2026-01-10",
+            methodId = "pm1",
+        )
+        val today = LocalDate.of(2026, 3, 5)
+        val summary = BillingEngine.monthSpendSummary(listOf(sub), "USD", fx, YearMonth.of(2026, 3), today)
+        assertEquals(10.0, summary.total, 0.01)
+        assertEquals(1, summary.count)
+
+        val runway = BillingEngine.runwayFor(method, listOf(sub), fx, today)
+        assertNotNull(runway)
+        assertEquals(2, runway!!.coveredCharges)
+        assertEquals(LocalDate.of(2026, 5, 10), runway.runsOutOn)
     }
 }

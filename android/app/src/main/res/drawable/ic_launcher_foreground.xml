@@ -3,16 +3,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Translucent pulse ring matching app/public/icons/logo.svg -->
     <path
-        android:fillColor="#0F172A"
-        android:pathData="M24,10h60c7.73,0 14,6.27 14,14v60c0,7.73 -6.27,14 -14,14H24c-7.73,0 -14,-6.27 -14,-14V24c0,-7.73 6.27,-14 14,-14z" />
+        android:pathData="M54,28.73a25.27,25.27 0 1,0 0,50.54a25.27,25.27 0 1,0 0,-50.54z"
+        android:strokeAlpha="0.24"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.28" />
+    <!-- White SubPulse heartbeat waveform -->
     <path
-        android:fillColor="#3B82F6"
-        android:pathData="M30,40h48v8H30zM30,56h30v8H30z" />
+        android:pathData="M30.38,55.97H41.20L47.11,40.88L55.31,68.11L62.53,49.73L67.45,55.97H77.63"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.58" />
+    <!-- Cyan pulse tip dot with crisp white border -->
     <path
-        android:fillColor="#10B981"
-        android:pathData="M68,52a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
-    <path
-        android:fillColor="#60A5FA"
-        android:pathData="M38,28h6v10h-6zM64,28h6v10h-6z" />
+        android:fillColor="#38BDF8"
+        android:pathData="M77.63,53.02a2.95,2.95 0 1,0 0,5.90a2.95,2.95 0 1,0 0,-5.90z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.64" />
 </vector>

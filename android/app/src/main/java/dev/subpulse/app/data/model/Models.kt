@@ -28,6 +28,46 @@ data class PaymentDto(
 )
 
 @Serializable
+data class ShareMemberDto(
+    val id: String = "",
+    val name: String = "",
+    val personId: String? = null,
+    val seats: Int = 1,
+    val fee: Double? = null,
+    val currency: String? = null,
+    val since: String? = null,
+    val until: String? = null,
+    val note: String? = null,
+)
+
+@Serializable
+data class ShareDto(
+    val role: String = "owner", // "owner" | "member"
+    val seats: Int? = null,
+    val members: List<ShareMemberDto> = emptyList(),
+)
+
+@Serializable
+data class ProxyDto(
+    val forName: String = "",
+    val personId: String? = null,
+)
+
+@Serializable
+data class StopDto(
+    val date: String? = null,
+    val kind: String? = null,
+    val reason: String? = null,
+)
+
+@Serializable
+data class CategoryDefDto(
+    val name: String,
+    val color: String? = null,
+    val icon: String? = null,
+)
+
+@Serializable
 data class SubscriptionDto(
     val id: String,
     val name: String,
@@ -55,6 +95,9 @@ data class SubscriptionDto(
     val remindSchedule: List<Int>? = null,
     val intro: IntroOfferDto? = null,
     val payments: List<PaymentDto>? = null,
+    val share: ShareDto? = null,
+    val proxy: ProxyDto? = null,
+    val stop: StopDto? = null,
     val account: String? = null,
     val notes: String? = null,
     val createdAt: String? = null,
@@ -65,7 +108,7 @@ data class SubscriptionDto(
 data class PaymentMethodDto(
     val id: String,
     val name: String,
-    val kind: String = "other",
+    val kind: String = "other", // "credit" | "debit" | "balance" | "giftcard" | "carrier" | "other"
     val currency: String = "USD",
     val balance: Double? = null,
     val balanceAsOf: String? = null,
@@ -73,6 +116,9 @@ data class PaymentMethodDto(
     val last4: String? = null,
     val color: String? = null,
     val region: String? = null,
+    val bank: String? = null,
+    val network: String? = null,
+    val brand: String? = null,
     val notes: String? = null,
     val lowRunwayDays: Int? = null,
     val phone: String? = null,
@@ -92,6 +138,9 @@ data class SyncedSettingsDto(
     val displayName: String = "",
     val weekStart: Int = 1,
     val gainColor: String = "green",
+    val signedAmounts: Boolean = true,
+    val upcomingDays: Int = 45,
+    val categories: List<CategoryDefDto>? = null,
 )
 
 @Serializable

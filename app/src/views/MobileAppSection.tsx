@@ -75,85 +75,34 @@ export function appEntryPosition(apps: SyncTokensState, dock: AppDock, readonly?
   if (apps.devices?.appPromo) return dock;
 }
 
-/** 还原 Calends iOS 26 液态玻璃 App 图标（多层色块 + 倾斜磨砂日历 + 顶环），随深浅主题自适应 */
+/** SubPulse 官方品牌图标（与 app/public/icons/logo.svg 及 Android 应用图标完全一致） */
 export function CalendsAppIcon({ size = 48 }: { size?: number }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <span className="calends-app-ico" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 1024 1024" width={size} height={size}>
+      <svg viewBox="0 0 512 512" width={size} height={size} fill="none">
         <defs>
-          <linearGradient id={`cai-sky-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#38BDF8" />
-            <stop offset="1" stopColor="#007AFF" />
+          <linearGradient id={`sp-bg-${uid}`} x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#4F46E5" />
+            <stop offset="55%" stopColor="#6366F1" />
+            <stop offset="100%" stopColor="#0EA5E9" />
           </linearGradient>
-          <linearGradient id={`cai-royal-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#5B8EFF" />
-            <stop offset="1" stopColor="#2563EB" />
-          </linearGradient>
-          <linearGradient id={`cai-em-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#4ADE80" />
-            <stop offset="1" stopColor="#10B981" />
-          </linearGradient>
-          <linearGradient id={`cai-mint-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#5EEAD4" />
-            <stop offset="1" stopColor="#00B8B0" />
-          </linearGradient>
-          <linearGradient id={`cai-coral-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#FF6B5B" />
-            <stop offset="1" stopColor="#FF2D55" />
-          </linearGradient>
-          <linearGradient id={`cai-org-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#FFA033" />
-            <stop offset="1" stopColor="#FF5500" />
-          </linearGradient>
-          <linearGradient id={`cai-amb-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#FFD60A" />
-            <stop offset="1" stopColor="#FF9500" />
-          </linearGradient>
-          <linearGradient id={`cai-pink-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#FF78A5" />
-            <stop offset="1" stopColor="#E11D48" />
-          </linearGradient>
-          <linearGradient id={`cai-frost-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.92" />
-            <stop offset="1" stopColor="#E4E9F5" stopOpacity="0.82" />
-          </linearGradient>
-          <linearGradient id={`cai-rim-${uid}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.95" />
-            <stop offset="1" stopColor="#94A3B8" stopOpacity="0.35" />
+          <linearGradient id={`sp-shine-${uid}`} x1="256" y1="0" x2="256" y2="260" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <rect x="374" y="174" width="144" height="144" rx="38" fill={`url(#cai-em-${uid})`} />
-        <rect x="538" y="174" width="144" height="144" rx="38" fill={`url(#cai-sky-${uid})`} />
-        <rect x="374" y="338" width="144" height="144" rx="38" fill={`url(#cai-royal-${uid})`} />
-        <rect x="538" y="338" width="144" height="144" rx="38" fill={`url(#cai-coral-${uid})`} />
-        <rect x="702" y="338" width="144" height="144" rx="38" fill={`url(#cai-org-${uid})`} />
-        <rect x="374" y="502" width="144" height="144" rx="38" fill={`url(#cai-pink-${uid})`} />
-        <rect x="538" y="502" width="144" height="144" rx="38" fill={`url(#cai-amb-${uid})`} />
-        <rect x="702" y="502" width="144" height="144" rx="38" fill={`url(#cai-mint-${uid})`} />
-        <g transform="rotate(-8 434 548)">
-          <rect
-            className="calends-app-ico-front"
-            x="160"
-            y="274"
-            width="548"
-            height="548"
-            rx="136"
-            fill={`url(#cai-frost-${uid})`}
-            stroke={`url(#cai-rim-${uid})`}
-            strokeWidth="16"
-          />
-          <path
-            className="calends-app-ico-grid"
-            d="M342 330V766M526 330V766M216 462H652M216 634H652"
-            stroke="currentColor"
-            strokeWidth="14"
-            strokeLinecap="round"
-            opacity="0.16"
-          />
-          <rect className="calends-app-ico-ring" x="296" y="224" width="46" height="98" rx="23" fill={`url(#cai-sky-${uid})`} />
-          <rect className="calends-app-ico-ring" x="526" y="224" width="46" height="98" rx="23" fill={`url(#cai-sky-${uid})`} />
-        </g>
+        <rect width="512" height="512" rx="116" fill={`url(#sp-bg-${uid})`} />
+        <rect width="512" height="256" rx="116" fill={`url(#sp-shine-${uid})`} />
+        <circle cx="256" cy="256" r="154" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="20" />
+        <path
+          d="M112 268 H178 L214 176 L264 342 L308 230 L338 268 H400"
+          stroke="#FFFFFF"
+          strokeWidth="34"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="400" cy="268" r="18" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="10" />
       </svg>
     </span>
   );
@@ -295,14 +244,10 @@ export function MobileAppDevices({ apps, tz }: { apps: SyncTokensState; tz: stri
           <span>{t('settings.security.apps.title')}</span>
           {list.length > 0 && <span className="app-device-count">{t('settings.security.deviceCount', { count: list.length })}</span>}
         </span>
-        {list.length > 0 && (
-          <>
-            <button type="button" className="btn plain app-token-link" onClick={() => apps.setSheet('token')}>
-              {t('settings.security.apps.advanced')}
-            </button>
-            <ConnectDeviceButton apps={apps} />
-          </>
-        )}
+        <button type="button" className="btn plain app-token-link" onClick={() => apps.setSheet('token')}>
+          {t('settings.security.apps.advanced')}
+        </button>
+        <ConnectDeviceButton apps={apps} />
       </div>
       {apps.failed && <LoadFailed onRetry={() => void apps.load()} />}
       {list.map((device) => (
