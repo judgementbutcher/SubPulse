@@ -80,18 +80,23 @@ jobs:
         run: |
           APK_IN="app/build/outputs/apk/release/app-release-unsigned.apk"
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > release.keystore
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > release.keystore
+            KEYSTORE_PASS="$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')"
+            KEY_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
+            KEY_PASS="$(printf '%s' "$KEY_PASS" | tr -d '\r\n')"
             BUILD_TOOLS=$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n1)
+            OUT_APK="subpulse-android-${GITHUB_REF_NAME:-release}.apk"
             "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -f 4 "$APK_IN" app-aligned.apk
             "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
               --ks release.keystore \
               --ks-pass "pass:$KEYSTORE_PASS" \
               --ks-key-alias "$KEY_ALIAS" \
               --key-pass "pass:$KEY_PASS" \
-              --out "subpulse-android-${GITHUB_REF_NAME:-release}.apk" \
+              --out "$OUT_APK" \
               app-aligned.apk
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$OUT_APK"
             rm -f release.keystore app-aligned.apk
-            echo "file=android/subpulse-android-${GITHUB_REF_NAME:-release}.apk" >> "$GITHUB_OUTPUT"
+            echo "file=android/$OUT_APK" >> "$GITHUB_OUTPUT"
           else
             cp "$APK_IN" "subpulse-android-${GITHUB_REF_NAME:-release}-unsigned.apk"
             echo "file=android/subpulse-android-${GITHUB_REF_NAME:-release}-unsigned.apk" >> "$GITHUB_OUTPUT"
