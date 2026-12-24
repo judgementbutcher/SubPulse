@@ -105,6 +105,7 @@ import dev.subpulse.app.data.sync.ProposalUi
 import dev.subpulse.app.data.sync.SavedChatThread
 import dev.subpulse.app.data.sync.SubPulseRepository
 import dev.subpulse.app.data.sync.ToolCallUi
+import dev.subpulse.app.data.sync.chatStorageKey
 import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.EmptyStateCard
@@ -148,18 +149,20 @@ fun AssistantScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val client = remember { AssistantClient() }
+    val storageKey = remember(serverUrl, syncToken) { chatStorageKey(serverUrl, syncToken) }
+    val client = remember(storageKey) { AssistantClient() }
     val today = remember(settings.timezone) { BillingEngine.todayIn(settings.timezone) }
 
     var config by remember { mutableStateOf<AssistantConfigInfo?>(null) }
     var loadingConfig by remember { mutableStateOf(false) }
 
-    var threads by remember { mutableStateOf<List<SavedChatThread>>(emptyList()) }
-    var activeThreadId by remember { mutableStateOf(UUID.randomUUID().toString()) }
-    var messages by remember { mutableStateOf<List<ChatMessageUi>>(emptyList()) }
-    var apiHistory by remember { mutableStateOf<List<String>>(emptyList()) }
-    var inputText by remember { mutableStateOf("") }
-    var pendingImages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var threads by remember(storageKey) { mutableStateOf<List<SavedChatThread>>(emptyList()) }
+    var legacyThreads by remember(storageKey) { mutableStateOf<List<SavedChatThread>>(emptyList()) }
+    var activeThreadId by remember(storageKey) { mutableStateOf(UUID.randomUUID().toString()) }
+    var messages by remember(storageKey) { mutableStateOf<List<ChatMessageUi>>(emptyList()) }
+    var apiHistory by remember(storageKey) { mutableStateOf<List<String>>(emptyList()) }
+    var inputText by remember(storageKey) { mutableStateOf("") }
+    var pendingImages by remember(storageKey) { mutableStateOf<List<String>>(emptyList()) }
     var streaming by remember { mutableStateOf(false) }
     var streamJob by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(client) {
@@ -188,19 +191,23 @@ fun AssistantScreen(
         val merged = (listOf(updated) + existing.filter { it.id != curId }).take(20)
         runCatching {
             repository.putKvRaw(
-                SubPulseRepository.KV_LOCAL_CHATS,
+                storageKey,
                 client.json.encodeToString(threadsSerializer, merged),
             )
         }
         return merged
     }
 
-    LaunchedEffect(Unit) {
-        val raw = repository.getKvRaw(SubPulseRepository.KV_LOCAL_CHATS)
+    LaunchedEffect(storageKey) {
+        val raw = repository.getKvRaw(storageKey)
         if (!raw.isNullOrBlank()) {
             runCatching { client.json.decodeFromString(threadsSerializer, raw) }.getOrNull()?.let { saved ->
                 threads = saved
             }
+        }
+        val legacy = repository.getKvRaw(SubPulseRepository.KV_LOCAL_CHATS)
+        if (!legacy.isNullOrBlank()) {
+            legacyThreads = runCatching { client.json.decodeFromString(threadsSerializer, legacy) }.getOrDefault(emptyList())
         }
     }
 
@@ -320,6 +327,7 @@ fun AssistantScreen(
     }
 
     fun applySingleProposal(msgId: String, proposal: ProposalUi) {
+        val threadId = activeThreadId
         val baseUrl = serverUrl ?: return
         val token = syncToken ?: return
         if (proposal.state == "applying" || proposal.state == "applied") return
@@ -334,6 +342,10 @@ fun AssistantScreen(
         updateProposal { it.copy(state = "applying", error = null) }
         scope.launch {
             val res = client.applyProposal(baseUrl, token, proposal.tool, proposal.argsJson, proposal.idempotencyKey)
+            if (threadId != activeThreadId) {
+                onAfterApply()
+                return@launch
+            }
             res.fold(
                 onSuccess = { response ->
                     updateProposal { it.copy(state = "applied", error = AssistantClient.verificationWarning(response)) }
@@ -358,6 +370,7 @@ fun AssistantScreen(
     }
 
     fun applyAllInMessage(msgId: String) {
+        val threadId = activeThreadId
         val msg = messages.firstOrNull { it.id == msgId } ?: return
         val pending = msg.proposals.filter { it.state == "pending" || it.state == "error" }
         val baseUrl = serverUrl ?: return
@@ -367,10 +380,15 @@ fun AssistantScreen(
         scope.launch {
             var anyApplied = false
             for (p in pending) {
+                if (threadId != activeThreadId) break
                 messages = messages.map { m ->
                     if (m.id != msgId) m else m.copy(proposals = m.proposals.map { if (it.id == p.id) it.copy(state = "applying", error = null) else it })
                 }
                 val res = client.applyProposal(baseUrl, token, p.tool, p.argsJson, p.idempotencyKey)
+                if (threadId != activeThreadId) {
+                    onAfterApply()
+                    return@launch
+                }
                 res.fold(
                     onSuccess = { response ->
                         anyApplied = true
@@ -407,7 +425,7 @@ fun AssistantScreen(
             },
             onOpenDrawer = onOpenDrawer,
             actions = {
-                if (threads.isNotEmpty()) {
+                if (threads.isNotEmpty() || legacyThreads.isNotEmpty()) {
                     CircleActionButton(onClick = { showHistorySheet = true }) {
                         Icon(Icons.Rounded.History, contentDescription = "历史对话", tint = sp.label, modifier = Modifier.size(20.dp))
                     }
@@ -665,7 +683,7 @@ fun AssistantScreen(
                     TextButton(
                         onClick = {
                             threads = emptyList()
-                            scope.launch { repository.deleteKvRaw(SubPulseRepository.KV_LOCAL_CHATS) }
+                            scope.launch { repository.deleteKvRaw(storageKey) }
                             showHistorySheet = false
                         },
                     ) {
@@ -673,6 +691,18 @@ fun AssistantScreen(
                         Spacer(Modifier.width(4.dp))
                         Text("清空", color = sp.loss)
                     }
+                }
+                if (legacyThreads.isNotEmpty()) {
+                    Text("旧版对话仍保存在本机，可能来自其他服务器。导入后可在当前服务器中继续使用。", style = MaterialTheme.typography.bodySmall, color = sp.label2)
+                    TextButton(onClick = {
+                        val imported = legacyThreads
+                        scope.launch {
+                            val merged = (threads + imported).distinctBy { it.id }.take(20)
+                            repository.putKvRaw(storageKey, client.json.encodeToString(threadsSerializer, merged))
+                            threads = merged
+                            legacyThreads = emptyList()
+                        }
+                    }) { Text("导入本机旧版对话") }
                 }
                 threads.forEach { t ->
                     Row(

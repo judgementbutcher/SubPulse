@@ -19,6 +19,12 @@ import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 class ReviewRegressionTest {
+    @Test fun changingPairedServerOrCredentialDoesNotReusePrivateChats() {
+        assertEquals(chatStorageKey("https://a.test/", "one"), chatStorageKey("https://a.test", "one"))
+        assertNotEquals(chatStorageKey("https://a.test", "one"), chatStorageKey("https://b.test", "one"))
+        assertNotEquals(chatStorageKey("https://a.test", "one"), chatStorageKey("https://a.test", "two"))
+        assertFalse(chatStorageKey("https://a.test", "secret-value").contains("secret-value"))
+    }
     @Test fun cancellingAssistantRequestReleasesAnUnresponsiveConnection() = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
@@ -90,5 +96,6 @@ class ReviewRegressionTest {
         val sub = SubscriptionDto("fixture", "Foreign", start = "2026-01-01", price = 20.0, currency = "XYZ")
         assertEquals(0.0, BillingEngine.convert(20.0, "XYZ", "USD", FxTableDto()), 0.001)
         assertEquals(listOf("XYZ"), BillingEngine.missingCurrencies(listOf(sub), "USD", FxTableDto()))
+        assertTrue(BillingEngine.missingCurrencies(listOf(sub), "XYZ", FxTableDto()).isEmpty())
     }
 }

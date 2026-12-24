@@ -544,7 +544,8 @@ object BillingEngine {
             sub.transfers.orEmpty().forEach { currencies.add(it.currency.uppercase()) }
             sub.resales.orEmpty().forEach { currencies.add(it.currency.uppercase()) }
         }
-        if (currencies.any { it != base.uppercase() }) currencies.add(base.uppercase())
+        if (currencies.none { it != base.uppercase() }) return emptyList()
+        currencies.add(base.uppercase())
         return currencies.filter { c ->
             c != fx.base.uppercase() && (fx.rates[c] ?: FALLBACK_RATES[c])?.let { it.isFinite() && it > 0 } != true
         }.sorted()

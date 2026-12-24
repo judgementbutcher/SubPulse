@@ -1878,7 +1878,8 @@ test('概览月度支出图的时间范围存进同步偏好，刷新和换设�
 
 test('检查更新：请求有超时，自动检查途中点手动检查也会显示失败', () => {
   const src = readFileSync(new URL('../app/src/update-check.ts', import.meta.url), 'utf8');
-  assert.match(src, /signal: AbortSignal\.timeout\(/);
+  const fetchSrc = readFileSync('shared/release-fetch.ts', 'utf8');
+  assert.match(fetchSrc, /signal: AbortSignal\.timeout\(/);
   assert.match(src, /if \(manual\) manualWaiting = true;\n\s*if \(state\.checking\) return;/);
 });
 
