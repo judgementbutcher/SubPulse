@@ -95,7 +95,7 @@ sealed class AssistantStreamEvent {
 }
 
 /**
- * Streaming SSE & proposal-execution client for SubPulse Worker `/api/sync/v1/assistant/*`.
+ * Streaming SSE & proposal-execution client for SubPulse Worker `/api/sync/v1/assistant/` endpoints.
  */
 class AssistantClient {
     val json = Json {
