@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -69,6 +70,7 @@ enum class NavRoute(val label: String, val icon: ImageVector) {
     REPORT("报告", Icons.Rounded.BarChart),
     WALLET("钱包", Icons.Rounded.AccountBalanceWallet),
     FAMILY("合租", Icons.Rounded.Groups),
+    ASSISTANT("助手", Icons.Rounded.AutoAwesome),
     SETTINGS("设置", Icons.Rounded.Settings),
 }
 
@@ -92,6 +94,10 @@ fun SubPulseSidebarContent(
     themeMode: String,
     showOriginalCurrency: Boolean,
     hideAmounts: Boolean,
+    hiddenNavIds: Set<String> = emptySet(),
+    navOrderIds: List<String> = emptyList(),
+    showSidebarUpcoming: Boolean = true,
+    upcomingDaysOverride: Int? = null,
     onSelectRoute: (NavRoute) -> Unit,
     onAddSubscription: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -103,19 +109,39 @@ fun SubPulseSidebarContent(
     onCloseDrawer: () -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val today = LocalDate.now()
+    val today = BillingEngine.todayIn(settings.timezone)
     val base = settings.baseCurrency
     val mrr = BillingEngine.totalMonthly(subs, base, fx, today)
-    val horizonDays = settings.upcomingDays.coerceIn(7, 180)
-    val upcoming = subs
-        .filter { BillingEngine.isActive(it) }
-        .mapNotNull { sub ->
-            val due = BillingEngine.nextDueDate(sub, today) ?: return@mapNotNull null
-            val days = BillingEngine.daysUntil(due, today)
-            if (days <= horizonDays) Triple(sub, due, days) else null
+    val horizonDays = (upcomingDaysOverride ?: settings.upcomingDays).coerceIn(7, 180)
+    val upcoming = if (showSidebarUpcoming) {
+        subs
+            .filter { BillingEngine.isActive(it, today) }
+            .mapNotNull { sub ->
+                val due = BillingEngine.nextDueDate(sub, today, subs) ?: return@mapNotNull null
+                val days = BillingEngine.daysUntil(due, today)
+                if (days <= horizonDays) Triple(sub, due, days) else null
+            }
+            .sortedBy { it.second }
+            .take(8)
+    } else emptyList()
+
+    val defaultNavOrder = listOf(
+        NavRoute.OVERVIEW,
+        NavRoute.LIST,
+        NavRoute.CALENDAR,
+        NavRoute.REPORT,
+        NavRoute.WALLET,
+        NavRoute.FAMILY,
+        NavRoute.ASSISTANT,
+    )
+    val orderedNavRoutes = buildList {
+        navOrderIds.forEach { name ->
+            defaultNavOrder.firstOrNull { it.name == name }?.let { add(it) }
         }
-        .sortedBy { it.second }
-        .take(8)
+        defaultNavOrder.forEach { r -> if (r !in this) add(r) }
+    }.filter { r ->
+        r == NavRoute.OVERVIEW || r == NavRoute.LIST || r.name !in hiddenNavIds
+    }
 
     ModalDrawerSheet(
         modifier = Modifier.fillMaxWidth(0.84f),
@@ -183,16 +209,9 @@ fun SubPulseSidebarContent(
 
             Spacer(Modifier.height(14.dp))
 
-            // Generous, fuller Navigation List (matching Claude Screenshot 5 proportions)
+            // Generous, fuller Navigation List (matching Claude & Web sidebar preferences)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(
-                    NavRoute.OVERVIEW,
-                    NavRoute.LIST,
-                    NavRoute.CALENDAR,
-                    NavRoute.REPORT,
-                    NavRoute.WALLET,
-                    NavRoute.FAMILY,
-                ).forEach { route ->
+                orderedNavRoutes.forEach { route ->
                     SidebarNavItem(
                         icon = route.icon,
                         label = route.label,

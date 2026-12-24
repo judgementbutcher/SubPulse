@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,33 +23,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -58,23 +60,31 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.subpulse.app.data.model.FxHistoryMap
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.domain.ChargeEvent
 import dev.subpulse.app.domain.InsightItem
 import dev.subpulse.app.domain.LayoutEngines
 import dev.subpulse.app.domain.MonthSpendSummary
 import dev.subpulse.app.ui.components.CircleActionButton
+import dev.subpulse.app.ui.components.CompactSegmentedToggle
 import dev.subpulse.app.ui.components.EmptyStateCard
+import dev.subpulse.app.ui.components.OptionPickerSheet
+import dev.subpulse.app.ui.components.PickerOption
+import dev.subpulse.app.ui.components.PickerPill
 import dev.subpulse.app.ui.components.PrimaryPillButton
 import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubAvatar
@@ -82,9 +92,10 @@ import dev.subpulse.app.ui.components.SubPulseCard
 import dev.subpulse.app.ui.components.SubPulseTopBar
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.ui.theme.categoryColor
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 @Composable
@@ -93,6 +104,7 @@ fun OverviewScreen(
     methods: List<PaymentMethodDto>,
     settings: SyncedSettingsDto,
     fx: FxTableDto,
+    fxHistory: FxHistoryMap = emptyMap(),
     hideAmounts: Boolean,
     showOriginalCurrency: Boolean,
     syncing: Boolean,
@@ -107,38 +119,36 @@ fun OverviewScreen(
     onOpenSettings: () -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val today = LocalDate.now()
-    val ym = YearMonth.from(today)
+    val today = remember(settings.timezone) { BillingEngine.todayIn(settings.timezone) }
+    val ym = remember(today) { YearMonth.from(today) }
     val base = settings.baseCurrency
-    val activeSubs = remember(subs) { subs.filter { BillingEngine.isActive(it) } }
-    val stmt = remember(subs, base, fx) { BillingEngine.monthSpendSummary(subs, base, fx, ym, today) }
-    val insights = remember(subs, methods, settings, fx) { BillingEngine.computeInsights(subs, methods, settings, fx, today) }
 
-    val bubbleEntries = remember(activeSubs, base, fx) {
-        activeSubs.map { s -> s to BillingEngine.monthlyCost(s, base, fx, today) }
+    val billingSubs = remember(subs, today) { subs.filter { BillingEngine.isBilling(it, today, subs) } }
+    val stmt = remember(subs, base, fx, fxHistory, ym, today) {
+        BillingEngine.monthSpendSummary(subs, base, fx, ym, today, fxHistory)
+    }
+    val insights = remember(subs, methods, settings, fx, fxHistory, today) {
+        BillingEngine.computeInsights(subs, methods, settings, fx, today, fxHistory)
+    }
+
+    val bubbleEntries = remember(billingSubs, subs, base, fx, today) {
+        billingSubs.map { s -> s to BillingEngine.monthlyCostFull(s, base, fx, today, subs) }
             .filter { it.second > 0.005 }
             .sortedByDescending { it.second }
-            .take(10)
+            .take(24)
     }
 
-    val timelineGroups = remember(subs) {
-        BillingEngine.chargesBetween(subs, today.minusDays(14), today.plusDays(30), today)
-            .groupBy { it.date }
-            .entries
-            .sortedBy { it.key }
-    }
-
-    val dueSoon = remember(subs) {
+    val dueSoon = remember(subs, today) {
         BillingEngine.chargesBetween(subs, today, today.plusDays(30), today)
-            .filter { it.amount > 0 }
+            .filter { it.amount > 0 && it.kind != "refund" && (it.projected || it.date.isAfter(today)) }
     }
-    val thisWeek = remember(dueSoon) { dueSoon.filter { BillingEngine.daysUntil(it.date, today) <= 6 } }
-    val laterSoon = remember(dueSoon) { dueSoon.filter { BillingEngine.daysUntil(it.date, today) > 6 }.take(8) }
-    val dueSoonTotal = remember(dueSoon, base, fx) {
-        dueSoon.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) }
+    val thisWeek = remember(dueSoon, today) { dueSoon.filter { BillingEngine.daysUntil(it.date, today) <= 6 } }
+    val laterSoon = remember(dueSoon, today) { dueSoon.filter { BillingEngine.daysUntil(it.date, today) > 6 }.take(10) }
+    val dueSoonTotal = remember(dueSoon, base, fx, fxHistory) {
+        dueSoon.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) }
     }
 
-    val walletRunways = remember(methods, subs, fx) {
+    val walletRunways = remember(methods, subs, fx, today) {
         methods.mapNotNull { BillingEngine.runwayFor(it, subs, fx, today) }
     }
 
@@ -185,42 +195,46 @@ fun OverviewScreen(
                         )
                     }
                 } else {
-                    // 1. Screenshot 2 Web Statement Card + Packed Bubble Star Map
+                    // 1. Web-aligned Statement Hero Card + Packed Bubble Star Map
                     item {
                         StatementHeroCard(
                             stmt = stmt,
-                            activeCount = activeSubs.size,
+                            activeCount = billingSubs.size,
                             bubbles = bubbleEntries,
                             base = base,
                             signedAmounts = settings.signedAmounts,
+                            gainColor = settings.gainColor,
                             hideAmounts = hideAmounts,
                             ym = ym,
                             onOpenDetail = onOpenDetail,
                         )
                     }
 
-                    // 2. Horizontal Charge Timeline
-                    if (timelineGroups.isNotEmpty()) {
-                        item {
-                            ChargeTimelineCard(
-                                groups = timelineGroups,
-                                today = today,
-                                base = base,
-                                fx = fx,
-                                hideAmounts = hideAmounts,
-                                onOpenDetail = onOpenDetail,
-                            )
-                        }
+                    // 2. Web-aligned Interactive Scrollable Tick-Axis Timeline
+                    item {
+                        ChargeTimelineCard(
+                            subs = subs,
+                            today = today,
+                            base = base,
+                            fx = fx,
+                            fxHistory = fxHistory,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                            onOpenDetail = onOpenDetail,
+                        )
                     }
 
-                    // 3. Monthly Stacked Spending Bar Chart
+                    // 3. Web-aligned Monthly / Yearly Spending Card (Period picker, Bars/Stream, Category totals, Breakdown)
                     item {
                         MonthlySpendingCard(
                             subs = subs,
                             base = base,
                             fx = fx,
+                            fxHistory = fxHistory,
                             today = today,
+                            signedAmounts = settings.signedAmounts,
                             hideAmounts = hideAmounts,
+                            onOpenDetail = onOpenDetail,
                         )
                     }
 
@@ -234,6 +248,7 @@ fun OverviewScreen(
                             methods = methods,
                             base = base,
                             fx = fx,
+                            fxHistory = fxHistory,
                             today = today,
                             showOriginalCurrency = showOriginalCurrency,
                             signedAmounts = settings.signedAmounts,
@@ -254,7 +269,7 @@ fun OverviewScreen(
                         }
                     }
 
-                    // 6. Insights
+                    // 6. Web-aligned Tips & Facts Strip (提示 / 一个事实 / 警告 + icon shortcuts)
                     if (insights.isNotEmpty()) {
                         item {
                             InsightsStrip(
@@ -281,9 +296,9 @@ fun OverviewScreen(
 }
 
 /**
- * Pixel-faithful replica of Web Overview Statement Card (Screenshot 2):
- * - Top: "当月订阅支出", big split-decimal total, red/green MoM delta pill, cumulative step-area sparkline, 2x2 KPI grid
- * - Bottom: Packed Bubble Constellation ("订阅星图") with translucent dark circles, crisp white icon tiles & amounts
+ * Pixel-faithful replica of Web Overview Statement Card:
+ * - Top: "当月订阅支出" + info hint toggle, big split-decimal total, MoM delta pill, cumulative sparkline, 2x2 KPIs
+ * - Bottom: Packed Bubble Star Map showing all active paid subscriptions with amounts on >=44dp bubbles
  */
 @Composable
 private fun StatementHeroCard(
@@ -292,14 +307,22 @@ private fun StatementHeroCard(
     bubbles: List<Pair<SubscriptionDto, Double>>,
     base: String,
     signedAmounts: Boolean,
+    gainColor: String,
     hideAmounts: Boolean,
     ym: YearMonth,
     onOpenDetail: (SubscriptionDto) -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
+    var showHint by remember { mutableStateOf(false) }
     val perDay = stmt.total / ym.lengthOfMonth().coerceAtLeast(1)
-    val deltaUp = stmt.deltaVsLastMonth > 0.5
-    val deltaDown = stmt.deltaVsLastMonth < -0.5
+    val deltaUp = stmt.deltaVsLastMonth > 0.05
+    val deltaDown = stmt.deltaVsLastMonth < -0.05
+
+    // Spending increase is loss; spending decrease is gain
+    val lossColor = if (gainColor == "red") Color(0xFF4ADE80) else Color(0xFFFF7B7F)
+    val lossBg = if (gainColor == "red") Color(0xFF142E22) else Color(0xFF3A1A1D)
+    val gainCol = if (gainColor == "red") Color(0xFFFF7B7F) else Color(0xFF4ADE80)
+    val gainBg = if (gainColor == "red") Color(0xFF3A1A1D) else Color(0xFF142E22)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -311,13 +334,35 @@ private fun StatementHeroCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "当月订阅支出",
-                style = MaterialTheme.typography.bodySmall,
-                color = sp.statementMuted,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "当月订阅支出",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = sp.statementMuted,
+                )
+                Icon(
+                    Icons.Rounded.Info,
+                    contentDescription = "口径说明",
+                    tint = sp.statementMuted.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .size(15.dp)
+                        .clip(CircleShape)
+                        .clickable { showHint = !showHint },
+                )
+            }
+            if (showHint) {
+                Text(
+                    text = "本月已扣款与剩余预计扣款合计（已扣款按发生日历史汇率，预计按当前汇率）；下方星图按各订阅折算月成本缩放。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = sp.statementMuted,
+                    lineHeight = 16.sp,
+                )
+            }
 
-            // Large bold integer + slightly smaller decimal matching Screenshot 2 (-¥98.58)
+            // Large bold integer + smaller decimal matching Web (-¥98.58)
             val totalFormatted = BillingEngine.formatSignedExpense(stmt.total, base, signedAmounts, hideAmounts)
             val dotIdx = totalFormatted.lastIndexOf('.')
             val richTotal = buildAnnotatedString {
@@ -346,14 +391,14 @@ private fun StatementHeroCard(
                 ) {
                     StatusPill(
                         text = (if (deltaUp) "↑ " else "↓ ") + BillingEngine.formatMoney(abs(stmt.deltaVsLastMonth), base),
-                        color = if (deltaUp) Color(0xFFFF7B7F) else Color(0xFF4ADE80),
-                        containerColor = if (deltaUp) Color(0xFF3A1A1D) else Color(0xFF142E22),
+                        color = if (deltaUp) lossColor else gainCol,
+                        containerColor = if (deltaUp) lossBg else gainBg,
                     )
                     Text("较上月", style = MaterialTheme.typography.labelMedium, color = sp.statementMuted)
                 }
             }
 
-            // Cumulative Monochrome Sparkline (matching Screenshot 2)
+            // Cumulative Monochrome Sparkline
             val points = stmt.dailyCumulative
             if (points.size >= 2) {
                 Canvas(
@@ -424,7 +469,7 @@ private fun StatementHeroCard(
                 }
             }
 
-            // 2x2 Clean Metric Grid matching Screenshot 2
+            // 2x2 Clean Metric Grid
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 StatementKpi(
                     label = "待扣款",
@@ -458,18 +503,16 @@ private fun StatementHeroCard(
                 )
             }
 
-            // Packed Bubble Constellation ("订阅星图" matching Screenshot 2 right panel!)
+            // Packed Bubble Constellation ("订阅星图")
             if (bubbles.isNotEmpty()) {
                 val packed = remember(bubbles) {
-                    LayoutEngines.packCircles(bubbles.map { it.second }, aspect = 1.45)
+                    LayoutEngines.packCircles(bubbles.map { it.second }, aspect = 1.38)
                 }
-                val aspectH = packed.firstOrNull()?.aspectHeight ?: 0.65f
+                val aspectH = packed.firstOrNull()?.aspectHeight ?: 0.72f
                 Spacer(Modifier.height(2.dp))
-                BoxWithConstraints(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val boxW = maxWidth
-                    val boxH = (boxW * aspectH).coerceIn(150.dp, 240.dp)
+                    val boxH = (boxW * aspectH).coerceIn(170.dp, 260.dp)
                     val scaleW = minOf(boxW, boxH / aspectH.coerceAtLeast(0.3f))
                     val offsetX = (boxW - scaleW) / 2f
 
@@ -480,11 +523,11 @@ private fun StatementHeroCard(
                     ) {
                         packed.forEach { b ->
                             val (sub, monthlyVal) = bubbles[b.index]
-                            val diameter = (scaleW * b.r * 2f).coerceAtLeast(40.dp)
+                            val diameter = (scaleW * b.r * 2f).coerceAtLeast(44.dp)
                             val left = offsetX + scaleW * (b.x - b.r)
                             val top = scaleW * (b.y - b.r)
-                            val iconSize = (diameter * 0.44f).coerceIn(18.dp, 46.dp)
-                            val showAmt = diameter >= 64.dp
+                            val showAmt = diameter >= 44.dp
+                            val iconSize = (diameter * (if (showAmt) 0.42f else 0.50f)).coerceIn(18.dp, 46.dp)
 
                             Surface(
                                 modifier = Modifier
@@ -497,17 +540,17 @@ private fun StatementHeroCard(
                                 border = BorderStroke(0.8.dp, Color(0xFF33332F)),
                             ) {
                                 Column(
-                                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                                    modifier = Modifier.fillMaxSize().padding(3.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
                                     SubAvatar(sub = sub, size = iconSize, whiteTile = true)
                                     if (showAmt) {
-                                        Spacer(Modifier.height(3.dp))
+                                        Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = BillingEngine.formatSignedExpense(monthlyVal, base, signedAmounts, hideAmounts),
+                                            text = BillingEngine.formatSignedCompactExpense(monthlyVal, base, signedAmounts, hideAmounts),
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 10.sp,
+                                                fontSize = if (diameter >= 64.dp) 10.sp else 8.5.sp,
                                                 fontFeatureSettings = "tnum",
                                             ),
                                             color = sp.statementMuted,
@@ -546,76 +589,334 @@ private fun StatementKpi(
     }
 }
 
+/**
+ * Web-aligned interactive scrollable tick-axis Timeline (matching app/src/components/Timeline.tsx):
+ * - Header: "时间线" + "过去 30 天 -¥XXX" + floating "今天" jump button
+ * - Horizontal ruler with daily/month ticks, vertical white "今天" marker, stacked subscription icons on stems
+ * - Past icons slightly dimmed, future icons crisp & bright; tap any node to inspect charges for that day
+ */
 @Composable
 private fun ChargeTimelineCard(
-    groups: List<Map.Entry<LocalDate, List<dev.subpulse.app.domain.ChargeEvent>>>,
+    subs: List<SubscriptionDto>,
     today: LocalDate,
     base: String,
     fx: FxTableDto,
+    fxHistory: FxHistoryMap,
+    signedAmounts: Boolean,
     hideAmounts: Boolean,
     onOpenDetail: (SubscriptionDto) -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val fmt = DateTimeFormatter.ofPattern("MM/dd")
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    val rangeStart = remember(subs, today) {
+        val earliest = BillingEngine.earliestLedgerDate(subs, today).minusDays(15)
+        val minBound = today.minusDays(180)
+        if (earliest.isAfter(minBound)) earliest else minBound
+    }
+    val rangeEnd = remember(today) { today.plusDays(180) }
+    val totalDays = remember(rangeStart, rangeEnd) {
+        ChronoUnit.DAYS.between(rangeStart, rangeEnd).toInt().coerceAtLeast(30)
+    }
+    val todayDayIdx = remember(rangeStart, today) {
+        ChronoUnit.DAYS.between(rangeStart, today).toInt().coerceIn(0, totalDays)
+    }
+
+    val allCharges = remember(subs, rangeStart, rangeEnd, today) {
+        BillingEngine.chargesBetween(subs, rangeStart, rangeEnd, today)
+            .filter { it.kind != "refund" && it.amount > 0 }
+    }
+    val byDate = remember(allCharges) { allCharges.groupBy { it.date } }
+
+    val past30Total = remember(subs, today, base, fx, fxHistory) {
+        BillingEngine.chargesBetween(subs, today.minusDays(29), today, today)
+            .sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) }
+    }
+
+    var selectedDay by remember { mutableStateOf<LocalDate?>(null) }
+    val scrollState = rememberScrollState()
+    val pxPerDayDp = 15.dp
+    val trackWidthDp = pxPerDayDp * (totalDays + 1) + 40.dp
+    val sidePadDp = 20.dp
+
     SubPulseCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("扣款时间线", style = MaterialTheme.typography.titleMedium, color = sp.label)
-                Text("近 14 天 → 未来 30 天", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("时间线", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                Text(
+                    text = "过去 30 天  ${BillingEngine.formatSignedExpense(past30Total, base, signedAmounts, hideAmounts)}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = sp.label2,
+                )
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(groups, key = { it.key.toString() }) { (date, events) ->
-                    val isToday = date == today
-                    val isFuture = date.isAfter(today)
-                    val dayTotal = events.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) }
-                    Column(
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val viewportW = maxWidth
+                val todayScrollPx = with(density) {
+                    val todayCenterPx = (sidePadDp + pxPerDayDp * todayDayIdx).toPx()
+                    (todayCenterPx - viewportW.toPx() * 0.45f).toInt().coerceAtLeast(0)
+                }
+
+                LaunchedEffect(todayScrollPx) {
+                    scrollState.scrollTo(todayScrollPx)
+                }
+
+                val axisYDp = 132.dp
+                val canvasHeightDp = 172.dp
+
+                Box(modifier = Modifier.fillMaxWidth().height(canvasHeightDp)) {
+                    Box(
                         modifier = Modifier
-                            .width(128.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isToday) sp.accentSoft else sp.card2)
-                            .border(
-                                width = if (isToday) 1.dp else 0.6.dp,
-                                color = if (isToday) sp.accent.copy(alpha = 0.5f) else sp.sep,
-                                shape = RoundedCornerShape(14.dp),
-                            )
-                            .clickable { events.firstOrNull()?.let { onOpenDetail(it.sub) } }
-                            .padding(11.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .fillMaxSize()
+                            .horizontalScroll(scrollState),
                     ) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Box(
+                            modifier = Modifier
+                                .width(trackWidthDp)
+                                .height(canvasHeightDp),
+                        ) {
+                            // Axis, daily ticks, month boundaries, stems, and today vertical line
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val axisY = axisYDp.toPx()
+                                val startX = sidePadDp.toPx()
+                                val step = pxPerDayDp.toPx()
+
+                                // Baseline
+                                drawLine(
+                                    color = sp.border,
+                                    start = Offset(0f, axisY),
+                                    end = Offset(size.width, axisY),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+
+                                // Daily & monthly ticks
+                                for (i in 0..totalDays) {
+                                    val d = rangeStart.plusDays(i.toLong())
+                                    val x = startX + i * step
+                                    val isMonthStart = d.dayOfMonth == 1
+                                    val isMidMonth = d.dayOfMonth == 15
+                                    val tickH = when {
+                                        isMonthStart -> 10.dp.toPx()
+                                        isMidMonth -> 6.dp.toPx()
+                                        else -> 3.5.dp.toPx()
+                                    }
+                                    drawLine(
+                                        color = if (isMonthStart) sp.label2 else sp.border,
+                                        start = Offset(x, axisY),
+                                        end = Offset(x, axisY + tickH),
+                                        strokeWidth = if (isMonthStart) 1.2.dp.toPx() else 0.8.dp.toPx(),
+                                    )
+                                }
+
+                                // Today vertical guide line
+                                val todayX = startX + todayDayIdx * step
+                                drawLine(
+                                    color = sp.label.copy(alpha = 0.82f),
+                                    start = Offset(todayX, 8.dp.toPx()),
+                                    end = Offset(todayX, axisY),
+                                    strokeWidth = 1.2.dp.toPx(),
+                                )
+
+                                // Stems and axis dots for days with charges
+                                for ((d, evs) in byDate) {
+                                    val idx = ChronoUnit.DAYS.between(rangeStart, d).toInt()
+                                    if (idx !in 0..totalDays) continue
+                                    val x = startX + idx * step
+                                    val isSelected = selectedDay == d
+                                    val isPast = d.isBefore(today)
+                                    val stemColor = when {
+                                        isSelected -> sp.accent
+                                        isPast -> sp.label3.copy(alpha = 0.55f)
+                                        else -> sp.label2.copy(alpha = 0.8f)
+                                    }
+                                    drawLine(
+                                        color = stemColor,
+                                        start = Offset(x, axisY - 18.dp.toPx()),
+                                        end = Offset(x, axisY - 4.dp.toPx()),
+                                        strokeWidth = 1.dp.toPx(),
+                                    )
+                                    drawCircle(
+                                        color = sp.card,
+                                        radius = 4.dp.toPx(),
+                                        center = Offset(x, axisY),
+                                    )
+                                    drawCircle(
+                                        color = if (isSelected) sp.accent else stemColor,
+                                        radius = 3.5.dp.toPx(),
+                                        center = Offset(x, axisY),
+                                        style = Stroke(width = 1.3.dp.toPx()),
+                                    )
+                                }
+                            }
+
+                            // Month / Year labels along the bottom axis
+                            for (i in 0..totalDays) {
+                                val d = rangeStart.plusDays(i.toLong())
+                                if (d.dayOfMonth == 1) {
+                                    val label = if (d.monthValue == 1) "${d.year}年" else "${d.monthValue}月"
+                                    val xDp = sidePadDp + pxPerDayDp * i - 22.dp
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (d.monthValue == 1) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (d.monthValue == 1) sp.label else sp.label2,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .offset(x = xDp, y = axisYDp + 13.dp)
+                                            .width(44.dp),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+
+                            // "今天" pill right on the axis
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = sp.pillBg,
+                                modifier = Modifier.offset(
+                                    x = sidePadDp + pxPerDayDp * todayDayIdx - 20.dp,
+                                    y = axisYDp + 11.dp,
+                                ),
+                            ) {
+                                Text(
+                                    text = "今天",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = sp.pillText,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+
+                            // Stacked subscription icon tiles above axis
+                            byDate.entries.forEach { (d, events) ->
+                                val idx = ChronoUnit.DAYS.between(rangeStart, d).toInt()
+                                if (idx !in 0..totalDays) return@forEach
+                                val isPast = d.isBefore(today)
+                                val isSel = selectedDay == d
+                                val xDp = sidePadDp + pxPerDayDp * idx - 15.dp
+                                val visible = events.take(3)
+                                val extra = events.size - visible.size
+
+                                Column(
+                                    modifier = Modifier
+                                        .offset(
+                                            x = xDp,
+                                            y = (axisYDp - 18.dp - (visible.size * 32).dp - (if (extra > 0) 14.dp else 0.dp))
+                                                .coerceAtLeast(4.dp),
+                                        )
+                                        .width(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { selectedDay = if (selectedDay == d) null else d }
+                                        .alpha(if (isPast && !isSel) 0.58f else 1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    if (extra > 0) {
+                                        Text(
+                                            text = "+$extra",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = sp.label2,
+                                        )
+                                    }
+                                    visible.reversed().forEach { ev ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(29.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .then(
+                                                    if (isSel) Modifier.border(1.4.dp, sp.accent, RoundedCornerShape(8.dp))
+                                                    else Modifier,
+                                                ),
+                                        ) {
+                                            SubAvatar(sub = ev.sub, size = 29.dp, whiteTile = true)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Floating "今天" jump pill button on top-right
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = sp.card2.copy(alpha = 0.94f),
+                        border = BorderStroke(0.7.dp, sp.border),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                selectedDay = null
+                                scope.launch { scrollState.animateScrollTo(todayScrollPx) }
+                            },
+                    ) {
+                        Text(
+                            text = "今天",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sp.label,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+
+            // Interactive day detail tray when a node is tapped
+            selectedDay?.let { day ->
+                val dayEvents = byDate[day].orEmpty()
+                if (dayEvents.isNotEmpty()) {
+                    val dayTotal = dayEvents.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) }
+                    HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = if (isToday) "今天" else date.format(fmt),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isToday) sp.accent else sp.label2,
+                                text = "${day.year}年${day.monthValue}月${day.dayOfMonth}日 · ${if (day.isAfter(today)) "预计" else "已扣"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = sp.label,
                             )
                             Text(
-                                text = if (isFuture) "预计" else "已扣",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = sp.label3,
+                                text = BillingEngine.formatSignedExpense(dayTotal, base, signedAmounts, hideAmounts),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = sp.label,
                             )
                         }
-                        events.take(2).forEach { ev ->
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SubAvatar(sub = ev.sub, size = 18.dp)
+                        dayEvents.forEach { ev ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(sp.card2)
+                                    .clickable { onOpenDetail(ev.sub) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SubAvatar(sub = ev.sub, size = 26.dp, whiteTile = true)
                                 Text(
                                     ev.sub.name,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
                                     color = sp.label,
+                                    modifier = Modifier.weight(1f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Text(
+                                    BillingEngine.formatSignedExpense(ev.amount, ev.currency, signedAmounts, hideAmounts),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = sp.label2,
+                                )
                             }
                         }
-                        if (events.size > 2) {
-                            Text("+${events.size - 2} 项", style = MaterialTheme.typography.labelSmall, color = sp.label3)
-                        }
-                        Text(
-                            text = BillingEngine.formatCompactMoney(dayTotal, base, hideAmounts),
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = sp.label,
-                        )
                     }
                 }
             }
@@ -623,180 +924,534 @@ private fun ChargeTimelineCard(
     }
 }
 
+private enum class SpendingWindow(val id: String, val label: String) {
+    EXTENDED("extended", "近 12 月 + 未来 6 月"),
+    PAST12("past12", "过去 12 个月"),
+    NEXT12("next12", "未来 12 个月"),
+    YEAR("year", "今年"),
+    LAST_YEAR("lastYear", "去年"),
+    NEXT_YEAR("nextYear", "明年"),
+}
+
+private data class SpendingBucket(
+    val key: String,
+    val label: String,
+    val yearMark: String?,
+    val isCurrent: Boolean,
+    val isFuture: Boolean,
+    val charges: List<ChargeEvent>,
+    val byCategory: List<Pair<String, Double>>,
+    val total: Double,
+    val paidTotal: Double,
+)
+
+/**
+ * Web-aligned Monthly/Yearly Spending Card (matching Web Overview.tsx `Spending`):
+ * - Period picker, Month/Year scale toggle, Bars / Streamgraph view toggle
+ * - Multi-select category chips displaying per-category totals (`AI -¥209.10`, `通信 -¥170`, ...)
+ * - Selected period breakdown box with total, sub count, charge count, paid sum, and clickable subscription pills
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MonthlySpendingCard(
     subs: List<SubscriptionDto>,
     base: String,
     fx: FxTableDto,
+    fxHistory: FxHistoryMap,
     today: LocalDate,
+    signedAmounts: Boolean,
     hideAmounts: Boolean,
+    onOpenDetail: (SubscriptionDto) -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val curYm = YearMonth.from(today)
-    val months = remember(curYm) { (-5..2).map { curYm.plusMonths(it.toLong()) } }
-    var selectedIdx by remember { mutableIntStateOf(5) }
-    var filterCat by remember { mutableStateOf<String?>(null) }
+    val curYm = remember(today) { YearMonth.from(today) }
 
-    val buckets = remember(subs, base, fx, filterCat) {
-        months.map { ym ->
-            val charges = BillingEngine.chargesBetween(subs, ym.atDay(1), ym.atEndOfMonth(), today)
-                .filter { filterCat == null || it.sub.category == filterCat }
-            val byCat = charges.groupBy { it.sub.category }
-                .mapValues { (_, list) -> list.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) } }
-                .entries.sortedByDescending { it.value }
-            val total = byCat.sumOf { it.value }
-            Triple(ym, byCat, total)
+    var scale by remember { mutableStateOf("month") } // "month" | "year"
+    var chartMode by remember { mutableStateOf("bars") } // "bars" | "stream"
+    var window by remember { mutableStateOf(SpendingWindow.EXTENDED) }
+    var showWindowPicker by remember { mutableStateOf(false) }
+    var selectedCats by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val periods = remember(scale, window, subs, today) {
+        if (scale == "year") {
+            val firstY = BillingEngine.earliestLedgerDate(subs, today).year.coerceAtMost(today.year - 1)
+            val endY = today.year + 1
+            (firstY..endY).map { y ->
+                Triple(
+                    y.toString(),
+                    LocalDate.of(y, 1, 1) to LocalDate.of(y, 12, 31),
+                    y == today.year to (y > today.year),
+                )
+            }
+        } else {
+            val yms = when (window) {
+                SpendingWindow.EXTENDED -> (-11..6).map { curYm.plusMonths(it.toLong()) }
+                SpendingWindow.PAST12 -> (-11..0).map { curYm.plusMonths(it.toLong()) }
+                SpendingWindow.NEXT12 -> (0..11).map { curYm.plusMonths(it.toLong()) }
+                SpendingWindow.YEAR -> (1..12).map { YearMonth.of(today.year, it) }
+                SpendingWindow.LAST_YEAR -> (1..12).map { YearMonth.of(today.year - 1, it) }
+                SpendingWindow.NEXT_YEAR -> (1..12).map { YearMonth.of(today.year + 1, it) }
+            }
+            yms.map { ym ->
+                Triple(
+                    ym.toString(),
+                    ym.atDay(1) to ym.atEndOfMonth(),
+                    (ym == curYm) to ym.isAfter(curYm),
+                )
+            }
         }
     }
 
-    val allCats = remember(subs, base, fx) {
-        months.flatMap { ym -> BillingEngine.chargesBetween(subs, ym.atDay(1), ym.atEndOfMonth(), today) }
-            .groupBy { it.sub.category }
-            .mapValues { (_, list) -> list.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) } }
-            .entries.sortedByDescending { it.value }
-            .take(6)
+    val rawChargesByPeriod = remember(subs, periods, today) {
+        periods.map { (key, range, flags) ->
+            val list = BillingEngine.chargesBetween(subs, range.first, range.second, today)
+            Triple(key, list, flags)
+        }
     }
 
-    val maxTotal = (buckets.maxOfOrNull { it.third } ?: 1.0).coerceAtLeast(1.0)
-    val sel = buckets.getOrNull(selectedIdx)
+    val allCatTotals = remember(rawChargesByPeriod, base, fx, fxHistory) {
+        rawChargesByPeriod.flatMap { it.second }
+            .groupBy { it.sub.category }
+            .mapValues { (_, list) -> list.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) } }
+            .entries
+            .filter { it.value > 0.005 }
+            .sortedByDescending { it.value }
+    }
+    val allWindowTotal = remember(allCatTotals) { allCatTotals.sumOf { it.value } }
+
+    val buckets = remember(rawChargesByPeriod, selectedCats, base, fx, fxHistory, scale) {
+        var prevYear = ""
+        rawChargesByPeriod.map { (key, list, flags) ->
+            val filtered = if (selectedCats.isEmpty()) list else list.filter { it.sub.category in selectedCats }
+            val byCat = filtered.groupBy { it.sub.category }
+                .mapValues { (_, cs) -> cs.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) } }
+                .entries
+                .filter { it.value > 0.005 }
+                .sortedByDescending { it.value }
+                .map { it.key to it.value }
+            val total = filtered.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) }
+            val paid = filtered.filter { !it.projected }.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) }
+            val yr = key.take(4)
+            val yrMark = if (scale == "month" && yr != prevYear) yr else null
+            prevYear = yr
+            val shortLbl = if (scale == "year") "${key}年" else "${key.substring(5, 7).toInt()}月"
+            SpendingBucket(
+                key = key,
+                label = shortLbl,
+                yearMark = yrMark,
+                isCurrent = flags.first,
+                isFuture = flags.second,
+                charges = filtered,
+                byCategory = byCat,
+                total = total,
+                paidTotal = paid,
+            )
+        }
+    }
+
+    val defaultFocusIdx = remember(buckets) {
+        val cur = buckets.indexOfFirst { it.isCurrent }
+        if (cur >= 0) cur else (buckets.lastIndex).coerceAtLeast(0)
+    }
+    var selectedIdx by remember(scale, window, buckets.size) { mutableIntStateOf(defaultFocusIdx) }
+    val safeIdx = selectedIdx.coerceIn(0, (buckets.lastIndex).coerceAtLeast(0))
+    val selBucket = buckets.getOrNull(safeIdx)
+    val maxTotal = (buckets.maxOfOrNull { it.total } ?: 1.0).coerceAtLeast(1.0)
+
+    val rangeText = remember(periods, scale) {
+        val first = periods.firstOrNull()?.first.orEmpty()
+        val last = periods.lastOrNull()?.first.orEmpty()
+        if (first.isEmpty()) ""
+        else if (scale == "year") "${first}年 – ${last}年"
+        else "${first.take(4)}年${first.substring(5, 7).toInt()}月 – ${last.take(4)}年${last.substring(5, 7).toInt()}月"
+    }
 
     SubPulseCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("月度支出趋势", style = MaterialTheme.typography.titleMedium, color = sp.label)
-                    sel?.let { (ym, _, total) ->
-                        Text(
-                            "${ym.year}年${ym.monthValue}月 · ${BillingEngine.formatMoney(total, base, hideAmounts)}" +
-                                if (ym.isAfter(curYm)) "（预计）" else "",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = sp.label2,
-                        )
-                    }
-                }
-                if (filterCat != null) {
-                    TextButton(onClick = { filterCat = null }) {
-                        Text("清除筛选", style = MaterialTheme.typography.labelSmall)
-                    }
+            // Title + range
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (scale == "month") "每月花了多少" else "每年花了多少",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = sp.label,
+                )
+                if (rangeText.isNotBlank()) {
+                    Text(rangeText, style = MaterialTheme.typography.labelSmall, color = sp.label3)
                 }
             }
 
+            // Controls bar: Period picker + Month/Year + Bars/Stream
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                buckets.forEachIndexed { idx, (ym, parts, total) ->
-                    val isSel = idx == selectedIdx
-                    val isFuture = ym.isAfter(curYm)
-                    val ratio = (total / maxTotal).toFloat().coerceIn(0f, 1f)
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { selectedIdx = idx }
-                            .padding(horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
+                if (scale == "month") {
+                    PickerPill(text = window.label, onClick = { showWindowPicker = true })
+                }
+                CompactSegmentedToggle(
+                    options = listOf("month" to "按月", "year" to "按年"),
+                    selected = scale,
+                    onSelect = { scale = it },
+                )
+                CompactSegmentedToggle(
+                    options = listOf("bars" to "柱状", "stream" to "河流"),
+                    selected = chartMode,
+                    onSelect = { chartMode = it },
+                )
+            }
+
+            // Chart area: Stacked Bars OR Smooth Streamgraph
+            if (chartMode == "bars") {
+                val barScroll = rememberScrollState()
+                val needScroll = buckets.size > 10
+                val barWidthDp = if (needScroll) 30.dp else 0.dp
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (needScroll) Modifier.horizontalScroll(barScroll) else Modifier)
+                        .height(144.dp),
+                    horizontalArrangement = if (needScroll) Arrangement.spacedBy(4.dp) else Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    buckets.forEachIndexed { idx, bucket ->
+                        val isSel = idx == safeIdx
+                        val ratio = (bucket.total / maxTotal).toFloat().coerceIn(0f, 1f)
+                        Column(
                             modifier = Modifier
-                                .height(98.dp)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.BottomCenter,
+                                .then(if (needScroll) Modifier.width(barWidthDp) else Modifier.weight(1f))
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { selectedIdx = idx }
+                                .padding(horizontal = 1.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Canvas(
+                            Box(
                                 modifier = Modifier
-                                    .width(20.dp)
-                                    .height(94.dp),
+                                    .height(104.dp)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.BottomCenter,
                             ) {
-                                val barH = (size.height * ratio).coerceAtLeast(if (total > 0) 4.dp.toPx() else 0f)
-                                if (barH > 0f) {
-                                    if (isFuture) {
-                                        drawRoundRect(
-                                            color = sp.card2,
-                                            topLeft = Offset(0f, size.height - barH),
-                                            size = Size(size.width, barH),
-                                            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-                                        )
-                                        drawRoundRect(
-                                            color = if (isSel) sp.accent else sp.border,
-                                            topLeft = Offset(0f, size.height - barH),
-                                            size = Size(size.width, barH),
-                                            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-                                            style = Stroke(width = 1.2.dp.toPx()),
-                                        )
-                                    } else {
-                                        var curBottom = size.height
-                                        parts.forEachIndexed { pIdx, (cat, v) ->
-                                            val segH = ((v / total).toFloat() * barH).coerceAtLeast(1f)
-                                            val top = (curBottom - segH).coerceAtLeast(size.height - barH)
-                                            val col = categoryColor(cat).copy(alpha = if (isSel) 1f else 0.78f)
+                                Canvas(
+                                    modifier = Modifier
+                                        .width(if (needScroll) 18.dp else 16.dp)
+                                        .height(100.dp),
+                                ) {
+                                    val barH = (size.height * ratio).coerceAtLeast(if (bucket.total > 0.01) 4.dp.toPx() else 0f)
+                                    if (barH > 0f) {
+                                        if (bucket.isFuture) {
                                             drawRoundRect(
-                                                color = col,
-                                                topLeft = Offset(0f, top),
-                                                size = Size(size.width, (curBottom - top).coerceAtLeast(1f)),
-                                                cornerRadius = if (pIdx == parts.lastIndex) CornerRadius(5.dp.toPx(), 5.dp.toPx()) else CornerRadius.Zero,
+                                                color = sp.card2,
+                                                topLeft = Offset(0f, size.height - barH),
+                                                size = Size(size.width, barH),
+                                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
                                             )
-                                            curBottom = top
+                                            // Subtle diagonal hatch inside future bars
+                                            val step = 5.dp.toPx()
+                                            var y = size.height - barH
+                                            while (y < size.height) {
+                                                drawLine(
+                                                    color = sp.border.copy(alpha = 0.7f),
+                                                    start = Offset(1f, y),
+                                                    end = Offset(size.width - 1f, (y + 5.dp.toPx()).coerceAtMost(size.height)),
+                                                    strokeWidth = 0.8.dp.toPx(),
+                                                )
+                                                y += step
+                                            }
+                                            drawRoundRect(
+                                                color = if (isSel) sp.accent else sp.border,
+                                                topLeft = Offset(0f, size.height - barH),
+                                                size = Size(size.width, barH),
+                                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                                style = Stroke(width = if (isSel) 1.5.dp.toPx() else 1.dp.toPx()),
+                                            )
+                                        } else {
+                                            var curBottom = size.height
+                                            val parts = bucket.byCategory
+                                            parts.forEachIndexed { pIdx, (cat, v) ->
+                                                val segH = ((v / bucket.total.coerceAtLeast(0.01)).toFloat() * barH).coerceAtLeast(1f)
+                                                val top = (curBottom - segH).coerceAtLeast(size.height - barH)
+                                                val col = categoryColor(cat).copy(alpha = if (isSel) 1f else 0.78f)
+                                                drawRoundRect(
+                                                    color = col,
+                                                    topLeft = Offset(0f, top),
+                                                    size = Size(size.width, (curBottom - top).coerceAtLeast(1f)),
+                                                    cornerRadius = if (pIdx == parts.lastIndex) CornerRadius(4.dp.toPx(), 4.dp.toPx()) else CornerRadius.Zero,
+                                                )
+                                                curBottom = top
+                                            }
+                                            if (isSel) {
+                                                drawRoundRect(
+                                                    color = sp.label,
+                                                    topLeft = Offset(0f, size.height - barH),
+                                                    size = Size(size.width, barH),
+                                                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                                    style = Stroke(width = 1.4.dp.toPx()),
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = bucket.label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = if (isSel || bucket.isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSel) sp.accent else if (bucket.isCurrent) sp.label else sp.label3,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = bucket.yearMark.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                color = sp.label3,
+                                maxLines = 1,
+                            )
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${ym.monthValue}月",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSel || ym == curYm) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSel) sp.accent else sp.label3,
-                        )
+                    }
+                }
+            } else {
+                // Smooth stacked Streamgraph Canvas
+                val cats = remember(allCatTotals, selectedCats) {
+                    val baseCats = allCatTotals.map { it.key }
+                    if (selectedCats.isEmpty()) baseCats else baseCats.filter { it in selectedCats }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().height(126.dp)) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val n = buckets.size
+                            if (n < 2 || cats.isEmpty()) return@Canvas
+                            val w = size.width
+                            val h = size.height - 8.dp.toPx()
+                            val stepX = w / (n - 1).coerceAtLeast(1)
+
+                            val lows = FloatArray(n) { 0f }
+                            for (cat in cats) {
+                                val highs = FloatArray(n) { i ->
+                                    val v = buckets[i].byCategory.firstOrNull { it.first == cat }?.second ?: 0.0
+                                    lows[i] + (v / maxTotal).toFloat() * h
+                                }
+                                val path = Path().apply {
+                                    moveTo(0f, h - highs[0])
+                                    for (i in 1 until n) {
+                                        val x0 = (i - 1) * stepX
+                                        val x1 = i * stepX
+                                        val cx = (x0 + x1) / 2f
+                                        cubicTo(cx, h - highs[i - 1], cx, h - highs[i], x1, h - highs[i])
+                                    }
+                                    lineTo((n - 1) * stepX, h - lows[n - 1])
+                                    for (i in n - 2 downTo 0) {
+                                        val x1 = (i + 1) * stepX
+                                        val x0 = i * stepX
+                                        val cx = (x0 + x1) / 2f
+                                        cubicTo(cx, h - lows[i + 1], cx, h - lows[i], x0, h - lows[i])
+                                    }
+                                    close()
+                                }
+                                drawPath(path, color = categoryColor(cat).copy(alpha = 0.78f))
+                                for (i in 0 until n) lows[i] = highs[i]
+                            }
+
+                            // Selected period cursor
+                            val selX = safeIdx * stepX
+                            drawLine(
+                                color = sp.label.copy(alpha = 0.85f),
+                                start = Offset(selX, 0f),
+                                end = Offset(selX, h),
+                                strokeWidth = 1.4.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                            )
+                        }
+                        // Invisible touch columns to select any period on the streamgraph
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            buckets.forEachIndexed { idx, _ ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                        .clickable { selectedIdx = idx },
+                                )
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(buckets.firstOrNull()?.key.orEmpty(), style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                        selBucket?.let { Text(it.key, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = sp.accent) }
+                        Text(buckets.lastOrNull()?.key.orEmpty(), style = MaterialTheme.typography.labelSmall, color = sp.label3)
                     }
                 }
             }
 
-            if (allCats.isNotEmpty()) {
+            // Multi-select Category Filter Chips WITH Totals (matching Web Image 7 bottom!)
+            if (allCatTotals.isNotEmpty()) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    allCats.forEach { (cat, _) ->
-                        val picked = filterCat == cat
+                    val allPicked = selectedCats.isEmpty()
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (allPicked) sp.accentSoft else sp.card2)
+                            .border(0.7.dp, if (allPicked) sp.accent else sp.sep, RoundedCornerShape(999.dp))
+                            .clickable { selectedCats = emptySet() }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            "全部 ${BillingEngine.formatSignedCompactExpense(allWindowTotal, base, signedAmounts, hideAmounts)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = if (allPicked) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (allPicked) sp.accent else sp.label2,
+                        )
+                    }
+
+                    allCatTotals.forEach { (cat, sum) ->
+                        val picked = cat in selectedCats
                         val col = categoryColor(cat)
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(if (picked) col.copy(alpha = 0.22f) else sp.card2)
-                                .border(0.6.dp, if (picked) col else sp.sep, RoundedCornerShape(999.dp))
-                                .clickable { filterCat = if (picked) null else cat }
+                                .border(0.7.dp, if (picked) col else sp.sep, RoundedCornerShape(999.dp))
+                                .clickable {
+                                    selectedCats = if (picked) selectedCats - cat else selectedCats + cat
+                                }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(col))
                             Text(
-                                cat,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "$cat ${BillingEngine.formatSignedCompactExpense(sum, base, signedAmounts, hideAmounts)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (picked) sp.label else sp.label2,
                             )
                         }
                     }
                 }
             }
+
+            // Selected Period Breakdown Box (matching Web Overview Spending breakdown)
+            selBucket?.let { b ->
+                val bySub = remember(b.charges, base, fx, fxHistory) {
+                    b.charges.groupBy { it.sub }
+                        .map { (sub, list) -> sub to list.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) } }
+                        .filter { it.second > 0.005 }
+                        .sortedByDescending { it.second }
+                }
+                val titleText = if (scale == "year") {
+                    "${b.key}年"
+                } else {
+                    "${b.key.take(4)}年${b.key.substring(5, 7).toInt()}月"
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = sp.card2,
+                    border = BorderStroke(0.6.dp, sp.sep),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(titleText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = sp.label)
+                                if (b.isFuture) StatusPill("预计", sp.label2, sp.card)
+                            }
+                            Text(
+                                BillingEngine.formatSignedExpense(b.total, base, signedAmounts, hideAmounts),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = sp.label,
+                            )
+                        }
+                        Text(
+                            text = "${bySub.size} 项订阅 · ${b.charges.size} 笔" +
+                                if (!b.isFuture && b.paidTotal > 0.005 && abs(b.paidTotal - b.total) > 0.05) {
+                                    " · 已扣 ${BillingEngine.formatSignedExpense(b.paidTotal, base, signedAmounts, hideAmounts)}"
+                                } else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sp.label3,
+                        )
+                        if (bySub.isEmpty()) {
+                            Text("该周期无账单。", style = MaterialTheme.typography.bodySmall, color = sp.label3)
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                bySub.take(8).forEach { (sub, amt) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(sp.card)
+                                            .border(0.6.dp, sp.border, RoundedCornerShape(999.dp))
+                                            .clickable { onOpenDetail(sub) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        SubAvatar(sub = sub, size = 16.dp, whiteTile = true)
+                                        Text(
+                                            sub.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = sp.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            BillingEngine.formatSignedCompactExpense(amt, base, signedAmounts, hideAmounts),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = sp.label2,
+                                        )
+                                    }
+                                }
+                                if (bySub.size > 8) {
+                                    Text(
+                                        "+${bySub.size - 8} 项",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = sp.label3,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showWindowPicker) {
+        OptionPickerSheet(
+            title = "选择统计范围",
+            options = SpendingWindow.entries.map { PickerOption(it, it.label) },
+            selected = window,
+            onSelect = { window = it },
+            onDismiss = { showWindowPicker = false },
+        )
     }
 }
 
 @Composable
 private fun DueSoonCard(
-    thisWeek: List<dev.subpulse.app.domain.ChargeEvent>,
-    later: List<dev.subpulse.app.domain.ChargeEvent>,
+    thisWeek: List<ChargeEvent>,
+    later: List<ChargeEvent>,
     totalCount: Int,
     totalBase: Double,
     methods: List<PaymentMethodDto>,
     base: String,
     fx: FxTableDto,
+    fxHistory: FxHistoryMap,
     today: LocalDate,
     showOriginalCurrency: Boolean,
     signedAmounts: Boolean,
@@ -809,7 +1464,7 @@ private fun DueSoonCard(
     SubPulseCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("即将扣款", style = MaterialTheme.typography.titleMedium, color = sp.label)
+                Text("即将扣款", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
                 Text(
                     "$totalCount 笔 · ${BillingEngine.formatSignedExpense(totalBase, base, signedAmounts, hideAmounts)}",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -822,7 +1477,7 @@ private fun DueSoonCard(
                 if (thisWeek.isNotEmpty()) {
                     Text("本周", style = MaterialTheme.typography.labelSmall, color = sp.label3)
                     thisWeek.forEach { ev ->
-                        DueEventRow(ev, methodMap, base, fx, today, showOriginalCurrency, signedAmounts, hideAmounts) {
+                        DueEventRow(ev, methodMap, base, fx, fxHistory, today, showOriginalCurrency, signedAmounts, hideAmounts) {
                             onOpenDetail(ev.sub)
                         }
                     }
@@ -830,7 +1485,7 @@ private fun DueSoonCard(
                 if (later.isNotEmpty()) {
                     Text("稍后", style = MaterialTheme.typography.labelSmall, color = sp.label3, modifier = Modifier.padding(top = 4.dp))
                     later.forEach { ev ->
-                        DueEventRow(ev, methodMap, base, fx, today, showOriginalCurrency, signedAmounts, hideAmounts) {
+                        DueEventRow(ev, methodMap, base, fx, fxHistory, today, showOriginalCurrency, signedAmounts, hideAmounts) {
                             onOpenDetail(ev.sub)
                         }
                     }
@@ -842,10 +1497,11 @@ private fun DueSoonCard(
 
 @Composable
 private fun DueEventRow(
-    ev: dev.subpulse.app.domain.ChargeEvent,
+    ev: ChargeEvent,
     methodMap: Map<String, PaymentMethodDto>,
     base: String,
     fx: FxTableDto,
+    fxHistory: FxHistoryMap,
     today: LocalDate,
     showOriginalCurrency: Boolean,
     signedAmounts: Boolean,
@@ -855,12 +1511,12 @@ private fun DueEventRow(
     val sp = LocalSubPulseColors.current
     val days = BillingEngine.daysUntil(ev.date, today)
     val urgent = days <= 3 || ev.sub.planToDrop == true
-    val methodName = ev.sub.methodId?.let { methodMap[it]?.name }
+    val methodName = ev.effectiveMethodId()?.let { methodMap[it]?.name }
     val showOrig = showOriginalCurrency || ev.currency.equals(base, ignoreCase = true)
     val mainAmount = if (showOrig) {
         BillingEngine.formatSignedExpense(ev.amount, ev.currency, signedAmounts, hideAmounts)
     } else {
-        BillingEngine.formatSignedExpense(BillingEngine.convert(ev.amount, ev.currency, base, fx), base, signedAmounts, hideAmounts)
+        BillingEngine.formatSignedExpense(BillingEngine.chargeBase(ev, base, fx, fxHistory), base, signedAmounts, hideAmounts)
     }
     val subAmount = if (!showOrig && !hideAmounts) BillingEngine.formatMoney(ev.amount, ev.currency) else null
 
@@ -928,7 +1584,7 @@ private fun WalletBriefCard(
     SubPulseCard(onClick = onManage) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("钱包余额", style = MaterialTheme.typography.titleMedium, color = sp.label)
+                Text("钱包余额", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
                 Text("管理 →", style = MaterialTheme.typography.labelMedium, color = sp.accent)
             }
             if (runways.isEmpty()) {
@@ -991,6 +1647,10 @@ private fun WalletBriefCard(
     }
 }
 
+/**
+ * Web-aligned Bottom Tips & Facts Strip (matching Web Image 9):
+ * Colored dot + kicker ("警告" / "提示" / "一个事实"), bold title, body, and bottom clickable icon shortcuts.
+ */
 @Composable
 private fun InsightsStrip(
     insights: List<InsightItem>,
@@ -1000,36 +1660,90 @@ private fun InsightsStrip(
     val sp = LocalSubPulseColors.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         insights.forEach { item ->
-            val (tint, bg, icon) = when (item.tone) {
-                "warn" -> Triple(sp.orange, sp.orangeSoft, Icons.Rounded.Warning)
-                "good" -> Triple(sp.gain, sp.gainSoft, Icons.Rounded.CheckCircle)
-                else -> Triple(sp.accent, sp.accentSoft, Icons.Rounded.Info)
+            val (dotColor, kicker) = when (item.tone) {
+                "warn" -> sp.orange to "警告"
+                "good" -> sp.gain to "一个事实"
+                else -> sp.accent to "提示"
             }
             SubPulseCard(
                 onClick = {
                     when {
+                        item.href == "WALLET" -> onOpenWallet()
+                        item.subs.size == 1 -> onOpenDetail(item.subs.first())
                         item.sub != null -> onOpenDetail(item.sub)
-                        item.id == "wallet" -> onOpenWallet()
                     }
                 },
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(bg),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Text(
+                            text = kicker,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sp.label2,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall, color = sp.label)
-                        Text(item.body, style = MaterialTheme.typography.bodySmall, color = sp.label2, lineHeight = 18.sp)
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = sp.label,
+                    )
+                    Text(
+                        text = item.body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = sp.label2,
+                        lineHeight = 19.sp,
+                    )
+                    if (item.subs.isNotEmpty() || item.methods.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            item.methods.take(3).forEach { _ ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(sp.card2)
+                                        .clickable { onOpenWallet() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.AccountBalanceWallet,
+                                        contentDescription = "钱包",
+                                        tint = sp.accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            item.subs.take(6).forEach { s ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenDetail(s) },
+                                ) {
+                                    SubAvatar(sub = s, size = 28.dp, whiteTile = true)
+                                }
+                            }
+                            if (item.subs.size > 6) {
+                                Text("+${item.subs.size - 6}", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                            }
+                        }
                     }
                 }
             }

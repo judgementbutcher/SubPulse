@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,15 +44,17 @@ import dev.subpulse.app.data.sync.PairingParser
 import dev.subpulse.app.data.sync.SyncResult
 import dev.subpulse.app.data.sync.SyncWorker
 import dev.subpulse.app.reminder.ReminderScheduler
-import dev.subpulse.app.security.BiometricGuard
 import dev.subpulse.app.security.AppLockState
+import dev.subpulse.app.security.BiometricGuard
 import dev.subpulse.app.ui.components.LocalServerUrl
+import dev.subpulse.app.ui.components.LocalSyncToken
 import dev.subpulse.app.ui.components.NavRoute
 import dev.subpulse.app.ui.components.QrScannerOverlay
 import dev.subpulse.app.ui.components.SearchPaletteDialog
 import dev.subpulse.app.ui.components.SubPulseSidebarContent
 import dev.subpulse.app.ui.components.UpdateDialog
 import dev.subpulse.app.ui.components.decodeQrFromUri
+import dev.subpulse.app.ui.screens.AssistantScreen
 import dev.subpulse.app.ui.screens.CalendarScreen
 import dev.subpulse.app.ui.screens.FamilyScreen
 import dev.subpulse.app.ui.screens.OverviewScreen
@@ -70,6 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.YearMonth
 
 class MainActivity : FragmentActivity() {
     private var pendingDeepLink by mutableStateOf<String?>(null)
@@ -99,14 +103,23 @@ class MainActivity : FragmentActivity() {
             val methods by app.repository.methodsFlow.collectAsState(initial = emptyList())
             val settings by app.repository.settingsFlow.collectAsState(initial = SyncedSettingsDto())
             val fx by app.repository.fxFlow.collectAsState(initial = FxTableDto())
+            val fxHistory by app.repository.fxHistoryFlow.collectAsState(initial = emptyMap())
             val outbox by app.repository.outboxFlow.collectAsState(initial = emptyList())
 
             var themeMode by remember { mutableStateOf(app.secureStore.themeMode) }
             var showOriginalCurrency by remember { mutableStateOf(app.secureStore.showOriginalCurrency) }
             var hideAmounts by remember { mutableStateOf(app.secureStore.widgetHideAmounts) }
             var biometricEnabled by remember { mutableStateOf(app.secureStore.biometricLockEnabled) }
+            var startPage by remember { mutableStateOf(app.secureStore.startPage) }
+            var sidebarUpcoming by remember { mutableStateOf(app.secureStore.sidebarUpcoming) }
+            var upcomingDays by remember { mutableIntStateOf(app.secureStore.upcomingDays) }
+            var hiddenNavIds by remember { mutableStateOf(app.secureStore.hiddenNavIds) }
+            var navOrderIds by remember { mutableStateOf(app.secureStore.navOrderIds) }
+            var assistantConfigured by remember { mutableStateOf(app.secureStore.assistantConfigured) }
+
             var isPaired by remember { mutableStateOf(app.secureStore.isPaired) }
             var serverUrl by remember { mutableStateOf(app.secureStore.serverUrl) }
+            var syncToken by remember { mutableStateOf(app.secureStore.syncToken) }
             var lastSyncedAtMs by remember { mutableStateOf(app.secureStore.lastSyncedAtMs) }
             var syncing by remember { mutableStateOf(false) }
             var syncStatus by remember { mutableStateOf<String?>(null) }
@@ -116,9 +129,15 @@ class MainActivity : FragmentActivity() {
             var checkingUpdate by remember { mutableStateOf(false) }
             var updateCheckedUpToDate by remember { mutableStateOf(false) }
 
-            var currentRoute by remember { mutableStateOf(NavRoute.OVERVIEW) }
+            val initialNavRoute = remember {
+                runCatching { NavRoute.valueOf(app.secureStore.startPage) }.getOrDefault(NavRoute.OVERVIEW)
+            }
+            var currentRoute by remember { mutableStateOf(initialNavRoute) }
+            var calendarTargetMonth by remember { mutableStateOf<YearMonth?>(null) }
+            var assistantPromptHandoff by remember { mutableStateOf<String?>(null) }
             var showEditor by remember { mutableStateOf(false) }
             var editingSub by remember { mutableStateOf<SubscriptionDto?>(null) }
+            var editorIsNewDraft by remember { mutableStateOf(false) }
             var detailSubId by remember { mutableStateOf<String?>(null) }
             var showSearch by remember { mutableStateOf(false) }
             var showQr by remember { mutableStateOf(false) }
@@ -140,6 +159,7 @@ class MainActivity : FragmentActivity() {
                         when (val r = app.repository.syncNow()) {
                             is SyncResult.Success -> {
                                 lastSyncedAtMs = app.secureStore.lastSyncedAtMs
+                                assistantConfigured = app.secureStore.assistantConfigured
                                 syncStatus = "已同步（更新 ${r.updatedCount} 项" + (if (r.rejectedCount > 0) "，冲突 ${r.rejectedCount} 项" else "") + "）"
                                 ReminderScheduler.rescheduleAll(this@MainActivity)
                                 WidgetUpdater.refreshAll(this@MainActivity)
@@ -160,6 +180,7 @@ class MainActivity : FragmentActivity() {
                     if (res.isSuccess) {
                         isPaired = true
                         serverUrl = app.secureStore.serverUrl
+                        syncToken = app.secureStore.syncToken
                         SyncWorker.schedulePeriodic(this@MainActivity)
                         snackbar.showSnackbar("配对成功，正在同步账本…")
                         runSync()
@@ -288,7 +309,10 @@ class MainActivity : FragmentActivity() {
                 themeMode = themeMode,
                 redGain = settings.gainColor == "red",
             ) {
-                CompositionLocalProvider(LocalServerUrl provides serverUrl) {
+                CompositionLocalProvider(
+                    LocalServerUrl provides serverUrl,
+                    LocalSyncToken provides syncToken,
+                ) {
                     if (appLock.locked) {
                         PrivacyLockOverlay(
                             showRetry = appLock.showFallback,
@@ -331,9 +355,14 @@ class MainActivity : FragmentActivity() {
                                     themeMode = themeMode,
                                     showOriginalCurrency = showOriginalCurrency,
                                     hideAmounts = hideAmounts,
+                                    hiddenNavIds = hiddenNavIds,
+                                    navOrderIds = navOrderIds,
+                                    showSidebarUpcoming = sidebarUpcoming,
+                                    upcomingDaysOverride = upcomingDays,
                                     onSelectRoute = { currentRoute = it },
                                     onAddSubscription = {
                                         editingSub = null
+                                        editorIsNewDraft = false
                                         showEditor = true
                                     },
                                     onOpenSearch = { showSearch = true },
@@ -364,6 +393,7 @@ class MainActivity : FragmentActivity() {
                             val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
                             val openNewSub: () -> Unit = {
                                 editingSub = null
+                                editorIsNewDraft = false
                                 showEditor = true
                             }
 
@@ -381,6 +411,7 @@ class MainActivity : FragmentActivity() {
                                             methods = methods,
                                             settings = settings,
                                             fx = fx,
+                                            fxHistory = fxHistory,
                                             hideAmounts = hideAmounts,
                                             showOriginalCurrency = showOriginalCurrency,
                                             syncing = syncing,
@@ -407,9 +438,12 @@ class MainActivity : FragmentActivity() {
                                         )
                                         NavRoute.CALENDAR -> CalendarScreen(
                                             subs = subs,
+                                            methods = methods,
                                             settings = settings,
                                             fx = fx,
+                                            fxHistory = fxHistory,
                                             hideAmounts = hideAmounts,
+                                            initialMonth = calendarTargetMonth,
                                             onOpenDrawer = openDrawer,
                                             onOpenDetail = { detailSubId = it.id },
                                         )
@@ -418,9 +452,15 @@ class MainActivity : FragmentActivity() {
                                             methods = methods,
                                             settings = settings,
                                             fx = fx,
+                                            fxHistory = fxHistory,
                                             hideAmounts = hideAmounts,
                                             onOpenDrawer = openDrawer,
                                             onOpenDetail = { detailSubId = it.id },
+                                            onOpenWallet = { currentRoute = NavRoute.WALLET },
+                                            onJumpToCalendar = { targetYm ->
+                                                calendarTargetMonth = targetYm
+                                                currentRoute = NavRoute.CALENDAR
+                                            },
                                         )
                                         NavRoute.WALLET -> WalletScreen(
                                             methods = methods,
@@ -453,8 +493,30 @@ class MainActivity : FragmentActivity() {
                                             onOpenDrawer = openDrawer,
                                             onOpenDetail = { detailSubId = it.id },
                                         )
+                                        NavRoute.ASSISTANT -> AssistantScreen(
+                                            repository = app.repository,
+                                            settings = settings,
+                                            serverUrl = serverUrl,
+                                            syncToken = syncToken,
+                                            isPaired = isPaired,
+                                            initialPrompt = assistantPromptHandoff,
+                                            onConsumeInitialPrompt = { assistantPromptHandoff = null },
+                                            onOpenDrawer = openDrawer,
+                                            onOpenSettings = { currentRoute = NavRoute.SETTINGS },
+                                            onEditDraftSub = { draft ->
+                                                editingSub = draft
+                                                editorIsNewDraft = true
+                                                showEditor = true
+                                            },
+                                            onAfterApply = {
+                                                runSync()
+                                            },
+                                        )
                                         NavRoute.SETTINGS -> SettingsScreen(
                                             settings = settings,
+                                            methods = methods,
+                                            fx = fx,
+                                            fxHistoryDays = fxHistory.size,
                                             isPaired = isPaired,
                                             serverUrl = serverUrl,
                                             lastSyncedAtMs = lastSyncedAtMs,
@@ -466,6 +528,11 @@ class MainActivity : FragmentActivity() {
                                             updateCheckedUpToDate = updateCheckedUpToDate,
                                             themeMode = themeMode,
                                             showOriginalCurrency = showOriginalCurrency,
+                                            startPage = startPage,
+                                            sidebarUpcoming = sidebarUpcoming,
+                                            upcomingDays = upcomingDays,
+                                            hiddenNavIds = hiddenNavIds,
+                                            navOrderIds = navOrderIds,
                                             biometricEnabled = biometricEnabled,
                                             widgetHideAmounts = hideAmounts,
                                             onOpenDrawer = openDrawer,
@@ -481,6 +548,7 @@ class MainActivity : FragmentActivity() {
                                                 app.repository.connectWithToken(url, token)
                                                 isPaired = true
                                                 serverUrl = app.secureStore.serverUrl
+                                                syncToken = app.secureStore.syncToken
                                                 SyncWorker.schedulePeriodic(this@MainActivity)
                                                 runSync()
                                             },
@@ -490,6 +558,8 @@ class MainActivity : FragmentActivity() {
                                                     app.repository.disconnect()
                                                     isPaired = false
                                                     serverUrl = null
+                                                    syncToken = null
+                                                    assistantConfigured = false
                                                     lastSyncedAtMs = 0L
                                                     syncStatus = null
                                                     snackbar.showSnackbar("已断开服务器同步")
@@ -504,6 +574,27 @@ class MainActivity : FragmentActivity() {
                                             onToggleOriginalCurrency = { v ->
                                                 showOriginalCurrency = v
                                                 app.secureStore.showOriginalCurrency = v
+                                            },
+                                            onChangeStartPage = { next ->
+                                                startPage = next
+                                                app.secureStore.startPage = next
+                                            },
+                                            onToggleSidebarUpcoming = { v ->
+                                                sidebarUpcoming = v
+                                                app.secureStore.sidebarUpcoming = v
+                                            },
+                                            onChangeUpcomingDays = { d ->
+                                                upcomingDays = d
+                                                app.secureStore.upcomingDays = d
+                                            },
+                                            onToggleHiddenNav = { id, hidden ->
+                                                val next = if (hidden) hiddenNavIds + id else hiddenNavIds - id
+                                                hiddenNavIds = next
+                                                app.secureStore.hiddenNavIds = next
+                                            },
+                                            onUpdateNavOrder = { order ->
+                                                navOrderIds = order
+                                                app.secureStore.navOrderIds = order
                                             },
                                             onUpdateSettings = { transform ->
                                                 scope.launch {
@@ -522,6 +613,14 @@ class MainActivity : FragmentActivity() {
                                                 app.secureStore.widgetHideAmounts = enabled
                                                 scope.launch { WidgetUpdater.refreshAll(this@MainActivity) }
                                             },
+                                            onClearIconCache = {
+                                                scope.launch {
+                                                    withContext(Dispatchers.IO) {
+                                                        java.io.File(cacheDir, "sub_icons").deleteRecursively()
+                                                    }
+                                                    snackbar.showSnackbar("已清除图标缓存，返回页面将重新拉取")
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -538,6 +637,7 @@ class MainActivity : FragmentActivity() {
                                 onNavigate = { currentRoute = it },
                                 onAddSubscription = {
                                     editingSub = null
+                                    editorIsNewDraft = false
                                     showEditor = true
                                 },
                             )
@@ -546,23 +646,31 @@ class MainActivity : FragmentActivity() {
                         if (showEditor) {
                             SubscriptionEditorSheet(
                                 initial = editingSub,
+                                allSubs = subs,
                                 methods = methods,
                                 defaultCurrency = settings.baseCurrency,
                                 defaultMethodId = settings.defaultMethodId,
+                                assistantConfigured = assistantConfigured,
                                 onDismiss = {
                                     showEditor = false
                                     editingSub = null
+                                    editorIsNewDraft = false
+                                },
+                                onOpenAssistant = {
+                                    currentRoute = NavRoute.ASSISTANT
                                 },
                                 onSave = { prev, updated ->
+                                    val treatAsCreate = prev == null || editorIsNewDraft
                                     showEditor = false
                                     editingSub = null
+                                    editorIsNewDraft = false
                                     scope.launch {
-                                        if (prev == null) app.repository.addSubscriptionOffline(updated)
-                                        else app.repository.updateSubscriptionOffline(prev, updated)
+                                        if (treatAsCreate) app.repository.addSubscriptionOffline(updated)
+                                        else app.repository.updateSubscriptionOffline(prev!!, updated)
                                         ReminderScheduler.rescheduleAll(this@MainActivity)
                                         WidgetUpdater.refreshAll(this@MainActivity)
                                         if (app.secureStore.isPaired) SyncWorker.enqueueImmediate(this@MainActivity)
-                                        snackbar.showSnackbar(if (prev == null) "已保存（支持离线同步）" else "已更新订阅")
+                                        snackbar.showSnackbar(if (treatAsCreate) "已保存（支持离线同步）" else "已更新订阅")
                                     }
                                 },
                             )
@@ -571,14 +679,17 @@ class MainActivity : FragmentActivity() {
                         detailSub?.let { current ->
                             SubscriptionDetailSheet(
                                 sub = current,
+                                allSubs = subs,
                                 methods = methods,
                                 settings = settings,
                                 fx = fx,
+                                fxHistory = fxHistory,
                                 hideAmounts = hideAmounts,
                                 onDismiss = { detailSubId = null },
                                 onEdit = {
                                     detailSubId = null
                                     editingSub = current
+                                    editorIsNewDraft = false
                                     showEditor = true
                                 },
                                 onMarkRenewed = {

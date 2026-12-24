@@ -51,7 +51,7 @@ object ReminderScheduler {
         val subs = app.repository.getAllSubscriptions()
         val settings = app.repository.getSettings()
         val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val today = LocalDate.now()
+        val today = BillingEngine.todayIn(settings.timezone)
         val zone = runCatching { ZoneId.of(settings.timezone) }.getOrDefault(ZoneId.systemDefault())
         val hour = settings.notifyHour.coerceIn(0, 23)
         val nowMs = System.currentTimeMillis()
@@ -59,7 +59,7 @@ object ReminderScheduler {
 
         // Schedule up to 180 days ahead to stay well within OEM AlarmManager limits.
         for (sub in subs) {
-            val due = BillingEngine.nextDueDate(sub, today) ?: continue
+            val due = BillingEngine.nextDueDate(sub, today, subs) ?: continue
             val leads = BillingEngine.effectiveRemindDays(sub, settings)
             for (lead in leads) {
                 val triggerDate = due.minusDays(lead.toLong())

@@ -50,6 +50,7 @@ data class AppUpdateInfo(
 )
 
 object AppUpdater {
+    private const val RELEASES_API = "https://api.github.com/repos/judgementbutcher/SubPulse/releases?per_page=10"
     private const val LATEST_API = "https://api.github.com/repos/judgementbutcher/SubPulse/releases/latest"
     const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
@@ -61,10 +62,19 @@ object AppUpdater {
         .followSslRedirects(true)
         .build()
 
+    private fun extractVersion(tag: String): String {
+        val trimmed = tag.trim()
+        val withoutPrefix = when {
+            trimmed.startsWith("android-", ignoreCase = true) -> trimmed.substring(8)
+            else -> trimmed
+        }
+        return withoutPrefix.trimStart('v', 'V')
+    }
+
     /** Compare semantic version strings like "1.1.0" vs "1.0.0". Returns >0 if candidate is newer. */
     fun compareVersions(candidate: String, current: String): Int {
-        val a = candidate.trimStart('v', 'V').split("-", "+").first().split(".").map { it.toIntOrNull() ?: 0 }
-        val b = current.trimStart('v', 'V').split("-", "+").first().split(".").map { it.toIntOrNull() ?: 0 }
+        val a = extractVersion(candidate).split("-", "+").first().split(".").map { it.toIntOrNull() ?: 0 }
+        val b = extractVersion(current).split("-", "+").first().split(".").map { it.toIntOrNull() ?: 0 }
         val len = maxOf(a.size, b.size)
         for (i in 0 until len) {
             val av = a.getOrElse(i) { 0 }
@@ -74,9 +84,43 @@ object AppUpdater {
         return 0
     }
 
+    private fun toUpdateInfo(rel: GitHubReleaseDto, currentVersion: String): AppUpdateInfo? {
+        if (rel.draft || rel.prerelease || rel.tagName.isBlank()) return null
+        val version = extractVersion(rel.tagName)
+        if (version.isBlank() || compareVersions(version, currentVersion) <= 0) return null
+        val apk = rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("unsigned", ignoreCase = true) }
+            ?: rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+            ?: return null
+        val cleanNotes = rel.body.replace(Regex("<!--[\\s\\S]*?-->"), "").trim()
+        return AppUpdateInfo(
+            version = version,
+            tagName = rel.tagName,
+            notes = cleanNotes,
+            htmlUrl = rel.htmlUrl,
+            apkUrl = apk.downloadUrl.takeIf { it.startsWith("http") },
+            apkName = apk.name,
+            apkSizeBytes = apk.size,
+        )
+    }
+
     suspend fun checkLatest(currentVersion: String = BuildConfig.VERSION_NAME): Result<AppUpdateInfo?> =
         withContext(Dispatchers.IO) {
             runCatching {
+                val listReq = Request.Builder()
+                    .url(RELEASES_API)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "SubPulse-Android/$currentVersion")
+                    .build()
+                http.newCall(listReq).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val body = resp.body?.string().orEmpty()
+                        val list = json.decodeFromString<List<GitHubReleaseDto>>(body)
+                        val match = list
+                            .mapNotNull { toUpdateInfo(it, currentVersion) }
+                            .maxWithOrNull { a, b -> compareVersions(a.version, b.version) }
+                        return@runCatching match
+                    }
+                }
                 val req = Request.Builder()
                     .url(LATEST_API)
                     .header("Accept", "application/vnd.github+json")
@@ -86,20 +130,7 @@ object AppUpdater {
                     if (!resp.isSuccessful) error("检查更新失败 (HTTP ${resp.code})")
                     val body = resp.body?.string().orEmpty()
                     val rel = json.decodeFromString<GitHubReleaseDto>(body)
-                    if (rel.draft || rel.prerelease || rel.tagName.isBlank()) return@runCatching null
-                    val version = rel.tagName.trimStart('v', 'V')
-                    if (compareVersions(version, currentVersion) <= 0) return@runCatching null
-                    val apk = rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("unsigned", ignoreCase = true) }
-                        ?: rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-                    AppUpdateInfo(
-                        version = version,
-                        tagName = rel.tagName,
-                        notes = rel.body.trim(),
-                        htmlUrl = rel.htmlUrl,
-                        apkUrl = apk?.downloadUrl?.takeIf { it.startsWith("http") },
-                        apkName = apk?.name,
-                        apkSizeBytes = apk?.size ?: 0L,
-                    )
+                    toUpdateInfo(rel, currentVersion)
                 }
             }
         }

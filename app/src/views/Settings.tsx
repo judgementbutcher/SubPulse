@@ -461,12 +461,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
               ).map(([k, list]) => {
                 const on = s.remindSchedule != null && s.remindSchedule.join(',') === list.join(',');
                 return (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`chip-btn ${on ? 'on' : ''}`}
-                    onClick={() => run(() => saveSettings({ remindSchedule: [...list] }))}
-                  >
+                  <button key={k} type="button" className={`chip-btn ${on ? 'on' : ''}`} onClick={() => run(() => saveSettings({ remindSchedule: [...list] }))}>
                     {t(`editor.remind.${k}`)}
                   </button>
                 );
@@ -483,7 +478,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
                   className={`chip-btn ${active ? 'on' : ''}`}
                   onClick={() => {
                     const base = s.remindSchedule ?? [];
-                    const next = active ? base.filter((x) => x !== day) : normalizeRemindSchedule([...base, day]) ?? [];
+                    const next = active ? base.filter((x) => x !== day) : (normalizeRemindSchedule([...base, day]) ?? []);
                     run(() => saveSettings({ remindSchedule: next.length ? next : undefined }));
                   }}
                 >
@@ -626,11 +621,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           }
         >
           {!state.readonly && appPosition !== 'top' && appPosition !== 'manage' && (
-            <Cell
-              label={t('settings.security.apps.sectionTitle')}
-              sub={t('settings.security.apps.syncDescription')}
-              onClick={() => apps.setSheet('pair')}
-            >
+            <Cell label={t('settings.security.apps.sectionTitle')} sub={t('settings.security.apps.syncDescription')} onClick={() => apps.setSheet('pair')}>
               <span style={{ color: 'var(--accent)' }}>{t('settings.security.apps.connectDevice')}</span>
             </Cell>
           )}
@@ -829,24 +820,19 @@ function VersionCells() {
           <Toggle checked={updater.autoUpdate} disabled={savingAuto || active} onChange={(v) => void toggleAuto(v)} label={t('settings.update.auto')} />
         </Cell>
       )}
-      {sheet && canOpenSheet && (
-        <UpgradeSheet release={update} updater={updater} onUpdaterChange={setUpdater} onClose={() => setSheet(false)} />
-      )}
+      {sheet && canOpenSheet && <UpgradeSheet release={update} updater={updater} onUpdaterChange={setUpdater} onClose={() => setSheet(false)} />}
     </>
   );
 }
 
-/** 只有一行安装的升级命令是确定的；Docker 和 Cloudflare 做法不一，只给文档 */
+/** 各运行方式的升级命令参考 */
 const UPGRADE_COMMANDS: Record<string, string> = {
-  installer: 'curl -fsSL https://calends.date/install.sh | sudo bash',
+  node: 'docker compose pull && docker compose up -d',
+  installer: 'docker compose pull && docker compose up -d',
 };
 
-/** 指向 14 语言官方文档站的升级与自动更新说明 */
-const upgradeDocs = (hash = '') => {
-  const loc = locale().toLowerCase();
-  const prefix = loc === 'zh-cn' ? '' : `/${loc === 'en-au' ? 'en' : loc}`;
-  return `https://docs.calends.date${prefix}/self-host/upgrade/${hash}`;
-};
+/** 指向仓库发布页与升级说明 */
+const upgradeDocs = () => RELEASES_PAGE;
 
 /** 各运行方式怎么升级的一句话；Docker 和自己解压的压缩包都报 node，说法要两者都适用 */
 const UPGRADE_HOW: Record<string, string> = {
@@ -884,6 +870,7 @@ function UpgradeSheet({
   const [reconnecting, setReconnecting] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [openedAt] = useState(() => Date.now());
   const mountedRef = useRef(true);
   const u = useUpdateState();
 
@@ -1013,11 +1000,15 @@ function UpgradeSheet({
   const phaseKey = liveState?.phase ? PHASE_KEYS[liveState.phase] : undefined;
   const phaseText = reconnecting ? t('settings.update.reconnecting') : phaseKey ? t(phaseKey, { version: targetVersion ?? '' }) : t('settings.update.updating');
   const manifestReady = release?.manifestReady;
+  const publishedMs = release?.publishedAt ? Date.parse(release.publishedAt) : NaN;
+  // 刚发布 30 分钟内没有签名清单才提示「正在构建」；更早的发版没有签名清单则直接降级为 Docker/手动升级指引，避免卡死在无法更新的状态
+  const recentlyPublished = !Number.isFinite(publishedMs) || openedAt - publishedMs < 30 * 60 * 1000;
   const localizedNotes = notesForLocale(release, locale());
-  const waitingManifest = supported && manifestReady === false && !inProgress && !reloading;
+  const waitingManifest = supported && manifestReady === false && recentlyPublished && !inProgress && !reloading;
+  const canInAppInstall = supported && manifestReady !== false;
 
   const foot =
-    supported && !inProgress && !reloading && release ? (
+    supported && !inProgress && !reloading && release && (waitingManifest || canInAppInstall) ? (
       <>
         <span className="grow" />
         {waitingManifest ? (
@@ -1067,7 +1058,7 @@ function UpgradeSheet({
               <p className="upgrade-status-detail">{t('settings.update.building')}</p>
             </div>
           )}
-          {!supported && (
+          {(!supported || (!canInAppInstall && !waitingManifest)) && (
             <>
               <p className="upgrade-how">
                 {/* 中日文句号后不留空格 */}

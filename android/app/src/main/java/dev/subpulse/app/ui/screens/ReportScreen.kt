@@ -1,9 +1,11 @@
 package dev.subpulse.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,12 +21,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,23 +49,46 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.subpulse.app.data.model.FxHistoryMap
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
+import dev.subpulse.app.domain.AllOutlookData
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.domain.CashAccrualRow
+import dev.subpulse.app.domain.CumulativeTrend
+import dev.subpulse.app.domain.DayCash
+import dev.subpulse.app.domain.InsightItem
 import dev.subpulse.app.domain.LayoutEngines
+import dev.subpulse.app.domain.LedgerEventItem
+import dev.subpulse.app.domain.MrrMovement
+import dev.subpulse.app.domain.PrepaidValueSummary
+import dev.subpulse.app.domain.SpendPiece
+import dev.subpulse.app.domain.StopLossItem
+import dev.subpulse.app.domain.TenureSummary
+import dev.subpulse.app.domain.TopUpItem
+import dev.subpulse.app.domain.YearOutlookData
 import dev.subpulse.app.ui.components.CircleActionButton
+import dev.subpulse.app.ui.components.CompactSegmentedToggle
 import dev.subpulse.app.ui.components.EmptyStateCard
 import dev.subpulse.app.ui.components.MetricTile
+import dev.subpulse.app.ui.components.OptionPickerSheet
+import dev.subpulse.app.ui.components.PickerOption
+import dev.subpulse.app.ui.components.PickerPill
 import dev.subpulse.app.ui.components.SegmentedControl
+import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubAvatar
 import dev.subpulse.app.ui.components.SubPulseCard
 import dev.subpulse.app.ui.components.SubPulseTopBar
@@ -64,7 +96,12 @@ import dev.subpulse.app.ui.theme.CategoryPalette
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.ui.theme.categoryColor
 import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private data class TreemapGroup(
     val name: String,
@@ -79,86 +116,108 @@ fun ReportScreen(
     methods: List<PaymentMethodDto>,
     settings: SyncedSettingsDto,
     fx: FxTableDto,
+    fxHistory: FxHistoryMap = emptyMap(),
     hideAmounts: Boolean,
     onOpenDrawer: () -> Unit,
     onOpenDetail: (SubscriptionDto) -> Unit,
+    onOpenWallet: () -> Unit = {},
+    onJumpToCalendar: (YearMonth) -> Unit = {},
 ) {
     val sp = LocalSubPulseColors.current
-    val today = LocalDate.now()
+    val today = remember(settings.timezone) { BillingEngine.todayIn(settings.timezone) }
     val base = settings.baseCurrency
     val curYear = today.year
-    var selectedYear by remember { mutableIntStateOf(curYear) }
-    var compTab by remember { mutableStateOf("category") } // "category" | "method" | "currency" | "cycle"
-    var pickedMonth by remember { mutableIntStateOf(today.monthValue) }
+    val firstYear = remember(subs, today) { BillingEngine.earliestLedgerDate(subs, today).year.coerceAtMost(curYear) }
+    val availableScopes = remember(firstYear, curYear) {
+        listOf("all") + ((curYear + 1) downTo firstYear).map { it.toString() }
+    }
 
+    var scope by remember { mutableStateOf(curYear.toString()) } // "all" | "YYYY"
+    var showScopePicker by remember { mutableStateOf(false) }
+    var compTab by remember { mutableStateOf("category") } // "category" | "method" | "currency" | "cycle"
+    var waterfallYm by remember(today) { mutableStateOf(YearMonth.from(today)) }
+    var topUpMonths by remember { mutableIntStateOf(6) }
+
+    val isAll = scope == "all"
+    val selectedYear = scope.toIntOrNull() ?: curYear
     val methodMap = remember(methods) { methods.associateBy { it.id } }
 
-    val yearCharges = remember(subs, selectedYear) {
-        BillingEngine.chargesBetween(subs, LocalDate.of(selectedYear, 1, 1), LocalDate.of(selectedYear, 12, 31), today)
+    val yearOutlook = remember(subs, base, fx, fxHistory, selectedYear, today, isAll) {
+        if (!isAll) BillingEngine.yearOutlook(subs, base, fx, selectedYear, today, fxHistory) else null
     }
-    val prevYearCharges = remember(subs, selectedYear) {
-        BillingEngine.chargesBetween(subs, LocalDate.of(selectedYear - 1, 1, 1), LocalDate.of(selectedYear - 1, 12, 31), today)
+    val allOutlook = remember(subs, base, fx, fxHistory, today, isAll) {
+        if (isAll) BillingEngine.allOutlook(subs, base, fx, today, fxHistory) else null
+    }
+    val pieces = remember(subs, base, fx, fxHistory, selectedYear, today, isAll, allOutlook) {
+        if (isAll) allOutlook?.pieces.orEmpty()
+        else BillingEngine.spendPiecesBetween(
+            subs,
+            LocalDate.of(selectedYear, 1, 1),
+            LocalDate.of(selectedYear, 12, 31),
+            base,
+            fx,
+            today,
+            fxHistory,
+        )
+    }
+    val prevPieces = remember(subs, base, fx, fxHistory, selectedYear, today, isAll) {
+        if (isAll) emptyList()
+        else BillingEngine.spendPiecesBetween(
+            subs,
+            LocalDate.of(selectedYear - 1, 1, 1),
+            LocalDate.of(selectedYear - 1, 12, 31),
+            base,
+            fx,
+            today,
+            fxHistory,
+        )
     }
 
-    val yearTotal = remember(yearCharges, base, fx) { yearCharges.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) } }
-    val yearPaid = remember(yearCharges, base, fx) { yearCharges.filter { !it.projected }.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) } }
-    val yearProjected = remember(yearCharges, base, fx) { yearCharges.filter { it.projected }.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) } }
-    val prevTotal = remember(prevYearCharges, base, fx) { prevYearCharges.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) } }
-    val yoyDelta = yearTotal - prevTotal
-
-    val monthlyBars = remember(yearCharges, base, fx) {
-        (1..12).map { m ->
-            val list = yearCharges.filter { it.date.monthValue == m }
-            val paid = list.filter { !it.projected }.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) }
-            val proj = list.filter { it.projected }.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) }
-            Triple(m, paid, proj)
-        }
-    }
-    val maxBar = (monthlyBars.maxOfOrNull { it.second + it.third } ?: 1.0).coerceAtLeast(1.0)
-    val peakMonth = monthlyBars.maxByOrNull { it.second + it.third }
-
-    // Two-level Treemap groups matching Screenshot 3 ("钱花在哪")
-    val treemapGroups = remember(yearCharges, compTab, base, fx, methodMap) {
-        yearCharges.groupBy { ev ->
-            when (compTab) {
-                "method" -> ev.sub.methodId?.let { methodMap[it]?.name } ?: "未指定方式"
-                "currency" -> ev.currency.uppercase()
-                "cycle" -> when {
-                    ev.sub.cycle.unit == "day" -> "按天保活"
-                    ev.sub.cycle.unit == "year" && ev.sub.cycle.every >= 2 -> "多年付"
-                    ev.sub.cycle.unit == "year" -> "年付"
-                    ev.sub.cycle.unit == "month" && ev.sub.cycle.every >= 3 -> "季 / 半年付"
-                    ev.sub.cycle.unit == "lifetime" -> "买断"
-                    else -> "月 / 周付"
-                }
-                else -> ev.sub.category
-            }
-        }.entries.mapIndexed { idx, (groupName, events) ->
-            val mergedSubs = events.groupBy { it.sub.id }
-                .values
-                .map { subEvents ->
-                    val s = subEvents.first().sub
-                    val v = subEvents.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) }
-                    s to v
-                }
-                .filter { it.second > 0.005 }
-                .sortedByDescending { it.second }
-            val total = mergedSubs.sumOf { it.second }
-            val col = if (compTab == "category") categoryColor(groupName) else CategoryPalette[idx % CategoryPalette.size]
-            TreemapGroup(groupName, total, col, mergedSubs)
-        }.filter { it.total > 0.005 }
-            .sortedByDescending { it.total }
+    val treemapGroups = remember(pieces, compTab, methodMap) {
+        buildTreemapGroups(pieces, compTab, methodMap)
     }
     val compTotal = treemapGroups.sumOf { it.total }.coerceAtLeast(0.01)
 
-    val topSubs = remember(subs, base, fx) {
-        subs.filter { BillingEngine.isActive(it) }
-            .map { it to BillingEngine.monthlyCost(it, base, fx, today) }
-            .sortedByDescending { it.second }
-            .take(5)
+    val cashAccrual = remember(subs, base, fx, fxHistory, today) {
+        BillingEngine.cashVsAccrual(subs, base, fx, today, back = 8, fwd = 3, fxHistory = fxHistory)
     }
-    val stoppedSubs = remember(subs) { subs.filter { BillingEngine.isStopped(it) } }
-    val dropSubs = remember(subs) { subs.filter { BillingEngine.isActive(it) && it.planToDrop == true } }
+    val prepaid = remember(subs, base, fx, fxHistory, today) {
+        BillingEngine.prepaidValue(subs, base, fx, today, fxHistory)
+    }
+    val next90Total = remember(subs, base, fx, fxHistory, today) {
+        BillingEngine.chargesBetween(subs, today.plusDays(1), today.plusDays(90), today)
+            .filter { it.kind != "refund" && it.amount > 0 }
+            .sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) * BillingEngine.myShareFactor(it.sub, it.date) }
+    }
+
+    val dailyData = remember(subs, base, fx, fxHistory, selectedYear, today, isAll) {
+        if (!isAll) BillingEngine.yearDays(subs, base, fx, selectedYear, today, fxHistory) else emptyList()
+    }
+
+    val waterfallEnd = remember(waterfallYm, today) {
+        if (waterfallYm == YearMonth.from(today)) today else waterfallYm.atEndOfMonth()
+    }
+    val movement = remember(subs, base, fx, fxHistory, waterfallEnd, today) {
+        BillingEngine.monthMovement(subs, waterfallEnd, historical = waterfallEnd.isBefore(today), baseCurrency = base, fx = fx, fxHistory = fxHistory)
+    }
+
+    val insights = remember(subs, methods, settings, fx, fxHistory, today) {
+        BillingEngine.computeInsights(subs, methods, settings, fx, today, fxHistory)
+    }
+    val tenure = remember(subs, today, isAll) {
+        if (isAll) BillingEngine.subscriptionTenure(subs, today) else null
+    }
+    val stops = remember(subs, base, fx, fxHistory, selectedYear, today, isAll) {
+        if (isAll) BillingEngine.stopHistory(subs, base, fx, today, fxHistory)
+        else BillingEngine.stopHistory(subs, base, fx, today, fxHistory, LocalDate.of(selectedYear, 1, 1), LocalDate.of(selectedYear, 12, 31))
+    }
+    val topUps = remember(methods, subs, fx, today, topUpMonths) {
+        BillingEngine.topUpPlan(methods, subs, fx, today, topUpMonths)
+    }
+    val changelog = remember(subs, base, fx, fxHistory, today, selectedYear, isAll) {
+        val all = BillingEngine.ledgerEvents(subs, base, fx, today, fxHistory)
+        if (isAll) all else all.filter { it.date.year == selectedYear }
+    }
 
     Column(
         modifier = Modifier
@@ -167,25 +226,28 @@ fun ReportScreen(
     ) {
         SubPulseTopBar(
             title = "报告",
-            subtitle = "${selectedYear} 年度账目分析",
+            subtitle = if (isAll) "全部历史账目分析" else "${selectedYear} 年度账目分析",
             onOpenDrawer = onOpenDrawer,
             actions = {
-                CircleActionButton(onClick = { selectedYear-- }) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一年", tint = sp.label, modifier = Modifier.size(20.dp))
+                if (!isAll) {
+                    CircleActionButton(
+                        enabled = selectedYear > firstYear,
+                        onClick = { scope = (selectedYear - 1).toString() },
+                    ) {
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一年", tint = if (selectedYear > firstYear) sp.label else sp.label3, modifier = Modifier.size(20.dp))
+                    }
                 }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = sp.card2,
-                ) {
-                    Text(
-                        "$selectedYear",
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                        color = sp.label,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    )
-                }
-                CircleActionButton(onClick = { if (selectedYear <= curYear) selectedYear++ }) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一年", tint = sp.label, modifier = Modifier.size(20.dp))
+                PickerPill(
+                    text = if (isAll) "全部" else "${selectedYear}年",
+                    onClick = { showScopePicker = true },
+                )
+                if (!isAll) {
+                    CircleActionButton(
+                        enabled = selectedYear <= curYear,
+                        onClick = { scope = (selectedYear + 1).toString() },
+                    ) {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "下一年", tint = if (selectedYear <= curYear) sp.label else sp.label3, modifier = Modifier.size(20.dp))
+                    }
                 }
             },
         )
@@ -195,50 +257,53 @@ fun ReportScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.BarChart,
                     title = "暂无可分析的数据",
-                    body = "添加或同步订阅后，这里将展示年度支出走势、「钱花在哪」方块图与账本体检。",
+                    body = "添加或同步订阅后，这里将展示年度/全部趋势、「钱花在哪」、现金权责、每日热力、资金流向与账本体检。",
                 )
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // 1. Annual Hero Overview
+                // 1. Hero Card with Cumulative Area Trend Chart
                 item {
-                    SubPulseCard {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${selectedYear} 年总支出", style = MaterialTheme.typography.labelLarge, color = sp.label2)
-                                if (!hideAmounts && prevTotal > 0.01) {
-                                    val up = yoyDelta > 0.5
-                                    Text(
-                                        (if (up) "↑ " else "↓ ") + BillingEngine.formatCompactMoney(abs(yoyDelta), base) + " 同比",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (up) sp.loss else sp.gain,
-                                    )
-                                }
-                            }
-                            Text(
-                                BillingEngine.formatSignedExpense(yearTotal, base, settings.signedAmounts, hideAmounts),
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = sp.label,
-                            )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MetricTile("已支付", BillingEngine.formatCompactMoney(yearPaid, base, hideAmounts), modifier = Modifier.weight(1f))
-                                MetricTile("预计待付", BillingEngine.formatCompactMoney(yearProjected, base, hideAmounts), modifier = Modifier.weight(1f))
-                                MetricTile(
-                                    "峰值月",
-                                    peakMonth?.let { "${it.first}月" } ?: "—",
-                                    peakMonth?.let { BillingEngine.formatCompactMoney(it.second + it.third, base, hideAmounts) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                    if (isAll && allOutlook != null) {
+                        AllHeroCard(
+                            outlook = allOutlook,
+                            today = today,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                            onSelectYear = { y -> scope = y },
+                        )
+                    } else if (yearOutlook != null) {
+                        YearHeroCard(
+                            outlook = yearOutlook,
+                            today = today,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            gainColor = settings.gainColor,
+                            hideAmounts = hideAmounts,
+                        )
                     }
                 }
 
-                // 2. Screenshot 3 "钱花在哪" Squarified Treemap Card!
+                // 2. Year Drivers (Change Attribution vs Last Year)
+                if (!isAll && yearOutlook != null && yearOutlook.drivers.isNotEmpty()) {
+                    item {
+                        YearDriversCard(
+                            outlook = yearOutlook,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            gainColor = settings.gainColor,
+                            hideAmounts = hideAmounts,
+                            onOpenDetail = onOpenDetail,
+                        )
+                    }
+                }
+
+                // 3. "钱花在哪" 2-Level Squarified Treemap (exact Web parity!)
                 item {
                     WhereMoneyWentTreemapCard(
                         groups = treemapGroups,
@@ -252,160 +317,523 @@ fun ReportScreen(
                     )
                 }
 
-                // 3. 12-Month Cash Flow Bar Chart
+                // 4. Cash vs Accrual + Prepaid Value & Next 90d
                 item {
-                    val selBar = monthlyBars.getOrNull(pickedMonth - 1)
-                    SubPulseCard {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("逐月现金流", style = MaterialTheme.typography.titleMedium, color = sp.label)
-                                selBar?.let { (m, paid, proj) ->
-                                    Text(
-                                        "${m}月 · ${BillingEngine.formatMoney(paid + proj, base, hideAmounts)}",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                        color = sp.accent,
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(116.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom,
-                            ) {
-                                monthlyBars.forEach { (m, paid, proj) ->
-                                    val total = paid + proj
-                                    val isSel = m == pickedMonth
-                                    val totalRatio = (total / maxBar).toFloat().coerceIn(0f, 1f)
-                                    val paidRatio = (paid / maxBar).toFloat().coerceIn(0f, 1f)
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { pickedMonth = m },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .height(92.dp)
-                                                .fillMaxWidth(),
-                                            contentAlignment = Alignment.BottomCenter,
-                                        ) {
-                                            Canvas(modifier = Modifier.width(14.dp).height(88.dp)) {
-                                                val totalH = (size.height * totalRatio).coerceAtLeast(if (total > 0) 3.dp.toPx() else 0f)
-                                                val paidH = (size.height * paidRatio)
-                                                if (totalH > 0f) {
-                                                    if (proj > 0.01) {
-                                                        drawRoundRect(
-                                                            color = sp.card2,
-                                                            topLeft = Offset(0f, size.height - totalH),
-                                                            size = Size(size.width, totalH),
-                                                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                                                        )
-                                                        drawRoundRect(
-                                                            color = if (isSel) sp.accent else sp.border,
-                                                            topLeft = Offset(0f, size.height - totalH),
-                                                            size = Size(size.width, totalH),
-                                                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                                                            style = Stroke(width = 1.dp.toPx()),
-                                                        )
-                                                    }
-                                                    if (paidH > 0f) {
-                                                        drawRoundRect(
-                                                            color = if (isSel) sp.accentSolid else sp.chartInk.copy(alpha = 0.80f),
-                                                            topLeft = Offset(0f, size.height - paidH),
-                                                            size = Size(size.width, paidH),
-                                                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            "$m",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSel) sp.accent else sp.label3,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    CashVsAccrualCard(
+                        rows = cashAccrual,
+                        prepaid = prepaid,
+                        next90Total = next90Total,
+                        base = base,
+                        signedAmounts = settings.signedAmounts,
+                        hideAmounts = hideAmounts,
+                        onJumpToCalendar = onJumpToCalendar,
+                        onOpenDetail = onOpenDetail,
+                    )
                 }
 
-                // 4. Top Subscriptions Ranking
-                if (topSubs.isNotEmpty()) {
+                // 5. Daily Spend Heatmap (Year mode)
+                if (!isAll && dailyData.isNotEmpty()) {
                     item {
-                        SubPulseCard {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("月均开销排行", style = MaterialTheme.typography.titleMedium, color = sp.label)
-                                topSubs.forEach { (sub, monthly) ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { onOpenDetail(sub) }
-                                            .padding(vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        SubAvatar(sub = sub, size = 32.dp)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(sub.name, style = MaterialTheme.typography.bodyMedium, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(sub.category, style = MaterialTheme.typography.labelSmall, color = sp.label3)
-                                        }
-                                        Text(
-                                            "${BillingEngine.formatMoney(monthly, base, hideAmounts)}/月",
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = sp.label,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        DailyHeatmapCard(
+                            year = selectedYear,
+                            days = dailyData,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                            onOpenDetail = onOpenDetail,
+                        )
                     }
                 }
 
-                // 5. Checkup
-                if (dropSubs.isNotEmpty() || stoppedSubs.isNotEmpty()) {
+                // 6. 3-Layer Sankey Flow Diagram (Method → Category → Subscription)
+                if (pieces.isNotEmpty()) {
                     item {
-                        val dropYearSave = dropSubs.sumOf { BillingEngine.monthlyCost(it, base, fx, today) * 12.0 }
-                        SubPulseCard {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("账本体检与停用", style = MaterialTheme.typography.titleMedium, color = sp.label)
-                                if (dropSubs.isNotEmpty()) {
-                                    Text(
-                                        "计划放生 ${dropSubs.size} 项：取消后预计每年节省 ${BillingEngine.formatMoney(dropYearSave, base, hideAmounts)}。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = sp.orange,
-                                    )
-                                }
-                                if (stoppedSubs.isNotEmpty()) {
-                                    Text(
-                                        "已退订 / 终止共 ${stoppedSubs.size} 项（${stoppedSubs.take(3).joinToString("、") { it.name }}）。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = sp.label2,
-                                    )
-                                }
-                            }
-                        }
+                        SankeyFlowCard(
+                            pieces = pieces,
+                            methodMap = methodMap,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                            onOpenDetail = onOpenDetail,
+                        )
                     }
                 }
 
-                item { Spacer(Modifier.height(16.dp)) }
+                // 7. Spend Structure Radar Chart (Current vs Previous)
+                if (pieces.map { it.sub.category }.distinct().size >= 3) {
+                    item {
+                        RadarProfileCard(
+                            currentPieces = pieces,
+                            prevPieces = prevPieces,
+                            scopeLabel = if (isAll) "全部" else "${selectedYear}年",
+                            prevLabel = "${selectedYear - 1}年",
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                        )
+                    }
+                }
+
+                // 8. Region Distribution (when >= 2 regions recorded)
+                val regionRows = pieces.groupBy { it.region.ifBlank { "" } }
+                    .mapValues { (_, list) -> list.sumOf { it.amount } }
+                    .entries
+                    .filter { it.value > 0.005 }
+                    .sortedByDescending { it.value }
+                if (regionRows.count { it.key.isNotBlank() } >= 2) {
+                    item {
+                        RegionDistributionCard(
+                            regions = regionRows.map { it.key to it.value },
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                        )
+                    }
+                }
+
+                // 9. Monthly MRR Waterfall
+                item {
+                    MrrWaterfallCard(
+                        ym = waterfallYm,
+                        today = today,
+                        movement = movement,
+                        base = base,
+                        signedAmounts = settings.signedAmounts,
+                        gainColor = settings.gainColor,
+                        hideAmounts = hideAmounts,
+                        onPrevMonth = { waterfallYm = waterfallYm.minusMonths(1) },
+                        onNextMonth = {
+                            if (waterfallYm.isBefore(YearMonth.from(today))) waterfallYm = waterfallYm.plusMonths(1)
+                        },
+                        onOpenDetail = onOpenDetail,
+                    )
+                }
+
+                // 10. All-Time Tenure Card
+                if (isAll && tenure != null) {
+                    item {
+                        TenureCard(
+                            tenure = tenure,
+                            onOpenDetail = onOpenDetail,
+                        )
+                    }
+                }
+
+                // 11. Full Checkup Card ("账本体检")
+                if (insights.isNotEmpty()) {
+                    item {
+                        CheckupCard(
+                            insights = insights,
+                            onOpenDetail = onOpenDetail,
+                            onOpenWallet = onOpenWallet,
+                        )
+                    }
+                }
+
+                // 12. Stops & Unused Value Losses
+                if (stops.isNotEmpty()) {
+                    item {
+                        StopsCard(
+                            stops = stops,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                            onOpenDetail = onOpenDetail,
+                        )
+                    }
+                }
+
+                // 13. Top-Up Plan (Balance/Giftcard accounts)
+                if (topUps.isNotEmpty()) {
+                    item {
+                        TopUpsCard(
+                            items = topUps,
+                            months = topUpMonths,
+                            hideAmounts = hideAmounts,
+                            onSelectMonths = { topUpMonths = it },
+                            onOpenWallet = onOpenWallet,
+                        )
+                    }
+                }
+
+                // 14. Ledger Changelog ("变更日志")
+                if (changelog.isNotEmpty()) {
+                    item {
+                        ChangelogCard(
+                            events = changelog,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                            onOpenDetail = onOpenDetail,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showScopePicker) {
+        OptionPickerSheet(
+            title = "选择报告周期",
+            options = availableScopes.map { s ->
+                PickerOption(
+                    value = s,
+                    label = if (s == "all") "全部（历史汇总）" else "${s} 年",
+                    subtitle = when (s) {
+                        "all" -> "自首笔订阅以来的完整账目与时长"
+                        curYear.toString() -> "今年（已支付 + 剩余预计）"
+                        (curYear + 1).toString() -> "明年预计"
+                        else -> null
+                    },
+                )
+            },
+            selected = scope,
+            onSelect = { scope = it },
+            onDismiss = { showScopePicker = false },
+        )
+    }
+}
+
+private fun buildTreemapGroups(
+    pieces: List<SpendPiece>,
+    compTab: String,
+    methodMap: Map<String, PaymentMethodDto>,
+): List<TreemapGroup> {
+    return pieces.groupBy { p ->
+        when (compTab) {
+            "method" -> p.methodId.takeIf { it.isNotBlank() }?.let { methodMap[it]?.name } ?: "未指定方式"
+            "currency" -> p.currency.uppercase()
+            "cycle" -> when {
+                p.sub.cycle.unit == "day" -> "按天保活"
+                p.sub.cycle.unit == "year" && p.sub.cycle.every >= 2 -> "多年付"
+                p.sub.cycle.unit == "year" -> "年付"
+                p.sub.cycle.unit == "month" && p.sub.cycle.every >= 3 -> "季 / 半年付"
+                p.sub.cycle.unit == "lifetime" -> "买断"
+                else -> "月 / 周付"
+            }
+            else -> p.sub.category
+        }
+    }.entries.mapIndexed { idx, (groupName, list) ->
+        val mergedSubs = list.groupBy { it.sub.id }
+            .values
+            .map { subPieces -> subPieces.first().sub to subPieces.sumOf { it.amount } }
+            .filter { it.second > 0.005 }
+            .sortedByDescending { it.second }
+        val total = mergedSubs.sumOf { it.second }
+        val col = if (compTab == "category") categoryColor(groupName) else CategoryPalette[idx % CategoryPalette.size]
+        TreemapGroup(groupName, total, col, mergedSubs)
+    }.filter { it.total > 0.005 }
+        .sortedByDescending { it.total }
+}
+
+@Composable
+private fun YearHeroCard(
+    outlook: YearOutlookData,
+    today: LocalDate,
+    base: String,
+    signedAmounts: Boolean,
+    gainColor: String,
+    hideAmounts: Boolean,
+) {
+    val sp = LocalSubPulseColors.current
+    val daysInYear = if (LocalDate.of(outlook.year, 1, 1).isLeapYear) 366 else 365
+    val perDay = outlook.total / daysInYear.toDouble()
+    val peakMonth = outlook.months.maxByOrNull { it.total }
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("${outlook.year} 年净支出", style = MaterialTheme.typography.labelLarge, color = sp.label2)
+                if (!hideAmounts && outlook.samePeriodDelta != null && abs(outlook.samePeriodDelta) > 0.05) {
+                    val up = outlook.samePeriodDelta > 0
+                    val col = if ((up && gainColor == "red") || (!up && gainColor != "red")) sp.gain else sp.loss
+                    Text(
+                        text = (if (up) "↑ " else "↓ ") + BillingEngine.formatCompactMoney(abs(outlook.samePeriodDelta), base) +
+                            (outlook.samePeriodPct?.let { " (${(abs(it) * 100).roundToInt()}%)" } ?: "") + " 同期",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = col,
+                    )
+                }
+            }
+
+            Text(
+                text = BillingEngine.formatSignedExpense(outlook.total, base, signedAmounts, hideAmounts),
+                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = sp.label,
+            )
+
+            // Cumulative Area Trend Chart (solid to today + dashed forecast)
+            CumulativeAreaChart(
+                trend = outlook.trend,
+                labels = listOf("1月", "4月", "7月", "10月", "12月"),
+            )
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("已支付", BillingEngine.formatSignedCompactExpense(outlook.paid, base, signedAmounts, hideAmounts), modifier = Modifier.weight(1f))
+                MetricTile("预计待付", BillingEngine.formatSignedCompactExpense(outlook.pending, base, signedAmounts, hideAmounts), modifier = Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("日均", BillingEngine.formatSignedCompactExpense(perDay, base, signedAmounts, hideAmounts), modifier = Modifier.weight(1f))
+                MetricTile(
+                    "峰值月",
+                    peakMonth?.let { "${it.month.substring(5, 7).toInt()}月" } ?: "—",
+                    peakMonth?.let { BillingEngine.formatSignedCompactExpense(it.total, base, signedAmounts, hideAmounts) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (outlook.year == today.year && outlook.nextYearTotal > 0.01) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(sp.card2)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("${outlook.year + 1} 年按现计划预计", style = MaterialTheme.typography.labelSmall, color = sp.label2)
+                    Text(
+                        BillingEngine.formatSignedExpense(outlook.nextYearTotal, base, signedAmounts, hideAmounts),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = sp.label,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllHeroCard(
+    outlook: AllOutlookData,
+    today: LocalDate,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+    onSelectYear: (String) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    val totalDays = java.time.temporal.ChronoUnit.DAYS.between(outlook.since, today).coerceAtLeast(1)
+    val perDay = outlook.total / totalDays.toDouble()
+    val trend = remember(outlook.months, today) { BillingEngine.cumulativeTrend(outlook.months, today) }
+    val peakYear = outlook.years.maxByOrNull { it.second }
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("全部累计净支出", style = MaterialTheme.typography.labelLarge, color = sp.label2)
+                Text("自 ${BillingEngine.formatDate(outlook.since)} 起", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+            }
+            Text(
+                text = BillingEngine.formatSignedExpense(outlook.total, base, signedAmounts, hideAmounts),
+                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = sp.label,
+            )
+
+            CumulativeAreaChart(
+                trend = trend,
+                labels = listOf(outlook.months.firstOrNull()?.month.orEmpty(), outlook.months.lastOrNull()?.month.orEmpty()),
+            )
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("日均", BillingEngine.formatSignedCompactExpense(perDay, base, signedAmounts, hideAmounts), "${totalDays} 天", modifier = Modifier.weight(1f))
+                MetricTile(
+                    "峰值年",
+                    peakYear?.first?.let { "${it}年" } ?: "—",
+                    peakYear?.let { BillingEngine.formatSignedCompactExpense(it.second, base, signedAmounts, hideAmounts) },
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile("涉及订阅", "${outlook.bySub.size} 项", modifier = Modifier.weight(1f))
+            }
+
+            if (outlook.years.size >= 2) {
+                val maxY = (outlook.years.maxOfOrNull { it.second } ?: 1.0).coerceAtLeast(1.0)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("历年支出（点击进入该年）", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                    outlook.years.forEach { (y, sum) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSelectYear(y) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("${y}年", style = MaterialTheme.typography.labelMedium, color = sp.label, modifier = Modifier.width(44.dp))
+                            LinearProgressIndicator(
+                                progress = { (sum / maxY).toFloat().coerceIn(0f, 1f) },
+                                color = sp.accent,
+                                trackColor = sp.card2,
+                                modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(999.dp)),
+                            )
+                            Text(
+                                BillingEngine.formatSignedCompactExpense(sum, base, signedAmounts, hideAmounts),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = sp.label2,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CumulativeAreaChart(
+    trend: CumulativeTrend,
+    labels: List<String>,
+) {
+    val sp = LocalSubPulseColors.current
+    val values = trend.values
+    if (values.size < 2) return
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(86.dp)) {
+            val maxV = (values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
+            val w = size.width
+            val h = size.height
+            val stepX = w / (values.size - 1).coerceAtLeast(1)
+            fun pt(idx: Float, v: Double): Offset =
+                Offset(idx * stepX, h - 6f - (v / maxV).toFloat().coerceIn(0f, 1f) * (h - 14f))
+
+            val nowAt = trend.nowAt
+            val nowVal = trend.nowValue
+            val splitIdx = when {
+                nowAt == null -> values.lastIndex.toFloat()
+                nowAt < 0f -> -1f
+                else -> nowAt.coerceIn(0f, values.lastIndex.toFloat())
+            }
+
+            if (splitIdx >= 0f) {
+                val solidLast = splitIdx.toInt().coerceIn(0, values.lastIndex)
+                val endPt = if (nowAt != null && nowVal != null) pt(splitIdx, nowVal) else pt(solidLast.toFloat(), values[solidLast])
+                val solidPath = Path().apply {
+                    val p0 = pt(0f, values[0])
+                    moveTo(p0.x, p0.y)
+                    for (i in 1..solidLast) {
+                        val p = pt(i.toFloat(), values[i])
+                        lineTo(p.x, p.y)
+                    }
+                    if (splitIdx > solidLast) lineTo(endPt.x, endPt.y)
+                }
+                val fillPath = Path().apply {
+                    addPath(solidPath)
+                    lineTo(endPt.x, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(listOf(sp.accent.copy(alpha = 0.28f), Color.Transparent)),
+                )
+                drawPath(
+                    path = solidPath,
+                    color = sp.accent,
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                )
+                if (nowAt != null && nowVal != null) {
+                    drawCircle(color = sp.accent, radius = 4.dp.toPx(), center = endPt)
+                    drawCircle(color = sp.card, radius = 2.dp.toPx(), center = endPt)
+                }
+            }
+
+            // Forecast dashed line after splitIdx
+            if (nowAt != null && splitIdx < values.lastIndex) {
+                val dashPath = Path().apply {
+                    if (splitIdx < 0f) {
+                        val p0 = pt(0f, values[0])
+                        moveTo(p0.x, p0.y)
+                        for (i in 1..values.lastIndex) {
+                            val p = pt(i.toFloat(), values[i])
+                            lineTo(p.x, p.y)
+                        }
+                    } else {
+                        val startPt = pt(splitIdx, nowVal ?: values[splitIdx.toInt()])
+                        moveTo(startPt.x, startPt.y)
+                        for (i in (splitIdx.toInt() + 1)..values.lastIndex) {
+                            val p = pt(i.toFloat(), values[i])
+                            lineTo(p.x, p.y)
+                        }
+                    }
+                }
+                drawPath(
+                    path = dashPath,
+                    color = sp.label3,
+                    style = Stroke(width = 1.6.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)),
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            labels.forEach { lbl ->
+                Text(lbl, style = MaterialTheme.typography.labelSmall, color = sp.label3)
+            }
+        }
+    }
+}
+
+@Composable
+private fun YearDriversCard(
+    outlook: YearOutlookData,
+    base: String,
+    signedAmounts: Boolean,
+    gainColor: String,
+    hideAmounts: Boolean,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("同比变动归因", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                Text("vs ${outlook.year - 1} 同期", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+            }
+            outlook.drivers.take(6).forEach { d ->
+                val (tag, col, bg) = when (d.kind) {
+                    "added" -> Triple("新增", sp.accent, sp.accentSoft)
+                    "stopped" -> Triple("已停", sp.gain, sp.gainSoft)
+                    "up" -> Triple("增加", if (gainColor == "red") sp.gain else sp.loss, if (gainColor == "red") sp.gainSoft else sp.lossSoft)
+                    else -> Triple("减少", if (gainColor == "red") sp.loss else sp.gain, if (gainColor == "red") sp.lossSoft else sp.gainSoft)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenDetail(d.sub) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SubAvatar(sub = d.sub, size = 28.dp, whiteTile = true)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(d.sub.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            StatusPill(tag, col, bg)
+                        }
+                        Text(
+                            "${BillingEngine.formatCompactMoney(d.previous, base, hideAmounts)} → ${BillingEngine.formatCompactMoney(d.current, base, hideAmounts)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = sp.label3,
+                        )
+                    }
+                    Text(
+                        text = if (hideAmounts) "****" else (if (d.delta >= 0) "+" else "−") + BillingEngine.formatCompactMoney(abs(d.delta), base),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = col,
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Pixel-faithful replica of Web Report "钱花在哪" Squarified Treemap (Screenshot 3):
- * - Header: "钱花在哪" + pill tabs (分类 | 支付 | 币种 | 周期)
- * - Two-level squarified treemap with group header bar (% + amount) and nested subscription tiles
+ * 2-Level Squarified Treemap ("钱花在哪") matching Web Image 4.
  */
 @Composable
 private fun WhereMoneyWentTreemapCard(
@@ -422,26 +850,15 @@ private fun WhereMoneyWentTreemapCard(
 
     SubPulseCard(cornerRadius = 20.dp) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("钱花在哪", style = MaterialTheme.typography.titleMedium, color = sp.label)
-            }
+            Text("钱花在哪", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
             SegmentedControl(
-                options = listOf(
-                    "category" to "分类",
-                    "method" to "支付",
-                    "currency" to "币种",
-                    "cycle" to "周期",
-                ),
+                options = listOf("category" to "分类", "method" to "支付", "currency" to "币种", "cycle" to "周期"),
                 selected = compTab,
                 onSelect = onSelectTab,
             )
 
             if (groups.isEmpty()) {
-                Text("该年度暂无支出数据。", style = MaterialTheme.typography.bodySmall, color = sp.label3)
+                Text("该周期暂无支出数据。", style = MaterialTheme.typography.bodySmall, color = sp.label3)
             } else {
                 val mapHeight = 320.dp
                 BoxWithConstraints(
@@ -459,8 +876,8 @@ private fun WhereMoneyWentTreemapCard(
 
                     groupRects.forEach { gr ->
                         val group = groups[gr.index]
-                        val pct = ((group.total / total) * 100.0).toInt().coerceIn(1, 100)
-                        val showHeader = gr.h >= 46f && gr.w >= 72f
+                        val pct = ((group.total / total) * 100.0).roundToInt().coerceIn(1, 100)
+                        val showHeader = gr.h >= 44f && gr.w >= 68f
                         val headerH = if (showHeader) 22f else 0f
                         val subAreaH = (gr.h - headerH).coerceAtLeast(1f)
                         val subRects = LayoutEngines.squarify(group.items.map { it.second }, 0f, 0f, gr.w, subAreaH)
@@ -493,7 +910,7 @@ private fun WhereMoneyWentTreemapCard(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
-                                        if (gr.w >= 115f) {
+                                        if (gr.w >= 112f) {
                                             Text(
                                                 text = "$pct%  ${BillingEngine.formatSignedExpense(group.total, base, signedAmounts, hideAmounts)}",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
@@ -514,8 +931,8 @@ private fun WhereMoneyWentTreemapCard(
                                     subRects.forEach { sr ->
                                         val (sub, subVal) = group.items[sr.index]
                                         val minSide = minOf(sr.w, sr.h)
-                                        val showName = sr.w >= 68f && sr.h >= 66f
-                                        val showAmt = sr.w >= 64f && sr.h >= 84f
+                                        val showName = sr.w >= 64f && sr.h >= 62f
+                                        val showAmt = sr.w >= 58f && sr.h >= 80f
                                         val iconSize = (minSide * if (showName) 0.36f else 0.56f).coerceIn(18f, 44f).dp
 
                                         Box(
@@ -531,11 +948,11 @@ private fun WhereMoneyWentTreemapCard(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.Center,
                                             ) {
-                                                if (minSide >= 24f) {
+                                                if (minSide >= 22f) {
                                                     SubAvatar(sub = sub, size = iconSize, whiteTile = true)
                                                 }
                                                 if (showName) {
-                                                    Spacer(Modifier.height(4.dp))
+                                                    Spacer(Modifier.height(3.dp))
                                                     Text(
                                                         text = sub.name,
                                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
@@ -560,6 +977,1052 @@ private fun WhereMoneyWentTreemapCard(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Cash vs Accrual Card ("现金 vs 权责") with bar cash + accrual line overlay + Prepaid Value + Next 90d.
+ */
+@Composable
+private fun CashVsAccrualCard(
+    rows: List<CashAccrualRow>,
+    prepaid: PrepaidValueSummary,
+    next90Total: Double,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+    onJumpToCalendar: (YearMonth) -> Unit,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    var showPrepaidList by remember { mutableStateOf(false) }
+    val maxVal = (rows.maxOfOrNull { maxOf(it.cash, it.accrual) } ?: 1.0).coerceAtLeast(1.0)
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("现金 vs 权责", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                    Text("柱体为当月现金流，橙线为按服务期平摊的真实月成本", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                }
+            }
+
+            if (rows.isNotEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().height(126.dp)) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(bottom = 20.dp)) {
+                        val n = rows.size
+                        val slotW = size.width / n.coerceAtLeast(1)
+                        val barW = (slotW * 0.52f).coerceIn(8.dp.toPx(), 18.dp.toPx())
+                        val h = size.height
+
+                        // Cash bars
+                        rows.forEachIndexed { i, r ->
+                            val cx = slotW * i + slotW / 2f
+                            val barH = (r.cash.coerceAtLeast(0.0) / maxVal).toFloat() * (h - 6f)
+                            if (barH > 1f) {
+                                val top = h - barH
+                                if (r.projected) {
+                                    drawRoundRect(
+                                        color = sp.card2,
+                                        topLeft = Offset(cx - barW / 2f, top),
+                                        size = Size(barW, barH),
+                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                    )
+                                    drawRoundRect(
+                                        color = sp.border,
+                                        topLeft = Offset(cx - barW / 2f, top),
+                                        size = Size(barW, barH),
+                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                        style = Stroke(width = 1.dp.toPx()),
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = sp.accent.copy(alpha = 0.72f),
+                                        topLeft = Offset(cx - barW / 2f, top),
+                                        size = Size(barW, barH),
+                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Accrual line overlay
+                        val linePath = Path()
+                        rows.forEachIndexed { i, r ->
+                            val cx = slotW * i + slotW / 2f
+                            val y = h - (r.accrual.coerceAtLeast(0.0) / maxVal).toFloat() * (h - 6f)
+                            if (i == 0) linePath.moveTo(cx, y) else linePath.lineTo(cx, y)
+                        }
+                        drawPath(
+                            path = linePath,
+                            color = sp.orange,
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                    }
+
+                    // Tap columns & month labels
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        rows.forEach { r ->
+                            val ym = runCatching { YearMonth.parse(r.month) }.getOrNull()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clickable { ym?.let(onJumpToCalendar) },
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                Text(
+                                    text = "${r.month.substring(5, 7).toInt()}月",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    color = if (r.projected) sp.label3 else sp.label2,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile(
+                    label = "预付余值（未用完）",
+                    value = BillingEngine.formatMoney(prepaid.total, base, hideAmounts),
+                    sub = if (prepaid.items.isNotEmpty()) "${prepaid.items.size} 项 · 点此展开" else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = prepaid.items.isNotEmpty()) { showPrepaidList = !showPrepaidList },
+                )
+                MetricTile(
+                    label = "未来 90 天待付",
+                    value = BillingEngine.formatSignedCompactExpense(next90Total, base, signedAmounts, hideAmounts),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (showPrepaidList && prepaid.items.isNotEmpty()) {
+                HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    prepaid.items.take(6).forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onOpenDetail(item.sub) }
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SubAvatar(sub = item.sub, size = 24.dp, whiteTile = true)
+                            Text(item.sub.name, style = MaterialTheme.typography.bodySmall, color = sp.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("至 ${BillingEngine.formatDate(item.until)}", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                            Text(
+                                BillingEngine.formatMoney(item.value, base, hideAmounts),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = sp.label,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * GitHub-style 52-week scrollable Daily Spend Heatmap ("每日支出") with flat / bars toggle.
+ */
+@Composable
+private fun DailyHeatmapCard(
+    year: Int,
+    days: List<DayCash>,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    var viewMode by remember { mutableStateOf("flat") } // "flat" | "bars"
+    var selectedDay by remember { mutableStateOf<DayCash?>(null) }
+
+    val maxAmt = remember(days) { (days.maxOfOrNull { it.total } ?: 1.0).coerceAtLeast(1.0) }
+    val activeDayCount = remember(days) { days.count { it.total > 0.005 } }
+    val firstDow = remember(days) { (days.firstOrNull()?.date?.dayOfWeek?.value ?: 1) - 1 } // Mon=0..Sun=6
+    val padded = remember(days, firstDow) { List<DayCash?>(firstDow) { null } + days }
+    val weeks = remember(padded) { padded.chunked(7) }
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("每日支出", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                    Text("${year} 年有扣款共 $activeDayCount 天", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                }
+                CompactSegmentedToggle(
+                    options = listOf("flat" to "平面", "bars" to "柱状"),
+                    selected = viewMode,
+                    onSelect = { viewMode = it },
+                )
+            }
+
+            if (viewMode == "flat") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    weeks.forEach { week ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            for (r in 0 until 7) {
+                                val cell = week.getOrNull(r)
+                                val heat = if (cell != null) BillingEngine.heatLevel(cell.total, maxAmt) else 0
+                                val isSel = cell != null && selectedDay?.date == cell.date
+                                val color = when {
+                                    cell == null -> Color.Transparent
+                                    heat >= 4 -> sp.accent
+                                    heat == 3 -> sp.accent.copy(alpha = 0.72f)
+                                    heat == 2 -> sp.accent.copy(alpha = 0.45f)
+                                    heat == 1 -> sp.accent.copy(alpha = 0.24f)
+                                    else -> sp.card2
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(RoundedCornerShape(2.5.dp))
+                                        .background(color)
+                                        .then(if (isSel) Modifier.border(1.dp, sp.label, RoundedCornerShape(2.5.dp)) else Modifier)
+                                        .then(if (cell != null && cell.total > 0.005) Modifier.clickable { selectedDay = cell } else Modifier),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Weekly spend bar chart
+                val weekSums = remember(weeks) { weeks.map { w -> w.filterNotNull().sumOf { it.total } } }
+                val maxW = (weekSums.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
+                Canvas(modifier = Modifier.fillMaxWidth().height(74.dp)) {
+                    val step = size.width / weekSums.size.coerceAtLeast(1)
+                    val bw = (step * 0.7f).coerceAtLeast(2f)
+                    weekSums.forEachIndexed { idx, v ->
+                        val bh = (v / maxW).toFloat() * (size.height - 4f)
+                        if (bh > 1f) {
+                            drawRoundRect(
+                                color = sp.accent.copy(alpha = 0.85f),
+                                topLeft = Offset(idx * step, size.height - bh),
+                                size = Size(bw, bh),
+                                cornerRadius = CornerRadius(2f, 2f),
+                            )
+                        }
+                    }
+                }
+            }
+
+            selectedDay?.let { d ->
+                Surface(shape = RoundedCornerShape(10.dp), color = sp.card2, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(BillingEngine.formatDate(d.date), style = MaterialTheme.typography.labelMedium, color = sp.label)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                            d.subs.take(4).forEach { s ->
+                                Box(modifier = Modifier.clickable { onOpenDetail(s) }) {
+                                    SubAvatar(sub = s, size = 20.dp, whiteTile = true)
+                                }
+                            }
+                        }
+                        Text(
+                            BillingEngine.formatSignedExpense(d.total, base, signedAmounts, hideAmounts),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = sp.label,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 3-Layer Sankey Flow Diagram ("资金流向"): Payment Method → Category → Top Subscriptions.
+ */
+@Composable
+private fun SankeyFlowCard(
+    pieces: List<SpendPiece>,
+    methodMap: Map<String, PaymentMethodDto>,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    var showPct by remember { mutableStateOf(false) }
+    var highlightKey by remember { mutableStateOf<String?>(null) }
+
+    val total = pieces.sumOf { it.amount }.coerceAtLeast(0.01)
+    val leftNodes = remember(pieces, methodMap) {
+        pieces.groupBy { p -> p.methodId.takeIf { it.isNotBlank() }?.let { methodMap[it]?.name } ?: "未指定" }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+            .entries.sortedByDescending { it.value }.take(6)
+    }
+    val midNodes = remember(pieces) {
+        pieces.groupBy { it.sub.category }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+            .entries.sortedByDescending { it.value }.take(6)
+    }
+    val rightNodes = remember(pieces) {
+        pieces.groupBy { it.sub }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+            .entries.sortedByDescending { it.value }.take(6)
+    }
+
+    val leftToMid = remember(pieces, methodMap) {
+        pieces.groupBy { p ->
+            (p.methodId.takeIf { it.isNotBlank() }?.let { methodMap[it]?.name } ?: "未指定") to p.sub.category
+        }.mapValues { (_, list) -> list.sumOf { it.amount } }
+    }
+    val midToRight = remember(pieces) {
+        pieces.groupBy { p -> p.sub.category to p.sub.id }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+    }
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("资金流向", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                CompactSegmentedToggle(
+                    options = listOf(false to "金额", true to "占比"),
+                    selected = showPct,
+                    onSelect = { showPct = it },
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("支付方式", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                Text("分类", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                Text("订阅", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+            }
+
+            val chartH = 190.dp
+            Box(modifier = Modifier.fillMaxWidth().height(chartH)) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val nodeW = 8.dp.toPx()
+                    val gap = 6.dp.toPx()
+                    val x0 = 0f
+                    val x1 = (w - nodeW) / 2f
+                    val x2 = w - nodeW
+
+                    fun layoutCol(values: List<Double>): List<Pair<Float, Float>> {
+                        val sumV = values.sum().coerceAtLeast(0.01)
+                        val availH = (h - gap * (values.size - 1).coerceAtLeast(0)).coerceAtLeast(10f)
+                        var y = 0f
+                        return values.map { v ->
+                            val nh = (v / sumV).toFloat() * availH
+                            val top = y
+                            y += nh + gap
+                            top to nh
+                        }
+                    }
+
+                    val lPos = layoutCol(leftNodes.map { it.value })
+                    val mPos = layoutCol(midNodes.map { it.value })
+                    val rPos = layoutCol(rightNodes.map { it.value })
+
+                    val lIdxMap = leftNodes.mapIndexed { i, e -> e.key to i }.toMap()
+                    val mIdxMap = midNodes.mapIndexed { i, e -> e.key to i }.toMap()
+                    val rIdxMap = rightNodes.mapIndexed { i, e -> e.key.id to i }.toMap()
+
+                    val lUsed = FloatArray(leftNodes.size)
+                    val mInUsed = FloatArray(midNodes.size)
+                    val mOutUsed = FloatArray(midNodes.size)
+                    val rUsed = FloatArray(rightNodes.size)
+
+                    // Draw Left -> Mid curved ribbons
+                    leftToMid.forEach { (pair, amt) ->
+                        val li = lIdxMap[pair.first] ?: return@forEach
+                        val mi = mIdxMap[pair.second] ?: return@forEach
+                        val lh = (amt / leftNodes[li].value.coerceAtLeast(0.01)).toFloat() * lPos[li].second
+                        val mh = (amt / midNodes[mi].value.coerceAtLeast(0.01)).toFloat() * mPos[mi].second
+                        val ly0 = lPos[li].first + lUsed[li]
+                        val my0 = mPos[mi].first + mInUsed[mi]
+                        lUsed[li] += lh
+                        mInUsed[mi] += mh
+                        val active = highlightKey == null || highlightKey == pair.first || highlightKey == pair.second
+                        val col = categoryColor(pair.second).copy(alpha = if (active) 0.34f else 0.08f)
+                        val cx = (x0 + nodeW + x1) / 2f
+                        val path = Path().apply {
+                            moveTo(x0 + nodeW, ly0)
+                            cubicTo(cx, ly0, cx, my0, x1, my0)
+                            lineTo(x1, my0 + mh)
+                            cubicTo(cx, my0 + mh, cx, ly0 + lh, x0 + nodeW, ly0 + lh)
+                            close()
+                        }
+                        drawPath(path, col)
+                    }
+
+                    // Draw Mid -> Right curved ribbons
+                    midToRight.forEach { (pair, amt) ->
+                        val mi = mIdxMap[pair.first] ?: return@forEach
+                        val ri = rIdxMap[pair.second] ?: return@forEach
+                        val mh = (amt / midNodes[mi].value.coerceAtLeast(0.01)).toFloat() * mPos[mi].second
+                        val rh = (amt / rightNodes[ri].value.coerceAtLeast(0.01)).toFloat() * rPos[ri].second
+                        val my0 = mPos[mi].first + mOutUsed[mi]
+                        val ry0 = rPos[ri].first + rUsed[ri]
+                        mOutUsed[mi] += mh
+                        rUsed[ri] += rh
+                        val active = highlightKey == null || highlightKey == pair.first || highlightKey == pair.second
+                        val col = categoryColor(pair.first).copy(alpha = if (active) 0.38f else 0.08f)
+                        val cx = (x1 + nodeW + x2) / 2f
+                        val path = Path().apply {
+                            moveTo(x1 + nodeW, my0)
+                            cubicTo(cx, my0, cx, ry0, x2, ry0)
+                            lineTo(x2, ry0 + rh)
+                            cubicTo(cx, ry0 + rh, cx, my0 + mh, x1 + nodeW, my0 + mh)
+                            close()
+                        }
+                        drawPath(path, col)
+                    }
+
+                    // Draw Node Bars
+                    lPos.forEachIndexed { i, (y, nh) ->
+                        drawRoundRect(CategoryPalette[i % CategoryPalette.size], Offset(x0, y), Size(nodeW, nh.coerceAtLeast(3f)), CornerRadius(3f, 3f))
+                    }
+                    mPos.forEachIndexed { i, (y, nh) ->
+                        drawRoundRect(categoryColor(midNodes[i].key), Offset(x1, y), Size(nodeW, nh.coerceAtLeast(3f)), CornerRadius(3f, 3f))
+                    }
+                    rPos.forEachIndexed { i, (y, nh) ->
+                        drawRoundRect(categoryColor(rightNodes[i].key.category), Offset(x2, y), Size(nodeW, nh.coerceAtLeast(3f)), CornerRadius(3f, 3f))
+                    }
+                }
+            }
+
+            // Interactive legend rows for the 3 layers
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    leftNodes.take(4).forEachIndexed { i, (name, amt) ->
+                        val picked = highlightKey == name
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (picked) sp.accentSoft else Color.Transparent)
+                                .clickable { highlightKey = if (picked) null else name }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(CategoryPalette[i % CategoryPalette.size]))
+                            Text(name, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(
+                                if (showPct) "${((amt / total) * 100).roundToInt()}%" else BillingEngine.formatCompactMoney(amt, base, hideAmounts),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontFeatureSettings = "tnum"),
+                                color = sp.label3,
+                            )
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    rightNodes.take(4).forEach { (sub, amt) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onOpenDetail(sub) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SubAvatar(sub = sub, size = 14.dp, whiteTile = true)
+                            Text(sub.name, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(
+                                if (showPct) "${((amt / total) * 100).roundToInt()}%" else BillingEngine.formatSignedCompactExpense(amt, base, signedAmounts, hideAmounts),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontFeatureSettings = "tnum"),
+                                color = sp.label3,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Spider / Radar Chart comparing category spend structure against previous period ("支出结构").
+ */
+@Composable
+private fun RadarProfileCard(
+    currentPieces: List<SpendPiece>,
+    prevPieces: List<SpendPiece>,
+    scopeLabel: String,
+    prevLabel: String,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+) {
+    val sp = LocalSubPulseColors.current
+    val curByCat = remember(currentPieces) {
+        currentPieces.groupBy { it.sub.category }.mapValues { (_, l) -> l.sumOf { it.amount } }
+    }
+    val prevByCat = remember(prevPieces) {
+        prevPieces.groupBy { it.sub.category }.mapValues { (_, l) -> l.sumOf { it.amount } }
+    }
+    val axes = remember(curByCat) {
+        curByCat.entries.sortedByDescending { it.value }.take(6).map { it.key }
+    }
+    val curTotal = curByCat.values.sum().coerceAtLeast(0.01)
+    val prevTotal = prevByCat.values.sum().coerceAtLeast(0.01)
+    val hasPrev = prevPieces.isNotEmpty()
+    val maxShare = remember(axes, curByCat, prevByCat, curTotal, prevTotal) {
+        val m1 = axes.maxOfOrNull { (curByCat[it] ?: 0.0) / curTotal } ?: 0.5
+        val m2 = if (hasPrev) (axes.maxOfOrNull { (prevByCat[it] ?: 0.0) / prevTotal } ?: 0.0) else 0.0
+        maxOf(m1, m2, 0.25)
+    }
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("支出结构", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(sp.accent))
+                        Text(scopeLabel, style = MaterialTheme.typography.labelSmall, color = sp.label2)
+                    }
+                    if (hasPrev) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(sp.label3))
+                            Text(prevLabel, style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                        }
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Canvas(modifier = Modifier.size(168.dp)) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val rMax = size.minDimension * 0.42f
+                    val n = axes.size
+                    if (n < 3) return@Canvas
+
+                    fun pt(i: Int, frac: Float): Offset {
+                        val ang = -PI / 2.0 + 2.0 * PI * i / n
+                        return Offset(cx + (rMax * frac * cos(ang)).toFloat(), cy + (rMax * frac * sin(ang)).toFloat())
+                    }
+
+                    // Concentric web rings
+                    listOf(0.33f, 0.66f, 1.0f).forEach { ring ->
+                        val p = Path()
+                        for (i in 0 until n) {
+                            val o = pt(i, ring)
+                            if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
+                        }
+                        p.close()
+                        drawPath(p, sp.sep, style = Stroke(width = 0.8.dp.toPx()))
+                    }
+                    for (i in 0 until n) {
+                        drawLine(sp.sep, Offset(cx, cy), pt(i, 1f), strokeWidth = 0.7.dp.toPx())
+                    }
+
+                    // Previous period dashed polygon
+                    if (hasPrev) {
+                        val pPrev = Path()
+                        axes.forEachIndexed { i, cat ->
+                            val frac = (((prevByCat[cat] ?: 0.0) / prevTotal) / maxShare).toFloat().coerceIn(0.05f, 1f)
+                            val o = pt(i, frac)
+                            if (i == 0) pPrev.moveTo(o.x, o.y) else pPrev.lineTo(o.x, o.y)
+                        }
+                        pPrev.close()
+                        drawPath(pPrev, sp.label3, style = Stroke(width = 1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)))
+                    }
+
+                    // Current period filled polygon
+                    val pCur = Path()
+                    axes.forEachIndexed { i, cat ->
+                        val frac = (((curByCat[cat] ?: 0.0) / curTotal) / maxShare).toFloat().coerceIn(0.05f, 1f)
+                        val o = pt(i, frac)
+                        if (i == 0) pCur.moveTo(o.x, o.y) else pCur.lineTo(o.x, o.y)
+                    }
+                    pCur.close()
+                    drawPath(pCur, sp.accent.copy(alpha = 0.28f))
+                    drawPath(pCur, sp.accent, style = Stroke(width = 2.dp.toPx()))
+                }
+
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    axes.forEach { cat ->
+                        val amt = curByCat[cat] ?: 0.0
+                        val pct = ((amt / curTotal) * 100.0).roundToInt()
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(cat)))
+                            Text(cat, style = MaterialTheme.typography.labelSmall, color = sp.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "$pct%  ${BillingEngine.formatSignedCompactExpense(amt, base, signedAmounts, hideAmounts)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = sp.label2,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegionDistributionCard(
+    regions: List<Pair<String, Double>>,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+) {
+    val sp = LocalSubPulseColors.current
+    val total = regions.sumOf { it.second }.coerceAtLeast(0.01)
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("地区分布", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+            regions.take(8).forEachIndexed { idx, (code, amt) ->
+                val share = (amt / total).toFloat().coerceIn(0f, 1f)
+                val label = if (code.isBlank()) "不区分地区" else "${BillingEngine.regionFlag(code)} ${BillingEngine.regionNameZh(code)}"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = sp.label, modifier = Modifier.width(92.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LinearProgressIndicator(
+                        progress = { share },
+                        color = CategoryPalette[idx % CategoryPalette.size],
+                        trackColor = sp.card2,
+                        modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(999.dp)),
+                    )
+                    Text(
+                        "${(share * 100).roundToInt()}%  ${BillingEngine.formatSignedCompactExpense(amt, base, signedAmounts, hideAmounts)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = sp.label2,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Monthly MRR Waterfall ("月度变动") matching Web Report Waterfall.
+ */
+@Composable
+private fun MrrWaterfallCard(
+    ym: YearMonth,
+    today: LocalDate,
+    movement: MrrMovement,
+    base: String,
+    signedAmounts: Boolean,
+    gainColor: String,
+    hideAmounts: Boolean,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    val canNext = ym.isBefore(YearMonth.from(today))
+    val bars = remember(movement) {
+        buildList {
+            add(Triple("月初", movement.from, sp.label2))
+            if (movement.added > 0.005) add(Triple("新增", movement.added, sp.accent))
+            if (movement.expansion > 0.005) add(Triple("涨价", movement.expansion, sp.orange))
+            if (movement.contraction > 0.005) add(Triple("降价", -movement.contraction, sp.gain))
+            if (movement.churned > 0.005) add(Triple("退订", -movement.churned, sp.gain))
+            if (abs(movement.fx) > 0.05) add(Triple("汇率", movement.fx, sp.label3))
+            add(Triple("期末", movement.to, sp.label))
+        }
+    }
+    val maxV = (bars.maxOfOrNull { abs(it.second) } ?: 1.0).coerceAtLeast(1.0)
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("月度 MRR 变动", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(
+                        Icons.Rounded.ChevronLeft,
+                        contentDescription = "上月",
+                        tint = sp.label2,
+                        modifier = Modifier.size(20.dp).clip(CircleShape).clickable(onClick = onPrevMonth),
+                    )
+                    Text("${ym.year}年${ym.monthValue}月", style = MaterialTheme.typography.labelMedium, color = sp.label)
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = "下月",
+                        tint = if (canNext) sp.label2 else sp.label3.copy(alpha = 0.4f),
+                        modifier = Modifier.size(20.dp).clip(CircleShape).clickable(enabled = canNext, onClick = onNextMonth),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(92.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                bars.forEach { (lbl, value, color) ->
+                    val frac = (abs(value) / maxV).toFloat().coerceIn(0.06f, 1f)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = if (hideAmounts) "****" else {
+                                val prefix = if (lbl == "月初" || lbl == "期末") "" else if (value >= 0) "+" else "−"
+                                prefix + BillingEngine.formatCompactMoney(abs(value), base)
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                            color = sp.label2,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(18.dp)
+                                .height((56f * frac).dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(color),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = sp.label3)
+                    }
+                }
+            }
+
+            if (movement.items.isNotEmpty()) {
+                HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+                movement.items.take(5).forEach { it ->
+                    val kindLabel = when (it.kind) {
+                        "added" -> "新增"
+                        "expansion" -> "涨价"
+                        "contraction" -> "降价"
+                        else -> "退订"
+                    }
+                    val up = it.delta > 0
+                    val col = if ((up && gainColor == "red") || (!up && gainColor != "red")) sp.gain else sp.loss
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenDetail(it.sub) }
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SubAvatar(sub = it.sub, size = 24.dp, whiteTile = true)
+                        Text(it.sub.name, style = MaterialTheme.typography.bodySmall, color = sp.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        StatusPill(kindLabel, sp.label2, sp.card2)
+                        Text(
+                            if (hideAmounts) "****" else (if (it.delta >= 0) "+" else "−") + BillingEngine.formatCompactMoney(abs(it.delta), base) + "/月",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = col,
+                        )
+                    }
+                }
+            } else {
+                Text("本月无固定月成本变动。", style = MaterialTheme.typography.bodySmall, color = sp.label3)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TenureCard(
+    tenure: TenureSummary,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("订阅时长与留存", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("在用均长", "${tenure.avgActiveDays} 天", modifier = Modifier.weight(1f))
+                MetricTile("已停均长", "${tenure.avgStoppedDays} 天", modifier = Modifier.weight(1f))
+                MetricTile("历史峰值", "${tenure.peakCount} 项", "90天快退 ${tenure.quickChurnCount}", modifier = Modifier.weight(1f))
+            }
+            if (tenure.longest.isNotEmpty()) {
+                Text("陪伴最久的订阅", style = MaterialTheme.typography.labelMedium, color = sp.label2)
+                tenure.longest.forEach { (sub, days) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenDetail(sub) }
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SubAvatar(sub = sub, size = 24.dp, whiteTile = true)
+                        Text(sub.name, style = MaterialTheme.typography.bodySmall, color = sp.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${days} 天", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = sp.label2)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckupCard(
+    insights: List<InsightItem>,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+    onOpenWallet: () -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    val warnCount = insights.count { it.tone == "warn" }
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("账本体检", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                if (warnCount > 0) {
+                    StatusPill("$warnCount 项提醒", sp.orange, sp.orangeSoft)
+                } else {
+                    StatusPill("状态健康", sp.gain, sp.gainSoft)
+                }
+            }
+
+            insights.forEachIndexed { idx, item ->
+                if (idx > 0) HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+                val (dotColor, kicker) = when (item.tone) {
+                    "warn" -> sp.orange to "警告"
+                    "good" -> sp.gain to "一个事实"
+                    else -> sp.accent to "提示"
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            when {
+                                item.href == "WALLET" -> onOpenWallet()
+                                item.sub != null -> onOpenDetail(item.sub)
+                            }
+                        },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                        Text(kicker, style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                    }
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = sp.label)
+                    Text(item.body, style = MaterialTheme.typography.bodySmall, color = sp.label2)
+                    if (item.subs.isNotEmpty() || item.methods.isNotEmpty()) {
+                        Row(modifier = Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item.methods.take(2).forEach {
+                                Box(
+                                    modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(sp.card2).clickable { onOpenWallet() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = sp.accent, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            item.subs.take(6).forEach { s ->
+                                Box(modifier = Modifier.clickable { onOpenDetail(s) }) {
+                                    SubAvatar(sub = s, size = 24.dp, whiteTile = true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopsCard(
+    stops: List<StopLossItem>,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    val totalLoss = stops.sumOf { it.lossBase }
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("退订与停用损失", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                if (totalLoss > 0.005) {
+                    Text(
+                        "未退损失 ${BillingEngine.formatSignedExpense(totalLoss, base, signedAmounts, hideAmounts)}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = sp.loss,
+                    )
+                }
+            }
+            stops.take(6).forEach { s ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onOpenDetail(s.sub) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SubAvatar(sub = s.sub, size = 26.dp, whiteTile = true)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(s.sub.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${BillingEngine.formatDate(s.date)} ${if (s.kind == "terminate") "被停用" else "退订"}" +
+                                (if (s.wastedDays > 0) " · 浪费 ${s.wastedDays} 天" else "") +
+                                (s.reason?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sp.label3,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        if (s.lossBase > 0.005) BillingEngine.formatSignedCompactExpense(s.lossBase, base, signedAmounts, hideAmounts) else "无损失",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = if (s.lossBase > 0.005) sp.loss else sp.gain,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopUpsCard(
+    items: List<TopUpItem>,
+    months: Int,
+    hideAmounts: Boolean,
+    onSelectMonths: (Int) -> Unit,
+    onOpenWallet: () -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("充值计划", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                CompactSegmentedToggle(
+                    options = listOf(3 to "3月", 6 to "6月", 12 to "12月"),
+                    selected = months,
+                    onSelect = onSelectMonths,
+                )
+            }
+            items.forEachIndexed { idx, item ->
+                if (idx > 0) HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenWallet),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(item.method.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = sp.label)
+                        Text(
+                            if (item.need > 0.005) "需充 ${BillingEngine.formatMoney(item.need, item.method.currency, hideAmounts)}" else "余额充足",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (item.need > 0.005) sp.orange else sp.gain,
+                        )
+                    }
+                    Text(
+                        "当前余额 ${BillingEngine.formatMoney(item.current, item.method.currency, hideAmounts)} · 未来${months}月待扣 ${BillingEngine.formatMoney(item.due, item.method.currency, hideAmounts)}" +
+                            (item.deadline?.let { " · 最晚 ${BillingEngine.formatDate(it)}" } ?: ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = sp.label2,
+                    )
+                    if (item.cards.isNotEmpty() && !hideAmounts) {
+                        Text(
+                            "建议面额：${item.cards.joinToString(" + ") { "${BillingEngine.currencySymbol(item.method.currency)}$it" }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sp.accent,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangelogCard(
+    events: List<LedgerEventItem>,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    var expanded by remember { mutableStateOf(false) }
+    val shown = if (expanded) events.take(30) else events.take(6)
+
+    SubPulseCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("变更日志 (${events.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                if (events.size > 6) {
+                    Row(
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { expanded = !expanded }.padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (expanded) "收起" else "展开全部", style = MaterialTheme.typography.labelSmall, color = sp.accent)
+                        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = sp.accent, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            shown.forEach { ev ->
+                val kindLabel = when (ev.kind) {
+                    "start" -> "起订"
+                    "buy" -> "买断"
+                    "price" -> "调价"
+                    "intro-end" -> "优惠结束"
+                    "switch" -> "换套餐"
+                    "resume" -> "续订"
+                    "pause" -> "暂停"
+                    "terminate" -> "停用"
+                    else -> "结束"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onOpenDetail(ev.sub) }
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        BillingEngine.formatDate(ev.date).substring(5),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = sp.label3,
+                        modifier = Modifier.width(38.dp),
+                    )
+                    SubAvatar(sub = ev.sub, size = 22.dp, whiteTile = true)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(ev.sub.name, style = MaterialTheme.typography.bodySmall, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!ev.note.isNullOrBlank()) {
+                            Text(ev.note, style = MaterialTheme.typography.labelSmall, color = sp.label3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    StatusPill(kindLabel, sp.label2, sp.card2)
+                    if (abs(ev.delta) > 0.005) {
+                        Text(
+                            if (hideAmounts) "****" else (if (ev.delta > 0) "+" else "−") + BillingEngine.formatCompactMoney(abs(ev.delta), base),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = sp.label2,
+                        )
                     }
                 }
             }

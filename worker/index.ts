@@ -210,12 +210,31 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     }
   }
   // App 用同步令牌直接用这台服务器配好的 AI 助手：请求体与流格式同 /api/assistant/chat、/apply
-  const syncAi = path.match(/^\/api\/sync\/v1\/assistant\/(chat|apply)$/);
+  const syncAi = path.match(/^\/api\/sync\/v1\/assistant\/(config|chat|apply|chats)(?:\/([\w-]{1,40}))?$/);
   if (syncAi) {
-    if (method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
     if (!(await authenticateSync(req, env)))
       return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
-    if (syncAi[1] === 'chat') {
+    const sub = syncAi[1];
+    const chatId = syncAi[2];
+    if (sub === 'config' && !chatId) {
+      if (method !== 'GET') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET' } });
+      return json(await viewConfig(env));
+    }
+    if (sub === 'chats') {
+      if (!chatId && method === 'GET') return json(await listChats(env));
+      if (!chatId && method === 'DELETE') return (await clearChats(env), json({ ok: true }));
+      if (chatId && method === 'PUT') {
+        try {
+          await saveChat(env, chatId, await readJson(req));
+          return json({ ok: true });
+        } catch (e) {
+          return bad(e instanceof Error ? e.message : String(e));
+        }
+      }
+      return new Response('Method Not Allowed', { status: 405, headers: { allow: chatId ? 'PUT' : 'GET, DELETE' } });
+    }
+    if (chatId || method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } });
+    if (sub === 'chat') {
       const body = (await readJson(req)) as Parameters<typeof chat>[1];
       await countServer(env, 'assistant.messages');
       return chat(env, body, req.signal);
@@ -236,6 +255,14 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       if (e instanceof WriteConflict) return json({ error: e.message, code: e.code }, 409);
       return bad(e instanceof Error ? e.message : String(e), applyErrorStatus(e));
     }
+  }
+  // App 用同步令牌访问官网图标自动抓取与图片中转，保证移动端图标与网页端完全一致
+  if (path === '/api/sync/v1/favicon' || path === '/api/sync/v1/img') {
+    if (method !== 'GET') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET' } });
+    if (!(await authenticateSync(req, env)))
+      return Response.json({ error: 'invalid_token', code: 'invalid_token' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+    const targetUrl = new URL(req.url).searchParams.get('u') ?? '';
+    return path === '/api/sync/v1/favicon' ? fetchSiteFavicon(targetUrl, req.signal) : proxyImage(targetUrl, { signal: req.signal });
   }
   const sync = path.match(/^\/api\/sync\/v1\/([a-z]+)$/);
   if (sync) {

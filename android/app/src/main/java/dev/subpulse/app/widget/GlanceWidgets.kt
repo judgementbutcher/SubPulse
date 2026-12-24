@@ -76,13 +76,14 @@ class SpendSummaryWidget : GlanceAppWidget() {
         val subs = app.repository.getAllSubscriptions()
         val settings = app.repository.getSettings()
         val fx = app.repository.getFx()
+        val fxHistory = app.repository.getFxHistory()
         val masked = app.secureStore.widgetHideAmounts
-        val today = LocalDate.now()
+        val today = BillingEngine.todayIn(settings.timezone)
         val ym = YearMonth.from(today)
         val base = settings.baseCurrency
-        val stmt = BillingEngine.monthSpendSummary(subs, base, fx, ym, today)
-        val activeSubs = subs.filter { BillingEngine.isActive(it) }
-        val topBubbles = activeSubs.map { it to BillingEngine.monthlyCost(it, base, fx, today) }
+        val stmt = BillingEngine.monthSpendSummary(subs, base, fx, ym, today, fxHistory)
+        val activeSubs = subs.filter { BillingEngine.isBilling(it, today, subs) }
+        val topBubbles = activeSubs.map { it to BillingEngine.monthlyCostFull(it, base, fx, today, subs) }
             .filter { it.second > 0.005 }
             .sortedByDescending { it.second }
             .take(4)
@@ -228,19 +229,19 @@ class UpcomingRenewalsWidget : GlanceAppWidget() {
         val settings = app.repository.getSettings()
         val fx = app.repository.getFx()
         val masked = app.secureStore.widgetHideAmounts
-        val today = LocalDate.now()
+        val today = BillingEngine.todayIn(settings.timezone)
         val base = settings.baseCurrency
 
-        val active = subs.filter { BillingEngine.isActive(it) }
+        val active = subs.filter { BillingEngine.isBilling(it, today, subs) }
         val catBlocks = active.groupBy { it.category }
-            .mapValues { (_, list) -> list.sumOf { BillingEngine.monthlyCost(it, base, fx, today) } }
+            .mapValues { (_, list) -> list.sumOf { BillingEngine.monthlyCost(it, base, fx, today, subs) } }
             .entries.filter { it.value > 0.005 }
             .sortedByDescending { it.value }
             .take(4)
         val totalMrr = catBlocks.sumOf { it.value }.coerceAtLeast(0.01)
 
         val upcoming = active.mapNotNull { sub ->
-            val due = BillingEngine.nextDueDate(sub, today) ?: return@mapNotNull null
+            val due = BillingEngine.nextDueDate(sub, today, subs) ?: return@mapNotNull null
             Triple(sub, due, BillingEngine.daysUntil(due, today))
         }.sortedBy { it.second }.take(2)
 

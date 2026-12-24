@@ -69,3 +69,18 @@ data class SyncResponseDto(
     val more: Boolean = false,
     val fx: FxTableDto? = null,
 )
+
+@Serializable
+data class AssistantHelloDto(
+    val configured: Boolean = false,
+    val provider: String? = null,
+    val model: String? = null,
+)
+
+@Serializable
+data class HelloResponseDto(
+    val protocol: Int = 1,
+    val runtime: String? = null,
+    val ledgerId: String? = null,
+    val assistant: AssistantHelloDto? = null,
+)

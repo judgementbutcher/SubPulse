@@ -4,9 +4,11 @@ import {
   isNewer,
   LATEST_RELEASE_API,
   nextUpdateCache,
+  parseLatestWebRelease,
   parseRelease,
   parseUpdateCache,
   parseVersion,
+  RELEASES_LIST_API,
   type UpdateCache,
   UPDATE_CHECK_INTERVAL,
 } from '../../shared/version.ts';
@@ -51,6 +53,18 @@ async function fetchLatest() {
   if (!res.ok) throw new Error(String(res.status));
   const latest = parseRelease(await res.json());
   if (!latest) throw new Error('bad release');
+  if (latest.webApplicable !== false) return latest;
+  // 最新 Release 仅为移动端发版（未改动 Web）：回溯查最近一个适用 Web 的版本
+  const listRes = await fetch(RELEASES_LIST_API, {
+    headers: { accept: 'application/vnd.github+json' },
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  if (listRes?.ok) {
+    const webLatest = parseLatestWebRelease(await listRes.json().catch(() => null));
+    if (webLatest) return webLatest;
+  }
   return latest;
 }
 
@@ -108,8 +122,9 @@ const subscribe = (l: () => void) => {
 };
 export const useUpdateState = () => useSyncExternalStore(subscribe, () => state);
 
-/** 有比当前版本新的正式版时返回它 */
+/** 有比当前版本新的 Web 正式版时返回它；仅移动端的发版不提示 Web 更新 */
 export function availableUpdate(s: UpdateState) {
   const latest = s.cache?.latest;
-  return latest && isNewer(latest.version, APP_VERSION) ? latest : undefined;
+  if (!latest || latest.webApplicable === false) return undefined;
+  return isNewer(latest.version, APP_VERSION) ? latest : undefined;
 }

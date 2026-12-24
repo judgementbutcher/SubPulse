@@ -10,6 +10,7 @@ import {
   LATEST_RELEASE_API,
   nextUpdateCache,
   notesForLocale,
+  parseLatestWebRelease,
   parseRelease,
   parseReleaseLocale,
   parseUpdateCache,
@@ -328,4 +329,30 @@ test('多语言更新说明：支持注释标记、折叠语言块与语言标�
   const byInline = releaseNotesByLocale(inlineMarker);
   assert.deepEqual(byInline?.en, [{ kind: 'p', text: 'English inline release note.' }]);
   assert.deepEqual(byInline?.['zh-CN'], [{ kind: 'p', text: '中文同行更新说明。' }]);
+});
+
+test('Web 更新检查跳过纯移动端（仅 APK）发版并保留最近一个 Web 发版', () => {
+  const mk = (tag: string, assets: Array<{ name: string }>, body = '') => ({
+    tag_name: tag,
+    html_url: `https://github.com/judgementbutcher/SubPulse/releases/tag/${tag}`,
+    published_at: '2026-12-24T10:00:00Z',
+    body,
+    assets,
+  });
+  const androidOnly = parseRelease(mk('v1.1.2', [{ name: 'subpulse-android-v1.1.2.apk' }]));
+  assert.equal(androidOnly?.webApplicable, false);
+
+  const webRelease = parseRelease(mk('v1.2.0', [{ name: 'subpulse-android-v1.2.0.apk' }, { name: 'calends-1.2.0.tar.gz' }, { name: 'release-manifest.json' }]));
+  assert.equal(webRelease?.webApplicable, undefined);
+
+  const markedNone = parseRelease(mk('v1.2.1', [], '<!-- subpulse-web: none -->\nAndroid fix only.'));
+  assert.equal(markedNone?.webApplicable, false);
+
+  const picked = parseLatestWebRelease([
+    mk('v1.1.2', [{ name: 'subpulse-android-v1.1.2.apk' }]),
+    mk('v1.1.1', [{ name: 'subpulse-android-v1.1.1.apk' }]),
+    mk('v1.0.0', [{ name: 'calends-1.0.0.tar.gz' }, { name: 'subpulse-android-v1.0.0.apk' }]),
+  ]);
+  assert.equal(picked?.version, '1.0.0');
+  assert.notEqual(picked?.webApplicable, false);
 });

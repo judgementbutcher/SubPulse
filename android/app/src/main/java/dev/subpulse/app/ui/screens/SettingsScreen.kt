@@ -4,8 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,49 +20,64 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CurrencyExchange
-import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.subpulse.app.BuildConfig
+import dev.subpulse.app.data.model.FxTableDto
+import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
+import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.reminder.ReminderScheduler
 import dev.subpulse.app.ui.components.GroupCell
+import dev.subpulse.app.ui.components.NavRoute
+import dev.subpulse.app.ui.components.OptionPickerSheet
+import dev.subpulse.app.ui.components.PickerOption
+import dev.subpulse.app.ui.components.PickerPill
 import dev.subpulse.app.ui.components.PrimaryPillButton
 import dev.subpulse.app.ui.components.SectionGroup
-import dev.subpulse.app.ui.components.SegmentedControl
 import dev.subpulse.app.ui.components.StatusPill
+import dev.subpulse.app.ui.components.SubIconLoader
 import dev.subpulse.app.ui.components.SubPulseLogoMark
 import dev.subpulse.app.ui.components.SubPulseTopBar
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
@@ -70,9 +86,43 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private val SETTINGS_CURRENCIES = listOf(
+    "CNY", "USD", "EUR", "GBP", "HKD", "JPY", "TWD", "SGD",
+    "KRW", "TRY", "CAD", "AUD", "CHF", "MYR", "THB", "PHP", "INR", "NGN", "BRL", "RUB",
+)
+
+private val SETTINGS_TIMEZONES = listOf(
+    "Asia/Shanghai" to "🇨🇳 中国标准时间 · Shanghai",
+    "Asia/Hong_Kong" to "🇭🇰 香港时间 · Hong Kong",
+    "Asia/Taipei" to "🇹🇼 台北时间 · Taipei",
+    "Asia/Tokyo" to "🇯🇵 日本标准时间 · Tokyo",
+    "Asia/Singapore" to "🇸🇬 新加坡时间 · Singapore",
+    "Asia/Seoul" to "🇰🇷 韩国标准时间 · Seoul",
+    "America/Los_Angeles" to "🇺🇸 太平洋时间 · Los Angeles",
+    "America/New_York" to "🇺🇸 东部时间 · New York",
+    "Europe/London" to "🇬🇧 格林威治时间 · London",
+    "Europe/Berlin" to "🇩🇪 中欧时间 · Berlin",
+    "Australia/Sydney" to "🇦🇺 悉尼时间 · Sydney",
+    "UTC" to "🌐 协调世界时 · UTC",
+)
+
+private val DEFAULT_SIDEBAR_ORDER = listOf(
+    NavRoute.OVERVIEW,
+    NavRoute.LIST,
+    NavRoute.CALENDAR,
+    NavRoute.REPORT,
+    NavRoute.WALLET,
+    NavRoute.FAMILY,
+    NavRoute.ASSISTANT,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: SyncedSettingsDto,
+    methods: List<PaymentMethodDto> = emptyList(),
+    fx: FxTableDto = FxTableDto(),
+    fxHistoryDays: Int = 0,
     isPaired: Boolean,
     serverUrl: String?,
     lastSyncedAtMs: Long,
@@ -84,6 +134,11 @@ fun SettingsScreen(
     updateCheckedUpToDate: Boolean,
     themeMode: String,
     showOriginalCurrency: Boolean,
+    startPage: String = "OVERVIEW",
+    sidebarUpcoming: Boolean = true,
+    upcomingDays: Int = 45,
+    hiddenNavIds: Set<String> = emptySet(),
+    navOrderIds: List<String> = emptyList(),
     biometricEnabled: Boolean,
     widgetHideAmounts: Boolean,
     onOpenDrawer: () -> Unit,
@@ -96,24 +151,53 @@ fun SettingsScreen(
     onOpenUpdateDialog: () -> Unit,
     onChangeTheme: (String) -> Unit,
     onToggleOriginalCurrency: (Boolean) -> Unit,
+    onChangeStartPage: (String) -> Unit = {},
+    onToggleSidebarUpcoming: (Boolean) -> Unit = {},
+    onChangeUpcomingDays: (Int) -> Unit = {},
+    onToggleHiddenNav: (String, Boolean) -> Unit = { _, _ -> },
+    onUpdateNavOrder: (List<String>) -> Unit = {},
     onUpdateSettings: ((SyncedSettingsDto) -> SyncedSettingsDto) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleWidgetHide: (Boolean) -> Unit,
+    onClearIconCache: () -> Unit = {},
 ) {
     val sp = LocalSubPulseColors.current
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+
     var connectMode by remember { mutableStateOf("none") } // "none" | "code" | "token"
     var serverInput by remember { mutableStateOf(serverUrl.orEmpty()) }
     var codeInput by remember { mutableStateOf("") }
     var tokenInput by remember { mutableStateOf("") }
+    var displayNameDraft by remember { mutableStateOf(settings.displayName) }
+
+    LaunchedEffect(settings.displayName) {
+        if (displayNameDraft != settings.displayName) displayNameDraft = settings.displayName
+    }
+
+    // Active Picker Sheets
+    var activePicker by remember { mutableStateOf<String?>(null) }
+    var showMultiNodeSheet by remember { mutableStateOf(false) }
 
     val exactOk = ReminderScheduler.canScheduleExactAlarms(context)
     val lastSyncLabel = if (lastSyncedAtMs > 0L) {
         DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(lastSyncedAtMs))
     } else "从未"
 
-    val currencies = listOf("CNY", "USD", "EUR", "GBP", "HKD", "JPY", "TWD", "SGD")
-    val remindNodes = listOf(30, 14, 7, 3, 1, 0)
+    val orderedRoutes = remember(navOrderIds) {
+        buildList {
+            navOrderIds.forEach { id -> DEFAULT_SIDEBAR_ORDER.firstOrNull { it.name == id }?.let { add(it) } }
+            DEFAULT_SIDEBAR_ORDER.forEach { r -> if (r !in this) add(r) }
+        }
+    }
+
+    val tzLabel = remember(settings.timezone) {
+        SETTINGS_TIMEZONES.firstOrNull { it.first == settings.timezone }?.second
+            ?: settings.timezone.substringAfterLast('/')
+    }
+    val startPageLabel = remember(startPage) {
+        DEFAULT_SIDEBAR_ORDER.firstOrNull { it.name == startPage }?.label ?: "概览"
+    }
 
     Column(
         modifier = Modifier
@@ -127,21 +211,22 @@ fun SettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // 1. Account / Server Connection Card (Claude Settings top card style)
+            // 1. Device Sync Card (preserving exact button labels for instrumentation tests!)
             item {
                 SectionGroup(
+                    title = "设备同步",
                     footer = "支持 Cloudflare Workers 与 Docker 自托管后端。请在 Web 端「设置 → 设备连接」扫码或复制配对码连接。",
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            SubPulseLogoMark(size = 44.dp)
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SubPulseLogoMark(size = 40.dp)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("SubPulse 同步", style = MaterialTheme.typography.titleMedium, color = sp.label)
                                     StatusPill(
@@ -254,46 +339,91 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Appearance & Currency
+            // 2. General Section — exact 2-column cell layout matching Web Image 11!
             item {
-                SectionGroup(title = "外观与货币") {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp))
-                            Text("外观主题", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = sp.label)
-                        }
-                        SegmentedControl(
-                            options = listOf("system" to "跟随系统", "light" to "亮色", "dark" to "暗色"),
-                            selected = themeMode,
-                            onSelect = onChangeTheme,
-                        )
-                    }
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.CurrencyExchange, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp))
-                            Text("本位币", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = sp.label)
-                        }
+                SectionGroup(title = "通用") {
+                    GroupCell(
+                        label = "外观主题",
+                        trailing = {
+                            PickerPill(
+                                text = when (themeMode) {
+                                    "light" -> "亮色"
+                                    "dark" -> "暗色"
+                                    else -> "跟随系统"
+                                },
+                                onClick = { activePicker = "theme" },
+                            )
+                        },
+                    )
+                    // Inline borderless Display Name cell matching Web Image 11 ("名字 | 分享图、公开页上显示")
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            currencies.forEach { code ->
-                                PillChip(
-                                    label = code,
-                                    selected = settings.baseCurrency.equals(code, ignoreCase = true),
-                                    onClick = { onUpdateSettings { it.copy(baseCurrency = code) } },
+                            Text("名字", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = sp.label)
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                if (displayNameDraft.isEmpty()) {
+                                    Text("分享图、公开页上显示", style = MaterialTheme.typography.bodyMedium, color = sp.label3)
+                                }
+                                BasicTextField(
+                                    value = displayNameDraft,
+                                    onValueChange = { displayNameDraft = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = sp.label, textAlign = TextAlign.End),
+                                    cursorBrush = SolidColor(sp.accent),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            focusManager.clearFocus()
+                                            if (displayNameDraft.trim() != settings.displayName) {
+                                                onUpdateSettings { it.copy(displayName = displayNameDraft.trim()) }
+                                            }
+                                        },
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
+                            if (displayNameDraft.trim() != settings.displayName) {
+                                IconButton(
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        onUpdateSettings { it.copy(displayName = displayNameDraft.trim()) }
+                                    },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Check, contentDescription = "保存名字", tint = sp.accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
                         }
+                        HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.6.dp, color = sp.sep)
                     }
                     GroupCell(
+                        label = "打开后先看",
+                        trailing = {
+                            PickerPill(text = startPageLabel, onClick = { activePicker = "startPage" })
+                        },
+                    )
+                    GroupCell(
+                        label = "本位币",
+                        trailing = {
+                            PickerPill(
+                                text = "${BillingEngine.currencyFlag(settings.baseCurrency)} ${settings.baseCurrency}",
+                                onClick = { activePicker = "baseCurrency" },
+                            )
+                        },
+                    )
+                    GroupCell(
                         label = "列表优先显示原币",
-                        subtitle = "关闭时统一折算为本位币 (${settings.baseCurrency})",
-                        trailing = { Switch(checked = showOriginalCurrency, onCheckedChange = onToggleOriginalCurrency) },
+                        trailing = {
+                            Switch(checked = showOriginalCurrency, onCheckedChange = onToggleOriginalCurrency)
+                        },
                     )
                     GroupCell(
                         label = "收支正负号",
-                        subtitle = "支出金额前显示负号 (−)",
                         trailing = {
                             Switch(
                                 checked = settings.signedAmounts,
@@ -303,79 +433,183 @@ fun SettingsScreen(
                     )
                     GroupCell(
                         label = "盈亏颜色",
-                        valueText = if (settings.gainColor == "red") "红盈绿亏" else "绿盈红亏",
-                        onClick = {
-                            onUpdateSettings { it.copy(gainColor = if (it.gainColor == "red") "green" else "red") }
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "+12",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = sp.gain,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "−12",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = sp.loss,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                PickerPill(
+                                    text = if (settings.gainColor == "red") "红盈绿亏" else "绿盈红亏",
+                                    onClick = { activePicker = "gainColor" },
+                                )
+                            }
                         },
                     )
                     GroupCell(
-                        label = "每周起始日",
-                        leading = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
-                        valueText = if (settings.weekStart == 0) "周日开始" else "周一开始",
+                        label = "时区",
+                        trailing = {
+                            PickerPill(text = tzLabel, onClick = { activePicker = "timezone" })
+                        },
+                    )
+                    GroupCell(
+                        label = "每周从",
+                        trailing = {
+                            PickerPill(
+                                text = if (settings.weekStart == 0) "周日开始" else "周一开始",
+                                onClick = { activePicker = "weekStart" },
+                            )
+                        },
+                    )
+                    GroupCell(
+                        label = "当前版本",
                         showDivider = false,
-                        onClick = {
-                            onUpdateSettings { it.copy(weekStart = if (it.weekStart == 0) 1 else 0) }
+                        onClick = if (availableUpdate != null) onOpenUpdateDialog else onCheckUpdate,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = sp.label2,
+                                )
+                                when {
+                                    availableUpdate != null -> StatusPill("可更新 v${availableUpdate.version}", sp.accent, sp.accentSoft)
+                                    checkingUpdate -> Text("检查中…", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                                    updateCheckedUpToDate -> StatusPill("最新", sp.gain, sp.gainSoft)
+                                }
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = sp.label3, modifier = Modifier.size(18.dp))
+                            }
                         },
                     )
                 }
             }
 
-            // 3. Reminders & Reliability
+            // 3. Sidebar Section — exact match to Web Image 11 bottom!
             item {
-                SectionGroup(
-                    title = "通知与本地提醒",
-                    footer = "多节点提醒与 Web 同步，通过系统精确闹钟触发，离线或重启手机后仍可靠送达。",
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp))
-                            Text("全局多节点提醒（天）", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = sp.label)
-                        }
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            val currentNodes = settings.remindSchedule ?: emptyList()
-                            remindNodes.forEach { d ->
-                                val active = d in currentNodes
-                                PillChip(
-                                    label = if (d == 0) "当天" else "${d}天",
-                                    selected = active,
-                                    onClick = {
-                                        val next = if (active) currentNodes.filterNot { it == d } else (currentNodes + d).distinct().sortedDescending()
-                                        onUpdateSettings { it.copy(remindSchedule = next.ifEmpty { null }) }
-                                    },
-                                )
-                            }
-                        }
+                SectionGroup(title = "侧边栏") {
+                    orderedRoutes.forEachIndexed { idx, route ->
+                        val pinned = route == NavRoute.OVERVIEW || route == NavRoute.LIST
+                        val enabled = pinned || route.name !in hiddenNavIds
+                        GroupCell(
+                            label = route.label,
+                            leading = {
+                                Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = sp.label3, modifier = Modifier.size(18.dp))
+                            },
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (!pinned) {
+                                        if (idx > 2) {
+                                            IconButton(
+                                                onClick = {
+                                                    val list = orderedRoutes.map { it.name }.toMutableList()
+                                                    val tmp = list[idx - 1]
+                                                    list[idx - 1] = list[idx]
+                                                    list[idx] = tmp
+                                                    onUpdateNavOrder(list)
+                                                },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "上移", tint = sp.label3, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                        if (idx < orderedRoutes.lastIndex) {
+                                            IconButton(
+                                                onClick = {
+                                                    val list = orderedRoutes.map { it.name }.toMutableList()
+                                                    val tmp = list[idx + 1]
+                                                    list[idx + 1] = list[idx]
+                                                    list[idx] = tmp
+                                                    onUpdateNavOrder(list)
+                                                },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "下移", tint = sp.label3, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                        Switch(
+                                            checked = enabled,
+                                            onCheckedChange = { shown -> onToggleHiddenNav(route.name, !shown) },
+                                        )
+                                    }
+                                }
+                            },
+                        )
                     }
                     GroupCell(
+                        label = "即将扣款",
+                        trailing = {
+                            Switch(checked = sidebarUpcoming, onCheckedChange = onToggleSidebarUpcoming)
+                        },
+                    )
+                    GroupCell(
+                        label = "往后看",
+                        showDivider = false,
+                        trailing = {
+                            PickerPill(text = "$upcomingDays 天", onClick = { activePicker = "upcomingDays" })
+                        },
+                    )
+                }
+            }
+
+            // 4. Reminders & Notifications
+            item {
+                val multiNodeLabel = when {
+                    settings.remindSchedule == null -> "跟随默认"
+                    settings.remindSchedule.isEmpty() -> "已关闭"
+                    else -> settings.remindSchedule.joinToString("/") + " 天"
+                }
+                SectionGroup(
+                    title = "提醒与通知",
+                    footer = "多节点提醒与 Web 端同步，通过系统精确闹钟触发，离线或重启手机后仍可靠送达。",
+                ) {
+                    GroupCell(
+                        label = "默认提前天数",
+                        trailing = {
+                            PickerPill(
+                                text = when {
+                                    settings.remindDays < 0 -> "关闭"
+                                    settings.remindDays == 0 -> "当天"
+                                    else -> "提前 ${settings.remindDays} 天"
+                                },
+                                onClick = { activePicker = "remindDays" },
+                            )
+                        },
+                    )
+                    GroupCell(
+                        label = "全局多节点提醒",
+                        trailing = {
+                            PickerPill(text = multiNodeLabel, onClick = { showMultiNodeSheet = true })
+                        },
+                    )
+                    GroupCell(
                         label = "提醒时间",
-                        leading = { Icon(Icons.Rounded.Alarm, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
-                        valueText = "${String.format(java.util.Locale.US, "%02d", settings.notifyHour)}:00",
-                        onClick = {
-                            val nextHour = when (settings.notifyHour) {
-                                8 -> 9
-                                9 -> 10
-                                10 -> 12
-                                12 -> 18
-                                18 -> 20
-                                else -> 8
-                            }
-                            onUpdateSettings { it.copy(notifyHour = nextHour) }
+                        trailing = {
+                            PickerPill(
+                                text = "${String.format(java.util.Locale.US, "%02d", settings.notifyHour)}:00",
+                                onClick = { activePicker = "notifyHour" },
+                            )
+                        },
+                    )
+                    GroupCell(
+                        label = "月度账单摘要",
+                        trailing = {
+                            Switch(
+                                checked = settings.monthlyDigest,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(monthlyDigest = v) } },
+                            )
                         },
                     )
                     GroupCell(
                         label = "精确闹钟权限",
-                        subtitle = if (exactOk) "已就绪，重启后自动恢复提醒" else "建议授权以避免省电策略延迟提醒",
-                        leading = {
-                            Icon(
-                                if (exactOk) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
-                                contentDescription = null,
-                                tint = if (exactOk) sp.gain else sp.orange,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
+                        subtitle = if (exactOk) "已就绪，重启后自动恢复提醒" else "建议开启以避免省电策略延迟",
                         valueText = if (exactOk) "已开启" else "去开启",
                         valueColor = if (exactOk) sp.gain else sp.accent,
                         onClick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -384,9 +618,7 @@ fun SettingsScreen(
                     )
                     GroupCell(
                         label = "电池优化白名单",
-                        subtitle = "防止后台清理导致定时提醒延迟",
-                        leading = { Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
-                        valueText = "设置",
+                        valueText = "去设置",
                         valueColor = sp.accent,
                         showDivider = false,
                         onClick = {
@@ -404,67 +636,208 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Privacy & Widgets
+            // 5. Ledger & FX
             item {
-                SectionGroup(title = "隐私与小组件") {
+                val defaultMethodLabel = settings.defaultMethodId?.let { id -> methods.find { it.id == id }?.name } ?: "未指定"
+                val collectLabel = settings.collectCurrency?.let { "${BillingEngine.currencyFlag(it)} $it" } ?: "跟随本位币"
+                SectionGroup(title = "账本与汇率") {
+                    GroupCell(
+                        label = "默认支付方式",
+                        trailing = {
+                            PickerPill(text = defaultMethodLabel, onClick = { activePicker = "defaultMethod" })
+                        },
+                    )
+                    GroupCell(
+                        label = "合租默认收款币种",
+                        trailing = {
+                            PickerPill(text = collectLabel, onClick = { activePicker = "collectCurrency" })
+                        },
+                    )
+                    GroupCell(
+                        label = "汇率缓存",
+                        subtitle = "${fx.rates.size} 种货币 · 已同步 $fxHistoryDays 天历史汇率" +
+                            (fx.fetchedAt.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                        valueText = if (isPaired) "同步刷新" else "离线",
+                        valueColor = if (isPaired) sp.accent else sp.label3,
+                        onClick = if (isPaired && !syncing) onSyncNow else null,
+                    )
+                    GroupCell(
+                        label = "刷新图标与 Favicon 缓存",
+                        subtitle = "重新拉取所有订阅网站图标",
+                        valueText = "清除",
+                        valueColor = sp.accent,
+                        showDivider = false,
+                        onClick = {
+                            SubIconLoader.clearCache()
+                            onClearIconCache()
+                        },
+                    )
+                }
+            }
+
+            // 6. Privacy & Security
+            item {
+                SectionGroup(title = "隐私与安全") {
                     GroupCell(
                         label = "指纹 / 面容应用锁",
-                        subtitle = "打开应用或从后台切回时自动触发解锁",
-                        leading = { Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
+                        subtitle = "打开应用或从后台切回时自动解锁",
                         trailing = { Switch(checked = biometricEnabled, onCheckedChange = onToggleBiometric) },
                     )
                     GroupCell(
                         label = "金额打码（含桌面小组件）",
-                        subtitle = "侧边栏与桌面小组件右上角均可一键切换",
-                        leading = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
+                        subtitle = "侧边栏与桌面小组件均可一键切换",
                         showDivider = false,
                         trailing = { Switch(checked = widgetHideAmounts, onCheckedChange = onToggleWidgetHide) },
                     )
                 }
             }
+        }
+    }
 
-            // 5. In-App Update & About
-            item {
-                SectionGroup(title = "版本与更新") {
-                    GroupCell(
-                        label = "应用内检查更新",
-                        subtitle = when {
-                            availableUpdate != null -> "发现新版本 v${availableUpdate.version}，点击立即应用内下载安装"
-                            checkingUpdate -> "正在检查最新版本…"
-                            updateCheckedUpToDate -> "当前已是最新版本"
-                            else -> "启动时自动检查 GitHub Releases 新版本"
-                        },
-                        leading = {
-                            Icon(
-                                Icons.Rounded.SystemUpdate,
-                                contentDescription = null,
-                                tint = if (availableUpdate != null) sp.accent else sp.label2,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        valueText = when {
-                            availableUpdate != null -> "升级 v${availableUpdate.version}"
-                            checkingUpdate -> "检查中…"
-                            updateCheckedUpToDate -> "最新"
-                            else -> "检查更新"
-                        },
-                        valueColor = if (availableUpdate != null) sp.accent else if (updateCheckedUpToDate) sp.gain else sp.accent,
-                        onClick = if (availableUpdate != null) onOpenUpdateDialog else onCheckUpdate,
-                    )
-                    GroupCell(
-                        label = "SubPulse Android",
-                        subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        leading = { SubPulseLogoMark(size = 24.dp) },
-                        valueText = "发布页",
-                        valueColor = sp.label2,
-                        showDivider = false,
-                        onClick = {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/judgementbutcher/SubPulse/releases")),
-                            )
-                        },
-                    )
+    // ---- Modal Picker Sheets ----
+    when (activePicker) {
+        "theme" -> OptionPickerSheet(
+            title = "外观主题",
+            options = listOf(
+                PickerOption("system", "跟随系统"),
+                PickerOption("light", "亮色"),
+                PickerOption("dark", "暗色"),
+            ),
+            selected = themeMode,
+            onSelect = onChangeTheme,
+            onDismiss = { activePicker = null },
+        )
+        "startPage" -> OptionPickerSheet(
+            title = "打开后先看",
+            options = DEFAULT_SIDEBAR_ORDER.map { PickerOption(it.name, it.label) },
+            selected = startPage,
+            onSelect = onChangeStartPage,
+            onDismiss = { activePicker = null },
+        )
+        "baseCurrency" -> OptionPickerSheet(
+            title = "选择本位币",
+            options = SETTINGS_CURRENCIES.map { c ->
+                PickerOption(c, c, BillingEngine.currencyNameZh(c), BillingEngine.currencyFlag(c))
+            },
+            selected = settings.baseCurrency,
+            searchable = true,
+            searchPlaceholder = "搜索货币代码或名称...",
+            onSelect = { code -> onUpdateSettings { it.copy(baseCurrency = code) } },
+            onDismiss = { activePicker = null },
+        )
+        "collectCurrency" -> OptionPickerSheet(
+            title = "合租默认收款币种",
+            options = listOf(PickerOption<String?>(null, "跟随本位币", "默认使用 ${settings.baseCurrency}")) +
+                SETTINGS_CURRENCIES.map { c -> PickerOption<String?>(c, c, BillingEngine.currencyNameZh(c), BillingEngine.currencyFlag(c)) },
+            selected = settings.collectCurrency,
+            searchable = true,
+            onSelect = { code -> onUpdateSettings { it.copy(collectCurrency = code) } },
+            onDismiss = { activePicker = null },
+        )
+        "gainColor" -> OptionPickerSheet(
+            title = "盈亏颜色",
+            options = listOf(
+                PickerOption("green", "绿盈红亏", "国际习惯：支出上升为红，下降为绿"),
+                PickerOption("red", "红盈绿亏", "国内习惯：支出上升为绿，下降为红"),
+            ),
+            selected = settings.gainColor,
+            onSelect = { v -> onUpdateSettings { it.copy(gainColor = v) } },
+            onDismiss = { activePicker = null },
+        )
+        "timezone" -> OptionPickerSheet(
+            title = "选择时区",
+            options = SETTINGS_TIMEZONES.map { (id, lbl) -> PickerOption(id, lbl, id) },
+            selected = settings.timezone,
+            searchable = true,
+            searchPlaceholder = "搜索城市或时区...",
+            onSelect = { tz -> onUpdateSettings { it.copy(timezone = tz) } },
+            onDismiss = { activePicker = null },
+        )
+        "weekStart" -> OptionPickerSheet(
+            title = "每周起始日",
+            options = listOf(PickerOption(1, "周一开始"), PickerOption(0, "周日开始")),
+            selected = settings.weekStart,
+            onSelect = { w -> onUpdateSettings { it.copy(weekStart = w) } },
+            onDismiss = { activePicker = null },
+        )
+        "upcomingDays" -> OptionPickerSheet(
+            title = "侧边栏「即将扣款」往后看",
+            options = listOf(7, 14, 30, 45, 60, 90).map { PickerOption(it, "$it 天") },
+            selected = upcomingDays,
+            onSelect = onChangeUpcomingDays,
+            onDismiss = { activePicker = null },
+        )
+        "remindDays" -> OptionPickerSheet(
+            title = "默认提前提醒天数",
+            options = listOf(
+                PickerOption(-1, "关闭提醒"),
+                PickerOption(0, "扣款当天"),
+                PickerOption(1, "提前 1 天"),
+                PickerOption(3, "提前 3 天"),
+                PickerOption(7, "提前 7 天"),
+                PickerOption(14, "提前 14 天"),
+                PickerOption(30, "提前 30 天"),
+            ),
+            selected = settings.remindDays,
+            onSelect = { d -> onUpdateSettings { it.copy(remindDays = d) } },
+            onDismiss = { activePicker = null },
+        )
+        "notifyHour" -> OptionPickerSheet(
+            title = "每日提醒时间",
+            options = (0..23).map { h -> PickerOption(h, "${String.format(java.util.Locale.US, "%02d", h)}:00") },
+            selected = settings.notifyHour,
+            onSelect = { h -> onUpdateSettings { it.copy(notifyHour = h) } },
+            onDismiss = { activePicker = null },
+        )
+        "defaultMethod" -> OptionPickerSheet(
+            title = "默认支付方式",
+            options = listOf(PickerOption<String?>(null, "未指定")) +
+                methods.map { m -> PickerOption<String?>(m.id, m.name, "${BillingEngine.methodKindLabelZh(m.kind)} · ${m.currency}") },
+            selected = settings.defaultMethodId,
+            onSelect = { mid -> onUpdateSettings { it.copy(defaultMethodId = mid) } },
+            onDismiss = { activePicker = null },
+        )
+    }
+
+    if (showMultiNodeSheet) {
+        val nodes = listOf(30, 14, 7, 3, 1, 0)
+        var picked by remember(settings.remindSchedule) {
+            mutableStateOf((settings.remindSchedule ?: emptyList()).toSet())
+        }
+        ModalBottomSheet(onDismissRequest = { showMultiNodeSheet = false }, containerColor = sp.card) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("全局多节点提醒", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                Text("勾选希望在到期前哪些天收到提醒；全不选则按默认提前天数触发。", style = MaterialTheme.typography.bodySmall, color = sp.label2)
+                nodes.forEach { d ->
+                    val checked = d in picked
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { picked = if (checked) picked - d else picked + d }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = { c -> picked = if (c) picked + d else picked - d })
+                        Text(if (d == 0) "到期当天" else "提前 $d 天", style = MaterialTheme.typography.bodyMedium, color = sp.label)
+                    }
                 }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showMultiNodeSheet = false }) { Text("取消") }
+                    TextButton(
+                        onClick = {
+                            val sorted = picked.sortedDescending()
+                            onUpdateSettings { it.copy(remindSchedule = sorted.ifEmpty { null }) }
+                            showMultiNodeSheet = false
+                        },
+                    ) {
+                        Text("保存", color = sp.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

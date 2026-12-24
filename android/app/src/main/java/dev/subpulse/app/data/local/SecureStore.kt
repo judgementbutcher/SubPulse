@@ -8,7 +8,7 @@ import java.util.UUID
 
 /**
  * Hardware-backed encrypted storage for server URL, Sync Token, pairing metadata,
- * theme/display preferences, privacy lock settings, and widget amount-masking.
+ * theme/display preferences, sidebar customization, privacy lock settings, and widget masking.
  */
 class SecureStore(context: Context) {
     private val prefs: SharedPreferences by lazy {
@@ -82,6 +82,42 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean(KEY_ORIG_CURRENCY, false)
         set(value) = prefs.edit().putBoolean(KEY_ORIG_CURRENCY, value).apply()
 
+    /** Default landing route id ("OVERVIEW", "SUBSCRIPTIONS", "CALENDAR", "REPORT", "WALLET", "FAMILY", "ASSISTANT") */
+    var startPage: String
+        get() = prefs.getString(KEY_START_PAGE, "OVERVIEW") ?: "OVERVIEW"
+        set(value) = prefs.edit().putString(KEY_START_PAGE, value).apply()
+
+    var sidebarUpcoming: Boolean
+        get() = prefs.getBoolean(KEY_SIDEBAR_UPCOMING, true)
+        set(value) = prefs.edit().putBoolean(KEY_SIDEBAR_UPCOMING, value).apply()
+
+    var upcomingDays: Int
+        get() = prefs.getInt(KEY_UPCOMING_DAYS, 45)
+        set(value) = prefs.edit().putInt(KEY_UPCOMING_DAYS, value).apply()
+
+    var hiddenNavIds: Set<String>
+        get() = prefs.getString(KEY_HIDDEN_NAV, "").orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        set(value) = prefs.edit().putString(KEY_HIDDEN_NAV, value.joinToString(",")).apply()
+
+    var navOrderIds: List<String>
+        get() = prefs.getString(KEY_NAV_ORDER, "").orEmpty()
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        set(value) = prefs.edit().putString(KEY_NAV_ORDER, value.joinToString(",")).apply()
+
+    var assistantConfigured: Boolean
+        get() = prefs.getBoolean(KEY_ASSISTANT_CONFIGURED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ASSISTANT_CONFIGURED, value).apply()
+
+    var assistantModel: String?
+        get() = prefs.getString(KEY_ASSISTANT_MODEL, null)
+        set(value) = prefs.edit().putString(KEY_ASSISTANT_MODEL, value).apply()
+
     var lastUpdateCheckMs: Long
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
@@ -115,6 +151,8 @@ class SecureStore(context: Context) {
         prefs.edit()
             .remove(KEY_SERVER_URL)
             .remove(KEY_SYNC_TOKEN)
+            .remove(KEY_ASSISTANT_CONFIGURED)
+            .remove(KEY_ASSISTANT_MODEL)
             .apply()
         clearSyncState()
     }
@@ -134,6 +172,13 @@ class SecureStore(context: Context) {
         private const val KEY_WIDGET_HIDE_AMOUNTS = "widget_hide_amounts"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ORIG_CURRENCY = "orig_currency"
+        private const val KEY_START_PAGE = "start_page"
+        private const val KEY_SIDEBAR_UPCOMING = "sidebar_upcoming"
+        private const val KEY_UPCOMING_DAYS = "upcoming_days"
+        private const val KEY_HIDDEN_NAV = "hidden_nav"
+        private const val KEY_NAV_ORDER = "nav_order"
+        private const val KEY_ASSISTANT_CONFIGURED = "assistant_configured"
+        private const val KEY_ASSISTANT_MODEL = "assistant_model"
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check_ms"
         private const val KEY_SKIPPED_UPDATE_TAG = "skipped_update_tag"
     }

@@ -23,17 +23,31 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +73,9 @@ import dev.subpulse.app.ui.theme.categoryColor
 
 /** Current paired server URL for resolving relative subscription icon paths. */
 val LocalServerUrl = compositionLocalOf<String?> { null }
+
+/** Current paired sync bearer token for authenticated favicon/img proxy & assistant API calls. */
+val LocalSyncToken = compositionLocalOf<String?> { null }
 
 /** Exact vector render of app/public/icons/logo.svg */
 @Composable
@@ -618,6 +635,213 @@ fun EmptyStateCard(
             if (!actionLabel.isNullOrBlank() && onAction != null) {
                 Spacer(Modifier.height(4.dp))
                 PrimaryPillButton(text = actionLabel, onClick = onAction)
+            }
+        }
+    }
+}
+
+/**
+ * Clean Web-style right-aligned dropdown picker pill (`CNY ⇅`, `每月 ⇅`, `概览 ⇅`) matching Web Settings & Editor.
+ */
+@Composable
+fun PickerPill(
+    text: String,
+    onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val sp = LocalSubPulseColors.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = sp.card2,
+        border = BorderStroke(0.7.dp, sp.border),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            leading?.invoke()
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = sp.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                Icons.Rounded.UnfoldMore,
+                contentDescription = null,
+                tint = sp.label3,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+data class PickerOption<T>(
+    val value: T,
+    val label: String,
+    val subtitle: String? = null,
+    val leadingText: String? = null,
+    val dotColor: Color? = null,
+)
+
+/**
+ * Reusable searchable BottomSheet option picker used across Settings, Editor, Overview & Report.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> OptionPickerSheet(
+    title: String,
+    options: List<PickerOption<T>>,
+    selected: T,
+    searchable: Boolean = false,
+    searchPlaceholder: String = "搜索...",
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(options, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) options
+        else options.filter {
+            it.label.lowercase().contains(q) ||
+                it.subtitle.orEmpty().lowercase().contains(q) ||
+                it.leadingText.orEmpty().lowercase().contains(q)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = sp.card,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+            if (searchable) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(searchPlaceholder) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = sp.label3) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                items(filtered) { opt ->
+                    val isSelected = opt.value == selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) sp.accentSoft else Color.Transparent)
+                            .clickable {
+                                onSelect(opt.value)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (opt.dotColor != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(opt.dotColor),
+                            )
+                        }
+                        if (!opt.leadingText.isNullOrBlank()) {
+                            Text(opt.leadingText, style = MaterialTheme.typography.titleSmall)
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) sp.accent else sp.label,
+                            )
+                            if (!opt.subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = opt.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = sp.label2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (isSelected) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = sp.accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact pill segmented toggle (used inline inside Editor rows, e.g. 先付费|后付费, 自动续订|手动续订).
+ */
+@Composable
+fun <T> CompactSegmentedToggle(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sp = LocalSubPulseColors.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(sp.card2)
+            .border(0.6.dp, sp.border, RoundedCornerShape(999.dp))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val active = value == selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (active) sp.card else Color.Transparent)
+                    .then(if (active) Modifier.border(0.6.dp, sp.border, RoundedCornerShape(999.dp)) else Modifier)
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) sp.label else sp.label2,
+                    maxLines = 1,
+                )
             }
         }
     }

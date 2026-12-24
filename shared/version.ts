@@ -6,6 +6,8 @@ import { fallbackChain, isLocale, LOCALES, type Locale } from './i18n.ts';
 /** 发布仓库：最新稳定版取它的 releases/latest（GitHub 已排除 prerelease 和 draft） */
 export const RELEASE_REPO = 'judgementbutcher/SubPulse';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
+/** 最近发布列表：当 latest 仅为移动端（APK）发版且不含 Web 改动时，回溯查找最近一个适用 Web 的版本 */
+export const RELEASES_LIST_API = `https://api.github.com/repos/${RELEASE_REPO}/releases?per_page=10`;
 /** 全部版本列表：跨了几个版本升级时，中间版本的说明只能去这里看 */
 export const RELEASES_PAGE = `https://github.com/${RELEASE_REPO}/releases`;
 /** 每台设备自动检查的最短间隔：每 6 小时最多一次，避免频繁请求 GitHub 接口，同时当天内能看到新版本 */
@@ -71,6 +73,10 @@ export interface ReleaseInfo {
   notes?: ReleaseNote[];
   /** 多语言 release 正文按语言拆出的摘录（存在多语言区块时写入）；展示时按用户当前语言的 fallbackChain 选择 */
   notesByLocale?: Partial<Record<Locale, ReleaseNote[]>>;
+  /** 发布时间（ISO 8601），用于判断安装包是否仍在构建窗口内 */
+  publishedAt?: string;
+  /** 是否包含 Web 端更新；纯移动端（仅 APK）发版为 false，Web 端不误报可更新 */
+  webApplicable?: boolean;
   /** 发布清单与签名是否已上传至该 Release（缺省表示未知/旧缓存） */
   manifestReady?: boolean;
   /** Cloudflare 专用发布清单与签名是否已上传至该 Release */
@@ -428,32 +434,60 @@ function parseNotesByLocale(raw: unknown): Partial<Record<Locale, ReleaseNote[]>
 /** 从 GitHub releases/latest 的响应里取版本、发布页和正文摘录；草稿、预发布、非语义化标签或别处的链接一律不认 */
 export function parseRelease(json: unknown): ReleaseInfo | null {
   if (!json || typeof json !== 'object') return null;
-  const r = json as { tag_name?: unknown; html_url?: unknown; draft?: unknown; prerelease?: unknown; body?: unknown; assets?: unknown };
+  const r = json as {
+    tag_name?: unknown;
+    html_url?: unknown;
+    draft?: unknown;
+    prerelease?: unknown;
+    body?: unknown;
+    assets?: unknown;
+    published_at?: unknown;
+  };
   if (r.draft === true || r.prerelease === true) return null;
   if (typeof r.tag_name !== 'string' || typeof r.html_url !== 'string') return null;
   const v = parseVersion(r.tag_name);
   if (!v || v.pre.length) return null;
   if (!r.html_url.startsWith(`https://github.com/${RELEASE_REPO}/releases/`)) return null;
   const info: ReleaseInfo = { version: plainVersion(r.tag_name).replace(/\+.*$/, ''), url: r.html_url };
-  if (typeof r.body === 'string') {
-    const byLocale = releaseNotesByLocale(r.body);
+  if (typeof r.published_at === 'string' && r.published_at.trim()) info.publishedAt = r.published_at.trim();
+  const body = typeof r.body === 'string' ? r.body : '';
+  if (body) {
+    const byLocale = releaseNotesByLocale(body);
     if (byLocale) {
       info.notesByLocale = byLocale;
       const fallback = byLocale.en ?? Object.values(byLocale)[0];
       if (fallback?.length) info.notes = fallback;
     } else {
-      const notes = releaseNotes(r.body);
+      const notes = releaseNotes(body);
       if (notes.length) info.notes = notes;
     }
   }
+  const explicitWebNone = /<!--\s*(?:subpulse-web\s*:\s*none|web\s*:\s*false)\s*-->/i.test(body);
+  const explicitWebYes = /<!--\s*(?:subpulse-web\s*:\s*yes|web\s*:\s*true)\s*-->/i.test(body);
   if (Array.isArray(r.assets)) {
     const names = new Set(
-      r.assets.map((a) => (a && typeof a === 'object' && typeof (a as { name?: unknown }).name === 'string' ? (a as { name: string }).name : '')),
+      r.assets
+        .map((a) => (a && typeof a === 'object' && typeof (a as { name?: unknown }).name === 'string' ? (a as { name: string }).name : ''))
+        .filter(Boolean),
     );
     info.manifestReady = names.has('release-manifest.json') && names.has('release-manifest.json.sig');
     info.cfManifestReady = names.has('cf-release-manifest.json') && names.has('cf-release-manifest.json.sig');
+    const apkOnly = names.size > 0 && [...names].every((n) => /\.(?:apk|aab)(?:\.sha256)?$/i.test(n));
+    if (explicitWebNone || (apkOnly && !explicitWebYes)) info.webApplicable = false;
+  } else if (explicitWebNone) {
+    info.webApplicable = false;
   }
   return info;
+}
+
+/** 从 GitHub releases 列表里挑出最新一个适用于 Web 端的正式版（跳过仅含移动端 APK 的发版） */
+export function parseLatestWebRelease(listJson: unknown): ReleaseInfo | null {
+  if (!Array.isArray(listJson)) return null;
+  for (const item of listJson) {
+    const parsed = parseRelease(item);
+    if (parsed && parsed.webApplicable !== false) return parsed;
+  }
+  return null;
 }
 
 /** 设备上缓存的检查结果：checkedAt 是最近一次尝试（成功或失败）的时间，latest 是最近一次成功读到的版本 */
@@ -469,7 +503,17 @@ export function parseUpdateCache(raw: string | null): UpdateCache | null {
     const j = JSON.parse(raw) as { checkedAt?: unknown; latest?: unknown };
     if (typeof j.checkedAt !== 'number' || !Number.isFinite(j.checkedAt)) return null;
     const latest = j.latest as
-      { version?: unknown; url?: unknown; notes?: unknown; notesByLocale?: unknown; manifestReady?: unknown; cfManifestReady?: unknown } | undefined;
+      | {
+          version?: unknown;
+          url?: unknown;
+          notes?: unknown;
+          notesByLocale?: unknown;
+          publishedAt?: unknown;
+          webApplicable?: unknown;
+          manifestReady?: unknown;
+          cfManifestReady?: unknown;
+        }
+      | undefined;
     const ok = latest && typeof latest.version === 'string' && typeof latest.url === 'string' && parseVersion(latest.version);
     if (!ok) return { checkedAt: j.checkedAt, latest: undefined };
     const info: ReleaseInfo = { version: latest.version as string, url: latest.url as string };
@@ -477,6 +521,8 @@ export function parseUpdateCache(raw: string | null): UpdateCache | null {
     if (notes) info.notes = notes;
     const notesByLocale = parseNotesByLocale(latest.notesByLocale);
     if (notesByLocale) info.notesByLocale = notesByLocale;
+    if (typeof latest.publishedAt === 'string' && latest.publishedAt.trim()) info.publishedAt = latest.publishedAt.trim();
+    if (typeof latest.webApplicable === 'boolean') info.webApplicable = latest.webApplicable;
     if (typeof latest.manifestReady === 'boolean') info.manifestReady = latest.manifestReady;
     if (typeof latest.cfManifestReady === 'boolean') info.cfManifestReady = latest.cfManifestReady;
     return { checkedAt: j.checkedAt, latest: info };

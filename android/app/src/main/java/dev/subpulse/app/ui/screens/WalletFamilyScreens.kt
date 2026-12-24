@@ -89,7 +89,7 @@ fun WalletScreen(
     onDeleteMethod: (String) -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val today = LocalDate.now()
+    val today = BillingEngine.todayIn(settings.timezone)
     val base = settings.baseCurrency
 
     var editingMethod by remember { mutableStateOf<PaymentMethodDto?>(null) }
@@ -595,14 +595,14 @@ fun FamilyScreen(
     onOpenDetail: (SubscriptionDto) -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val today = LocalDate.now()
+    val today = BillingEngine.todayIn(settings.timezone)
     val base = settings.baseCurrency
 
     val shared = remember(subs) { subs.filter { it.share != null } }
-    val owned = remember(shared) { shared.filter { it.share?.role == "owner" && BillingEngine.isActive(it) } }
-    val joined = remember(shared) { shared.filter { it.share?.role == "member" && BillingEngine.isActive(it) } }
+    val owned = remember(shared) { shared.filter { it.share?.role == "owner" && BillingEngine.isActive(it, today) } }
+    val joined = remember(shared) { shared.filter { it.share?.role == "member" && BillingEngine.isActive(it, today) } }
     val totalSeats = remember(owned) { owned.sumOf { it.share?.seats ?: (it.share?.members?.size ?: 0) + 1 } }
-    val occupied = remember(owned) { owned.sumOf { (it.share?.members?.count { m -> m.until == null } ?: 0) + 1 } }
+    val occupied = remember(owned) { owned.sumOf { (it.share?.members?.count { m -> m.effectiveLeft == null } ?: 0) + 1 } }
     val openSeats = (totalSeats - occupied).coerceAtLeast(0)
     val ownedMonthly = remember(owned, base, fx) { owned.sumOf { BillingEngine.monthlyCost(it, base, fx, today) } }
 
@@ -641,7 +641,7 @@ fun FamilyScreen(
 
                 items(shared, key = { it.id }) { sub ->
                     val share = sub.share!!
-                    val members = share.members.filter { it.until == null }
+                    val members = share.members.filter { it.effectiveLeft == null }
                     val seats = share.seats ?: (members.size + 1)
                     val due = BillingEngine.nextDueDate(sub, today)
                     val days = due?.let { BillingEngine.daysUntil(it, today) }
@@ -696,7 +696,7 @@ fun FamilyScreen(
                                             }
                                             m.fee?.let { fee ->
                                                 Text(
-                                                    BillingEngine.formatMoney(fee, m.currency ?: sub.currency, hideAmounts),
+                                                    BillingEngine.formatMoney(fee, m.effectiveCurrency ?: sub.currency, hideAmounts),
                                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                                     color = sp.gain,
                                                 )

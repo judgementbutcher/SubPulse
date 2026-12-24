@@ -83,7 +83,7 @@ fun SubscriptionsScreen(
     onOpenDetail: (SubscriptionDto) -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val today = LocalDate.now()
+    val today = BillingEngine.todayIn(settings.timezone)
     val base = settings.baseCurrency
     val methodMap = remember(methods) { methods.associateBy { it.id } }
 

@@ -3,7 +3,11 @@ package dev.subpulse.app
 import dev.subpulse.app.data.model.CycleDto
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.IntroOfferDto
+import dev.subpulse.app.data.model.PaymentDto
 import dev.subpulse.app.data.model.PaymentMethodDto
+import dev.subpulse.app.data.model.PhaseDto
+import dev.subpulse.app.data.model.ShareDto
+import dev.subpulse.app.data.model.ShareMemberDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
@@ -16,7 +20,7 @@ import java.time.YearMonth
 import kotlin.math.abs
 
 class BillingEngineTest {
-    private val fx = FxTableDto(base = "USD", rates = mapOf("USD" to 1.0, "CNY" to 7.2, "GBP" to 0.8))
+    private val fx = FxTableDto(base = "USD", rates = mapOf("USD" to 1.0, "CNY" to 7.2, "GBP" to 0.8, "JPY" to 150.0))
 
     @Test
     fun keepAliveAndMultiYearCyclesComputeNextDue() {
@@ -40,6 +44,127 @@ class BillingEngineTest {
         )
         assertEquals(LocalDate.of(2029, 1, 15), BillingEngine.nextDueDate(vps3y, LocalDate.of(2026, 6, 1)))
         assertTrue(abs(BillingEngine.monthlyCost(vps3y, "USD", fx, LocalDate.of(2026, 6, 1)) - 1.0) < 0.02)
+    }
+
+    @Test
+    fun manualRenewalEmitsHistoricalChargesAndNeverFabricatesFutureDueCharge() {
+        val today = LocalDate.of(2026, 12, 24)
+        val unicom = SubscriptionDto(
+            id = "unicom",
+            name = "中国联通",
+            category = "通信",
+            price = 29.0,
+            currency = "CNY",
+            cycle = CycleDto("month", 1),
+            renewal = "manual",
+            start = "2026-07-30",
+            nextDue = "2026-12-30",
+        )
+        val telecom = SubscriptionDto(
+            id = "telecom",
+            name = "中国电信",
+            category = "通信",
+            price = 5.0,
+            currency = "CNY",
+            cycle = CycleDto("month", 1),
+            renewal = "manual",
+            start = "2026-08-01",
+            nextDue = "2026-12-31",
+        )
+        // Dec 2026: Unicom has NO charge (paid Nov 30, expires Dec 30); Telecom has Dec 1 (¥5)
+        val decCharges = BillingEngine.chargesBetween(listOf(unicom, telecom), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), today)
+        assertEquals(1, decCharges.size)
+        assertEquals("telecom", decCharges.first().sub.id)
+        assertEquals(LocalDate.of(2026, 12, 1), decCharges.first().date)
+
+        // Full year 2026: Unicom = 5 charges (Jul..Nov = ¥145), Telecom = 5 charges (Aug..Dec = ¥25)
+        val yearCharges = BillingEngine.chargesBetween(listOf(unicom, telecom), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), today)
+        assertEquals(145.0, yearCharges.filter { it.sub.id == "unicom" }.sumOf { it.amount }, 0.01)
+        assertEquals(25.0, yearCharges.filter { it.sub.id == "telecom" }.sumOf { it.amount }, 0.01)
+    }
+
+    @Test
+    fun multiPhaseAndHistoricalFxAlignWithWeb() {
+        val today = LocalDate.of(2026, 12, 24)
+        val phased = SubscriptionDto(
+            id = "vps",
+            name = "Cloud VPS",
+            category = "服务器",
+            price = 20.0,
+            currency = "USD",
+            cycle = CycleDto("month", 1),
+            start = "2026-01-01",
+            phases = listOf(
+                PhaseDto(
+                    start = "2026-01-01",
+                    end = "2026-05-31",
+                    price = 10.0,
+                    currency = "USD",
+                    cycle = CycleDto("month", 1),
+                    payments = listOf(
+                        PaymentDto(date = "2026-01-01", amount = 10.0),
+                        PaymentDto(date = "2026-02-01", amount = 10.0),
+                    ),
+                ),
+                PhaseDto(
+                    start = "2026-06-01",
+                    price = 20.0,
+                    currency = "USD",
+                    cycle = CycleDto("month", 1),
+                    payments = listOf(
+                        PaymentDto(date = "2026-06-01", amount = 20.0),
+                    ),
+                ),
+            ),
+        )
+        val fxHistory = mapOf(
+            "2026-01-01" to mapOf("USD" to 1.0, "CNY" to 7.0),
+            "2026-06-01" to mapOf("USD" to 1.0, "CNY" to 7.5),
+        )
+        val jan = BillingEngine.chargesBetween(listOf(phased), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), today)
+        assertEquals(1, jan.size)
+        assertEquals(70.0, BillingEngine.chargeBase(jan.first(), "CNY", fx, fxHistory), 0.01)
+
+        val jun = BillingEngine.chargesBetween(listOf(phased), LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), today)
+        assertEquals(1, jun.size)
+        assertEquals(150.0, BillingEngine.chargeBase(jun.first(), "CNY", fx, fxHistory), 0.01)
+    }
+
+    @Test
+    fun shareFactorAndInsightsMatchWebRules() {
+        val today = LocalDate.of(2026, 12, 24)
+        val shared = SubscriptionDto(
+            id = "fam",
+            name = "Gemini",
+            category = "AI",
+            price = 720.0,
+            currency = "JPY",
+            cycle = CycleDto("month", 1),
+            start = "2026-12-08",
+            share = ShareDto(
+                role = "owner",
+                seats = 2,
+                members = listOf(
+                    ShareMemberDto(id = "m1", name = "Alice", share = 360.0, joined = "2026-12-01"),
+                ),
+            ),
+        )
+        val local = SubscriptionDto(
+            id = "cn",
+            name = "中国联通",
+            category = "通信",
+            price = 29.0,
+            currency = "CNY",
+            cycle = CycleDto("month", 1),
+            start = "2026-08-01",
+            methodId = "m1",
+        )
+        assertEquals(0.5, BillingEngine.myShareFactor(shared, today), 0.001)
+        val settings = SyncedSettingsDto(baseCurrency = "CNY")
+        val insights = BillingEngine.computeInsights(listOf(shared, local), emptyList(), settings, fx, today)
+        assertTrue(insights.any { it.id == "fx" })
+        assertTrue(insights.any { it.id == "top" })
+        assertTrue(insights.any { it.id == "nomethod" })
     }
 
     @Test
@@ -82,7 +207,7 @@ class BillingEngineTest {
     }
 
     @Test
-    fun monthSummaryAndWalletRunwayComputeOffline() {
+    fun monthSummaryAndWalletRunwayAndOutlooksComputeOffline() {
         val method = PaymentMethodDto(
             id = "pm1",
             name = "Apple Balance",
@@ -109,6 +234,17 @@ class BillingEngineTest {
         assertNotNull(runway)
         assertEquals(2, runway!!.coveredCharges)
         assertEquals(LocalDate.of(2026, 5, 10), runway.runsOutOn)
+
+        val mRep = BillingEngine.monthReport(listOf(sub), "USD", fx, YearMonth.of(2026, 3), today)
+        assertEquals(10.0, mRep.total, 0.01)
+        assertEquals(6, mRep.months6.size)
+
+        val yOut = BillingEngine.yearOutlook(listOf(sub), "USD", fx, 2026, today)
+        assertEquals(120.0, yOut.total, 0.01)
+        assertEquals(12, yOut.months.size)
+
+        val allOut = BillingEngine.allOutlook(listOf(sub), "USD", fx, today)
+        assertEquals(20.0, allOut.total, 0.01)
     }
 
     @Test
@@ -124,6 +260,7 @@ class BillingEngineTest {
 
         assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("1.1.0", "1.0.0") > 0)
         assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("v1.0.10", "v1.0.2") > 0)
+        assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("android-v1.2.0", "1.1.2") > 0)
         assertEquals(0, dev.subpulse.app.update.AppUpdater.compareVersions("v1.1.0", "1.1.0"))
         assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("1.0.0", "1.1.0") < 0)
     }

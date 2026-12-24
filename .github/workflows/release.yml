@@ -1,9 +1,10 @@
-name: Release (Docker & Android)
+name: Release (Web / Docker & Android)
 
 on:
   push:
     tags:
       - 'v*'
+      - 'android-v*'
   workflow_dispatch:
 
 permissions:
@@ -11,7 +12,84 @@ permissions:
   packages: write
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      web_changed: ${{ steps.detect.outputs.web_changed }}
+      android_changed: ${{ steps.detect.outputs.android_changed }}
+      version: ${{ steps.detect.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed components since previous tag
+        id: detect
+        run: |
+          TAG="${GITHUB_REF_NAME:-}"
+          VER="${TAG#android-}"
+          VER="${VER#v}"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+          if [[ "$TAG" == android-v* ]]; then
+            echo "web_changed=false" >> "$GITHUB_OUTPUT"
+            echo "android_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PREV_TAG="$(git tag --list 'v*' --sort=-creatordate | grep -vxF "$TAG" | head -n1 || true)"
+          if [ -z "$PREV_TAG" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "web_changed=true" >> "$GITHUB_OUTPUT"
+            echo "android_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only "$PREV_TAG..HEAD" -- app shared worker docker scripts wrangler.jsonc || true)"
+          if [ -n "$CHANGED" ]; then
+            echo "web_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "web_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "android_changed=true" >> "$GITHUB_OUTPUT"
+
+  web_tarball:
+    needs: scope
+    if: needs.scope.outputs.web_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Build Web tarball & release manifest
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run package:tarball
+          VER="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version)")"
+          TARBALL="build/release/calends-${VER}.tar.gz"
+          node scripts/release-manifest.mjs generate \
+            --tarball "$TARBALL" \
+            --version "$VER" \
+            --out build/release/release-manifest.json
+          if [ -n "$RELEASE_SIGNING_KEY" ]; then
+            node scripts/release-manifest.mjs sign \
+              --manifest build/release/release-manifest.json \
+              --out build/release/release-manifest.json.sig
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subpulse-web-release
+          path: build/release/*
+
   docker:
+    needs: scope
+    if: needs.scope.outputs.web_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +127,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   android:
+    needs: scope
+    if: needs.scope.outputs.android_changed == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -108,17 +188,36 @@ jobs:
           path: ${{ steps.apk.outputs.file }}
 
   release:
-    needs: [docker, android]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [scope, web_tarball, docker, android]
+    if: always() && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v')) && needs.scope.result == 'success' && (needs.web_tarball.result == 'success' || needs.web_tarball.result == 'skipped') && (needs.docker.result == 'success' || needs.docker.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download Android artifact
+        if: needs.android.result == 'success'
+        uses: actions/download-artifact@v4
         with:
           name: subpulse-android-release
-          path: dist-apk
+          path: dist-release
+
+      - name: Download Web tarball & manifest
+        if: needs.web_tarball.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: subpulse-web-release
+          path: dist-release
+
+      - name: Prepare release body marker
+        id: meta
+        run: |
+          if [ "${{ needs.scope.outputs.web_changed }}" = "true" ]; then
+            echo "body=<!-- subpulse-web: yes -->" >> "$GITHUB_OUTPUT"
+          else
+            echo "body=<!-- subpulse-web: none -->" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: dist-apk/*.apk
+          body: ${{ steps.meta.outputs.body }}
+          files: dist-release/*

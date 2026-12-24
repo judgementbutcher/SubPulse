@@ -27,3 +27,7 @@
 
 # ZXing
 -dontwarn com.google.zxing.**
+
+# AndroidSVG
+-keep class com.caverock.androidsvg.** { *; }
+-dontwarn com.caverock.androidsvg.**

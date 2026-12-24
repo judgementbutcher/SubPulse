@@ -7,9 +7,11 @@ import dev.subpulse.app.data.local.OutboxEntity
 import dev.subpulse.app.data.local.SecureStore
 import dev.subpulse.app.data.local.SubPulseDao
 import dev.subpulse.app.data.local.SubscriptionEntity
+import dev.subpulse.app.data.model.FxHistoryMap
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentDto
 import dev.subpulse.app.data.model.PaymentMethodDto
+import dev.subpulse.app.data.model.PersonDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncCookieDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
@@ -18,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -26,6 +31,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -44,7 +50,7 @@ sealed class SyncResult {
 
 /**
  * Offline-first single source of truth repository backed by Room (SQLite)
- * and synchronized via SubPulse App Sync API v1.
+ * and synchronized via SubPulse App Sync API v1 (subs, methods, settings, people, fx & fxHistory).
  */
 class SubPulseRepository(
     private val dao: SubPulseDao,
@@ -55,6 +61,12 @@ class SubPulseRepository(
         encodeDefaults = true
         explicitNulls = false
     }
+
+    private val fxHistorySerializer = MapSerializer(
+        String.serializer(),
+        MapSerializer(String.serializer(), Double.serializer()),
+    )
+    private val peopleSerializer = ListSerializer(PersonDto.serializer())
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -84,6 +96,16 @@ class SubPulseRepository(
             raw?.let { runCatching { json.decodeFromString<FxTableDto>(it) }.getOrNull() } ?: FxTableDto()
         }
 
+    val fxHistoryFlow: Flow<FxHistoryMap> =
+        dao.observeKv(KV_FX_HISTORY).map { raw ->
+            raw?.let { runCatching { json.decodeFromString(fxHistorySerializer, it) }.getOrNull() } ?: emptyMap()
+        }
+
+    val peopleFlow: Flow<List<PersonDto>> =
+        dao.observeKv(KV_PEOPLE).map { raw ->
+            raw?.let { runCatching { json.decodeFromString(peopleSerializer, it) }.getOrNull() } ?: emptyList()
+        }
+
     val outboxFlow: Flow<List<OutboxEntity>> = dao.observeOutbox()
 
     suspend fun getAllSubscriptions(): List<SubscriptionDto> =
@@ -98,8 +120,20 @@ class SubPulseRepository(
     suspend fun getFx(): FxTableDto =
         dao.getKv(KV_FX)?.let { runCatching { json.decodeFromString<FxTableDto>(it) }.getOrNull() } ?: FxTableDto()
 
+    suspend fun getFxHistory(): FxHistoryMap =
+        dao.getKv(KV_FX_HISTORY)?.let { runCatching { json.decodeFromString(fxHistorySerializer, it) }.getOrNull() } ?: emptyMap()
+
+    suspend fun getPeople(): List<PersonDto> =
+        dao.getKv(KV_PEOPLE)?.let { runCatching { json.decodeFromString(peopleSerializer, it) }.getOrNull() } ?: emptyList()
+
     suspend fun getSubscriptionById(id: String): SubscriptionDto? =
         dao.getSubscription(id)?.let { runCatching { json.decodeFromString<SubscriptionDto>(it.json) }.getOrNull() }
+
+    suspend fun getKvRaw(key: String): String? = dao.getKv(key)
+
+    suspend fun putKvRaw(key: String, value: String) = dao.putKv(KvEntity(key, value))
+
+    suspend fun deleteKvRaw(key: String) = dao.deleteKv(key)
 
     /** Redeem a one-time QR pairing code (`subpulse://connect?server=...&code=...`) or manual code. */
     suspend fun pair(serverUrl: String, code: String, deviceName: String = defaultDeviceName()): Result<Unit> =
@@ -124,6 +158,29 @@ class SubPulseRepository(
             }
         }
 
+    /** Probe `/api/sync/v1/hello` to check assistant availability and server runtime. */
+    suspend fun fetchHello(): HelloResponseDto? = withContext(Dispatchers.IO) {
+        val base = secureStore.serverUrl ?: return@withContext null
+        val token = secureStore.syncToken ?: return@withContext null
+        runCatching {
+            val req = Request.Builder()
+                .url("$base/api/sync/v1/hello")
+                .header("Authorization", "Bearer $token")
+                .get()
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                val body = resp.body?.string().orEmpty()
+                val hello = json.decodeFromString<HelloResponseDto>(body)
+                hello.assistant?.let { a ->
+                    secureStore.assistantConfigured = a.configured
+                    secureStore.assistantModel = a.model
+                }
+                hello
+            }
+        }.getOrNull()
+    }
+
     /** Connect manually with an explicit Sync Token issued in Web Settings. */
     fun connectWithToken(serverUrl: String, token: String) {
         secureStore.serverUrl = serverUrl.trim().trimEnd('/')
@@ -137,13 +194,16 @@ class SubPulseRepository(
 
     /**
      * Save a new subscription locally (instant offline feedback) and enqueue
-     * `create_subscription@1` for the next sync.
+     * `create_subscription@1` (plus optional `set_status@1` if initially paused) for the next sync.
      */
     suspend fun addSubscriptionOffline(sub: SubscriptionDto) {
+        val today = BillingEngine.todayIn(getSettings().timezone)
+        val todayStr = BillingEngine.formatDate(today)
         dao.upsertSubscription(sub.toEntity())
+        val initialStatus = if (sub.status == "paused") "active" else sub.status
         val op = buildJsonObject {
             put("name", "create_subscription@1")
-            put("at", buildJsonObject { put("date", BillingEngine.formatDate(LocalDate.now())) })
+            put("at", buildJsonObject { put("date", todayStr) })
             put("args", buildJsonObject {
                 put("id", sub.id)
                 put("name", sub.name)
@@ -156,13 +216,28 @@ class SubPulseRepository(
                     put("every", sub.cycle.every)
                 })
                 put("start", sub.start)
+                if (sub.billing == "postpaid") put("billing", "postpaid")
                 if (sub.renewal == "manual") put("renewal", "manual")
-                sub.nextDue?.let { put("next_due", it) }
-                sub.methodId?.takeIf { it.isNotBlank() }?.let { put("method", it) }
+                sub.nextDue?.takeIf { it.isNotBlank() }?.let { put("next_due", it) }
+                sub.bundle?.let { b ->
+                    put("bundle", buildJsonObject {
+                        put("parent", b.parentId)
+                        if (b.follow == false) put("follow", false)
+                    })
+                }
+                if (initialStatus != "active") put("status", initialStatus)
+                sub.trialEnd?.takeIf { it.isNotBlank() }?.let { put("trial_end", it) }
+                sub.end?.takeIf { it.isNotBlank() }?.let { put("end", it) }
+                if (sub.methodId != null && sub.methodId.isNotBlank()) {
+                    put("method", sub.methodId)
+                } else {
+                    put("method", JsonNull)
+                }
                 sub.region?.takeIf { it.isNotBlank() }?.let { put("region", it) }
                 sub.datacenter?.takeIf { it.isNotBlank() }?.let { put("datacenter", it) }
                 sub.manageUrl?.takeIf { it.isNotBlank() }?.let { put("manage_url", it) }
                 sub.url?.takeIf { it.isNotBlank() }?.let { put("url", it) }
+                sub.icon?.takeIf { it.isNotBlank() }?.let { put("icon", it) }
                 sub.account?.takeIf { it.isNotBlank() }?.let { put("account", it) }
                 if (sub.tags.isNotEmpty()) {
                     put("tags", buildJsonArray { sub.tags.forEach { add(JsonPrimitive(it)) } })
@@ -182,14 +257,29 @@ class SubPulseRepository(
             })
         }
         enqueueOp(op)
+        if (sub.status == "paused") {
+            enqueueOp(
+                buildJsonObject {
+                    put("name", "set_status@1")
+                    put("target", "sub/${sub.id}")
+                    put("at", buildJsonObject { put("date", todayStr) })
+                    put("expect", buildJsonObject { put("status", JsonPrimitive("active")) })
+                    put("args", buildJsonObject {
+                        put("subscription", sub.id)
+                        put("action", "pause")
+                        put("at", sub.pausedAt ?: todayStr)
+                    })
+                },
+            )
+        }
     }
 
     /**
-     * Edit an existing subscription offline with guarded sync ops (`update_subscription@1`
-     * + `change_price@1` if price changed).
+     * Edit an existing subscription offline with guarded sync ops (`update_subscription@1`,
+     * `change_price@1` / `change_plan@1`, and `set_status@1` if status changed).
      */
     suspend fun updateSubscriptionOffline(previous: SubscriptionDto, updated: SubscriptionDto) {
-        val todayStr = BillingEngine.formatDate(LocalDate.now())
+        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
         val rawObj = dao.getSubscription(previous.id)
             ?.let { runCatching { json.parseToJsonElement(it.json).jsonObject }.getOrNull() }
         val stamped = updated.copy(updatedAt = todayStr)
@@ -211,9 +301,17 @@ class SubPulseRepository(
             setMap["renewal"] = updated.renewal?.let { JsonPrimitive(it) } ?: JsonNull
             expectMap["renewal"] = rawField("renewal")
         }
+        if (previous.billing != updated.billing) {
+            setMap["billing"] = updated.billing?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["billing"] = rawField("billing")
+        }
         if (previous.nextDue != updated.nextDue) {
             setMap["next_due"] = updated.nextDue?.let { JsonPrimitive(it) } ?: JsonNull
             expectMap["nextDue"] = rawField("nextDue")
+        }
+        if (previous.trialEnd != updated.trialEnd) {
+            setMap["trial_end"] = updated.trialEnd?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["trialEnd"] = rawField("trialEnd")
         }
         if (previous.methodId != updated.methodId) {
             setMap["method"] = updated.methodId?.let { JsonPrimitive(it) } ?: JsonNull
@@ -222,6 +320,14 @@ class SubPulseRepository(
         if (previous.region != updated.region) {
             setMap["region"] = JsonPrimitive(updated.region.orEmpty())
             expectMap["region"] = rawField("region")
+        }
+        if (previous.url != updated.url) {
+            setMap["url"] = JsonPrimitive(updated.url.orEmpty())
+            expectMap["url"] = rawField("url")
+        }
+        if (previous.icon != updated.icon) {
+            setMap["icon"] = updated.icon?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["icon"] = rawField("icon")
         }
         if (previous.datacenter != updated.datacenter) {
             setMap["datacenter"] = JsonPrimitive(updated.datacenter.orEmpty())
@@ -235,9 +341,22 @@ class SubPulseRepository(
             setMap["account"] = JsonPrimitive(updated.account.orEmpty())
             expectMap["account"] = rawField("account")
         }
+        if (previous.tags != updated.tags) {
+            setMap["tags"] = buildJsonArray { updated.tags.forEach { add(JsonPrimitive(it)) } }
+            expectMap["tags"] = rawField("tags")
+        }
         if (previous.notes != updated.notes) {
             setMap["notes"] = JsonPrimitive(updated.notes.orEmpty())
             expectMap["notes"] = rawField("notes")
+        }
+        if (previous.bundle != updated.bundle) {
+            setMap["bundle"] = updated.bundle?.let { b ->
+                buildJsonObject {
+                    put("parent", b.parentId)
+                    if (b.follow == false) put("follow", false)
+                }
+            } ?: JsonNull
+            expectMap["bundle"] = rawField("bundle")
         }
         if ((previous.planToDrop == true) != (updated.planToDrop == true)) {
             setMap["plan_to_drop"] = JsonPrimitive(updated.planToDrop == true)
@@ -321,12 +440,43 @@ class SubPulseRepository(
                 enqueueOp(planOp)
             }
         }
+
+        if (previous.status != updated.status) {
+            val action = when (updated.status) {
+                "paused" -> "pause"
+                "cancelled" -> "cancel"
+                "terminated" -> "terminate"
+                "active" -> "reactivate"
+                else -> null
+            }
+            if (action != null) {
+                enqueueOp(
+                    buildJsonObject {
+                        put("name", "set_status@1")
+                        put("target", "sub/${previous.id}")
+                        put("at", buildJsonObject { put("date", todayStr) })
+                        put("expect", buildJsonObject { put("status", rawField("status")) })
+                        put("args", buildJsonObject {
+                            put("subscription", previous.id)
+                            put("action", action)
+                            if (action != "reactivate") {
+                                val atDate = when (action) {
+                                    "pause" -> updated.pausedAt ?: todayStr
+                                    else -> updated.end ?: todayStr
+                                }
+                                put("at", atDate)
+                            }
+                        })
+                    },
+                )
+            }
+        }
     }
 
     /** Change status offline (`pause`, `reactivate`, `cancel`, `terminate`) via `set_status@1`. */
     suspend fun setSubscriptionStatusOffline(subId: String, action: String) {
         val current = getSubscriptionById(subId) ?: return
-        val todayStr = BillingEngine.formatDate(LocalDate.now())
+        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
         val nextStatus = when (action) {
             "pause" -> "paused"
             "cancel" -> "cancelled"
@@ -364,7 +514,7 @@ class SubPulseRepository(
         val op = buildJsonObject {
             put("name", "patch@1")
             put("target", "sub/$subId")
-            put("at", buildJsonObject { put("date", BillingEngine.formatDate(LocalDate.now())) })
+            put("at", buildJsonObject { put("date", BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))) })
             put("fields", buildJsonObject {
                 put("planToDrop", buildJsonObject {
                     put("from", if (fromVal) JsonPrimitive(true) else JsonNull)
@@ -377,21 +527,18 @@ class SubPulseRepository(
 
     /**
      * Quick-confirm renewal from notification action or Detail screen.
-     * - For manual-renewal / keep-alive plans: enqueues `change_plan@1` (`action="renew"`)
-     *   with all `PLAN_KEYS` frozen from the raw stored JSON so the backend atomically
-     *   records the payment and extends `nextDue`.
-     * - For auto-renew plans: enqueues `record_payment@1`.
      */
     suspend fun markRenewedOffline(subId: String, today: LocalDate = LocalDate.now()): SubscriptionDto? {
         val row = dao.getSubscription(subId) ?: return null
         val rawObj = runCatching { json.parseToJsonElement(row.json).jsonObject }.getOrNull() ?: return null
         val current = runCatching { json.decodeFromString<SubscriptionDto>(row.json) }.getOrNull() ?: return null
+        val curPhase = BillingEngine.currentPhase(current, today)
         val todayStr = BillingEngine.formatDate(today)
         val payDate = BillingEngine.nextDueDate(current, today) ?: today
-        val payAmount = BillingEngine.priceAt(current, payDate)
-        val newPayments = (current.payments ?: emptyList()) + PaymentDto(date = todayStr, amount = payAmount)
+        val payAmount = BillingEngine.priceAt(curPhase, payDate)
+        val newPayments = (curPhase.payments ?: emptyList()) + PaymentDto(date = todayStr, amount = payAmount)
 
-        val updated = if (current.renewal == "manual" && current.cycle.unit != "lifetime") {
+        val updated = if (curPhase.renewal == "manual" && curPhase.cycle.unit != "lifetime") {
             val planKeys = listOf(
                 "price", "currency", "cycle", "billing", "start", "end",
                 "stop", "status", "priceHistory", "phases", "methodId", "region", "planned",
@@ -411,16 +558,23 @@ class SubPulseRepository(
                     put("at", todayStr)
                     put("renew", buildJsonObject {
                         put("price", payAmount)
-                        put("currency", current.currency)
+                        put("currency", curPhase.currency)
                         put("anchor", "due")
                         put("renewal", "manual")
                     })
                 })
             }
             enqueueOp(renewOp)
-            val baseDue = BillingEngine.parseDate(current.nextDue) ?: today
-            val nextDue = BillingEngine.formatDate(BillingEngine.nthCharge(baseDue, current.cycle, 1))
-            current.copy(payments = newPayments, nextDue = nextDue, updatedAt = todayStr)
+            val baseDue = BillingEngine.manualDueOf(curPhase) ?: today
+            val nextDue = BillingEngine.formatDate(BillingEngine.nthCharge(baseDue, curPhase.cycle, 1))
+            if (current.phases.isNullOrEmpty()) {
+                current.copy(payments = newPayments, nextDue = nextDue, updatedAt = todayStr)
+            } else {
+                val updatedPhases = current.phases.map { ph ->
+                    if (ph.start == curPhase.start) ph.copy(payments = newPayments, nextDue = nextDue) else ph
+                }
+                current.copy(phases = updatedPhases, nextDue = nextDue, updatedAt = todayStr)
+            }
         } else {
             val payOp = buildJsonObject {
                 put("name", "record_payment@1")
@@ -433,7 +587,14 @@ class SubPulseRepository(
                 })
             }
             enqueueOp(payOp)
-            current.copy(payments = newPayments, updatedAt = todayStr)
+            if (current.phases.isNullOrEmpty()) {
+                current.copy(payments = newPayments, updatedAt = todayStr)
+            } else {
+                val updatedPhases = current.phases.map { ph ->
+                    if (ph.start == curPhase.start) ph.copy(payments = newPayments) else ph
+                }
+                current.copy(phases = updatedPhases, updatedAt = todayStr)
+            }
         }
         dao.upsertSubscription(updated.toEntity())
         return updated
@@ -444,14 +605,14 @@ class SubPulseRepository(
         val op = buildJsonObject {
             put("name", "delete@1")
             put("target", "sub/$subId")
-            put("at", buildJsonObject { put("date", BillingEngine.formatDate(LocalDate.now())) })
+            put("at", buildJsonObject { put("date", BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))) })
         }
         enqueueOp(op)
     }
 
     /** Create or update a payment method / wallet offline via `update_payment_method@1`. */
     suspend fun saveMethodOffline(previous: PaymentMethodDto?, updated: PaymentMethodDto) {
-        val todayStr = BillingEngine.formatDate(LocalDate.now())
+        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
         val finalMethod = if (updated.balance != null && updated.balanceAsOf.isNullOrBlank()) {
             updated.copy(balanceAsOf = todayStr)
         } else updated
@@ -540,7 +701,7 @@ class SubPulseRepository(
 
     suspend fun deleteMethodOffline(methodId: String) {
         dao.deleteMethod(methodId)
-        val todayStr = BillingEngine.formatDate(LocalDate.now())
+        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
         enqueueOp(
             buildJsonObject {
                 put("name", "update_payment_method@1")
@@ -554,7 +715,9 @@ class SubPulseRepository(
         )
     }
 
-    /** Patch synced business settings offline (baseCurrency, remindDays, remindSchedule, notifyHour, weekStart, gainColor, signedAmounts). */
+    /**
+     * Patch synced business settings offline (all fields whitelisted in shared/sync-check.ts SYNC_SETTINGS).
+     */
     suspend fun updateSettingsOffline(transform: (SyncedSettingsDto) -> SyncedSettingsDto) {
         val prevRaw = dao.getKv(KV_SETTINGS)?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
         val prev = getSettings()
@@ -568,6 +731,22 @@ class SubPulseRepository(
         if (prev.baseCurrency != next.baseCurrency) {
             setMap["baseCurrency"] = JsonPrimitive(next.baseCurrency)
             expectMap["baseCurrency"] = oldOf("baseCurrency", JsonPrimitive(prev.baseCurrency))
+        }
+        if (prev.collectCurrency != next.collectCurrency) {
+            setMap["collectCurrency"] = next.collectCurrency?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["collectCurrency"] = prevRaw?.get("collectCurrency") ?: JsonNull
+        }
+        if (prev.defaultMethodId != next.defaultMethodId) {
+            setMap["defaultMethodId"] = next.defaultMethodId?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["defaultMethodId"] = prevRaw?.get("defaultMethodId") ?: JsonNull
+        }
+        if (prev.timezone != next.timezone) {
+            setMap["timezone"] = JsonPrimitive(next.timezone)
+            expectMap["timezone"] = oldOf("timezone", JsonPrimitive(prev.timezone))
+        }
+        if (prev.displayName != next.displayName) {
+            setMap["displayName"] = JsonPrimitive(next.displayName)
+            expectMap["displayName"] = oldOf("displayName", JsonPrimitive(prev.displayName))
         }
         if (prev.signedAmounts != next.signedAmounts) {
             setMap["signedAmounts"] = JsonPrimitive(next.signedAmounts)
@@ -595,13 +774,17 @@ class SubPulseRepository(
             setMap["notifyHour"] = JsonPrimitive(next.notifyHour)
             expectMap["notifyHour"] = oldOf("notifyHour", JsonPrimitive(prev.notifyHour))
         }
+        if (prev.monthlyDigest != next.monthlyDigest) {
+            setMap["monthlyDigest"] = JsonPrimitive(next.monthlyDigest)
+            expectMap["monthlyDigest"] = oldOf("monthlyDigest", JsonPrimitive(prev.monthlyDigest))
+        }
 
         if (setMap.isNotEmpty() && secureStore.isPaired) {
             enqueueOp(
                 buildJsonObject {
                     put("name", "update_settings@1")
                     put("target", "kv/settings")
-                    put("at", buildJsonObject { put("date", BillingEngine.formatDate(LocalDate.now())) })
+                    put("at", buildJsonObject { put("date", BillingEngine.formatDate(BillingEngine.todayIn(next.timezone))) })
                     put("expect", JsonObject(expectMap))
                     put("args", buildJsonObject {
                         put("set", JsonObject(setMap))
@@ -693,6 +876,8 @@ class SubPulseRepository(
             }
 
             secureStore.lastSyncedAtMs = System.currentTimeMillis()
+            // Refresh hello capabilities opportunistically so assistant availability stays up to date
+            fetchHello()
             SyncResult.Success(updatedCount = updated, rejectedCount = rejected)
         }.getOrElse { err ->
             SyncResult.Error(err.message ?: "同步失败")
@@ -701,9 +886,14 @@ class SubPulseRepository(
 
     private suspend fun applyResponsePage(resp: SyncResponseDto): Int {
         var count = 0
+        var fxHistoryMap: MutableMap<String, Map<String, Double>>? = null
+        var fxHistoryDirty = false
+
         if (resp.full) {
             dao.clearSubscriptions()
             dao.clearMethods()
+            fxHistoryMap = linkedMapOf()
+            fxHistoryDirty = true
         }
         resp.fx?.let { fx ->
             dao.putKv(KvEntity(KV_FX, json.encodeToString(fx)))
@@ -734,12 +924,42 @@ class SubPulseRepository(
                     }
                 }
                 "kv" -> {
-                    if (id == "settings") {
-                        if (doc is JsonNull) dao.deleteKv(KV_SETTINGS)
-                        else dao.putKv(KvEntity(KV_SETTINGS, doc.toString()))
+                    when (id) {
+                        "settings" -> {
+                            if (doc is JsonNull) dao.deleteKv(KV_SETTINGS)
+                            else dao.putKv(KvEntity(KV_SETTINGS, doc.toString()))
+                        }
+                        "people" -> {
+                            if (doc is JsonNull) dao.deleteKv(KV_PEOPLE)
+                            else dao.putKv(KvEntity(KV_PEOPLE, doc.toString()))
+                        }
+                    }
+                }
+                "fx" -> {
+                    if (fxHistoryMap == null) {
+                        fxHistoryMap = getFxHistory().toMutableMap()
+                    }
+                    if (doc is JsonNull) {
+                        fxHistoryMap.remove(id)
+                        fxHistoryDirty = true
+                    } else if (doc is JsonObject) {
+                        val rates = linkedMapOf<String, Double>()
+                        for ((k, v) in doc) {
+                            val num = runCatching { v.jsonPrimitive.doubleOrNull }.getOrNull()
+                            if (num != null && num > 0.0) {
+                                rates[k.uppercase()] = num
+                            }
+                        }
+                        if (rates.isNotEmpty()) {
+                            fxHistoryMap[id] = rates
+                            fxHistoryDirty = true
+                        }
                     }
                 }
             }
+        }
+        if (fxHistoryDirty && fxHistoryMap != null) {
+            dao.putKv(KvEntity(KV_FX_HISTORY, json.encodeToString(fxHistorySerializer, fxHistoryMap)))
         }
         return count
     }
@@ -793,5 +1013,8 @@ class SubPulseRepository(
     companion object {
         const val KV_SETTINGS = "settings"
         const val KV_FX = "fx"
+        const val KV_FX_HISTORY = "fx_history"
+        const val KV_PEOPLE = "people"
+        const val KV_LOCAL_CHATS = "assistant_local_chats"
     }
 }
