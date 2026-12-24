@@ -2,6 +2,7 @@ package dev.subpulse.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,16 +24,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -53,6 +55,9 @@ import androidx.compose.ui.unit.sp
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.ui.theme.categoryColor
+
+/** Current paired server URL for resolving relative subscription icon paths. */
+val LocalServerUrl = compositionLocalOf<String?> { null }
 
 /** Exact vector render of app/public/icons/logo.svg */
 @Composable
@@ -121,13 +126,88 @@ fun SubPulseLogoMark(
     }
 }
 
-/** Crisp Web-aligned hairline card (.card) */
+/** Claude-style circular icon button (42dp warm surface circle) */
+@Composable
+fun CircleActionButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    containerColor: Color = LocalSubPulseColors.current.card2,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    Surface(
+        modifier = modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(0.6.dp, sp.border),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
+/** Claude-style two-bar asymmetric sidebar menu glyph */
+@Composable
+fun ClaudeMenuGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(18.dp)) {
+        val stroke = 2.dp.toPx()
+        drawLine(
+            color = tint,
+            start = Offset(2.dp.toPx(), 6.dp.toPx()),
+            end = Offset(16.dp.toPx(), 6.dp.toPx()),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(2.dp.toPx(), 12.dp.toPx()),
+            end = Offset(11.dp.toPx(), 12.dp.toPx()),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/** Tactile Claude-style high-contrast pill CTA button */
+@Composable
+fun PrimaryPillButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+) {
+    val sp = LocalSubPulseColors.current
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(999.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = sp.pillBg,
+            contentColor = sp.pillText,
+        ),
+    ) {
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Crisp tactile rounded card (.card + Claude surface softness) */
 @Composable
 fun SubPulseCard(
     modifier: Modifier = Modifier,
     containerColor: Color = LocalSubPulseColors.current.card,
     borderColor: Color = LocalSubPulseColors.current.border,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = 18.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -138,14 +218,19 @@ fun SubPulseCard(
             .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = containerColor,
-        border = BorderStroke(0.8.dp, borderColor),
+        border = BorderStroke(0.7.dp, borderColor),
         shadowElevation = 0.dp,
     ) {
         Column(content = content)
     }
 }
 
-/** Clean Web-aligned Top Toolbar with sidebar drawer toggle */
+/**
+ * Claude-inspired editorial Top Bar:
+ * - Circular tactile menu button on top-left
+ * - Pill/circle action buttons on top-right
+ * - Large bold editorial page title directly below with clean breathing space
+ */
 @Composable
 fun SubPulseTopBar(
     title: String,
@@ -158,55 +243,46 @@ fun SubPulseTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(sp.bg)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = onOpenDrawer) {
-                Icon(
-                    Icons.Rounded.Menu,
-                    contentDescription = "打开侧边栏",
-                    tint = sp.label,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = sp.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = sp.label2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            CircleActionButton(onClick = onOpenDrawer) {
+                ClaudeMenuGlyph(tint = sp.label)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 content = actions,
             )
         }
-        HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 27.sp),
+                color = sp.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = sp.label2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
-/** Grouped Web-style settings / detail container (.group) */
+/** Grouped tactile settings / detail container (Claude Settings style) */
 @Composable
 fun SectionGroup(
     title: String? = null,
@@ -216,7 +292,7 @@ fun SectionGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!title.isNullOrBlank() || trailingHeader != null) {
             Row(
                 modifier = Modifier
@@ -237,7 +313,7 @@ fun SectionGroup(
                 trailingHeader?.invoke()
             }
         }
-        SubPulseCard(content = content)
+        SubPulseCard(cornerRadius = 18.dp, content = content)
         if (!footer.isNullOrBlank()) {
             Text(
                 text = footer,
@@ -249,7 +325,7 @@ fun SectionGroup(
     }
 }
 
-/** Single row inside SectionGroup matching Web .cell */
+/** Generous row inside SectionGroup (Claude Settings cell feel) */
 @Composable
 fun GroupCell(
     label: String,
@@ -268,15 +344,15 @@ fun GroupCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             leading?.invoke()
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                     color = sp.label,
                     maxLines = 2,
@@ -309,14 +385,14 @@ fun GroupCell(
                         Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = sp.label3,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 14.dp),
+                modifier = Modifier.padding(start = 16.dp),
                 thickness = 0.6.dp,
                 color = sp.sep,
             )
@@ -324,7 +400,7 @@ fun GroupCell(
     }
 }
 
-/** Crisp pill segmented control matching Web <Seg /> */
+/** Crisp pill segmented control matching Web <Seg /> & Screenshot 3 */
 @Composable
 fun <T> SegmentedControl(
     options: List<Pair<T, String>>,
@@ -335,9 +411,9 @@ fun <T> SegmentedControl(
     val sp = LocalSubPulseColors.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(sp.card2)
-            .border(0.6.dp, sp.sep, RoundedCornerShape(10.dp))
+            .border(0.6.dp, sp.border, RoundedCornerShape(999.dp))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -346,11 +422,11 @@ fun <T> SegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(999.dp))
                     .background(if (active) sp.card else Color.Transparent)
-                    .then(if (active) Modifier.border(0.6.dp, sp.border, RoundedCornerShape(7.dp)) else Modifier)
+                    .then(if (active) Modifier.border(0.6.dp, sp.border, RoundedCornerShape(999.dp)) else Modifier)
                     .clickable { onSelect(value) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -384,35 +460,66 @@ fun StatusPill(
             color = color,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }
 
-/** Category-tinted rounded icon monogram matching Web SubIcon */
+/**
+ * Subscription icon tile matching Web Screenshots 2 & 3:
+ * - Loads real synced / uploaded / remote favicon into a crisp white rounded-square tile
+ * - Falls back to emoji or category-tinted monogram offline
+ */
 @Composable
 fun SubAvatar(
     sub: SubscriptionDto,
-    size: Dp = 36.dp,
+    size: Dp = 38.dp,
+    whiteTile: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val serverUrl = LocalServerUrl.current
+    val bmp = rememberSubIconBitmap(sub, serverUrl)
     val tint = categoryColor(sub.category)
-    val glyph = rememberGlyph(sub)
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(tint.copy(alpha = 0.14f))
-            .border(0.6.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(size * 0.28f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = glyph,
-            color = tint,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.44f).sp,
-            maxLines = 1,
-        )
+    val radius = RoundedCornerShape(size * 0.26f)
+
+    if (bmp != null) {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(radius)
+                .background(Color.White)
+                .padding((size.value * 0.10f).dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = bmp,
+                contentDescription = sub.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    } else {
+        val glyph = rememberGlyph(sub)
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(radius)
+                .background(if (whiteTile) Color.White else tint.copy(alpha = 0.16f))
+                .border(
+                    0.6.dp,
+                    if (whiteTile) Color.White.copy(alpha = 0.8f) else tint.copy(alpha = 0.28f),
+                    radius,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = glyph,
+                color = tint,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.44f).sp,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -433,9 +540,9 @@ fun MetricTile(
     modifier: Modifier = Modifier,
 ) {
     val sp = LocalSubPulseColors.current
-    SubPulseCard(modifier = modifier, cornerRadius = 12.dp) {
+    SubPulseCard(modifier = modifier, cornerRadius = 14.dp) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
@@ -475,39 +582,33 @@ fun EmptyStateCard(
     onAction: (() -> Unit)? = null,
 ) {
     val sp = LocalSubPulseColors.current
-    SubPulseCard {
+    SubPulseCard(cornerRadius = 22.dp) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 38.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(sp.accentSoft),
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(sp.card2),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = sp.accent, modifier = Modifier.size(24.dp))
+                Icon(icon, contentDescription = null, tint = sp.accent, modifier = Modifier.size(28.dp))
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = sp.label)
+            Text(title, style = MaterialTheme.typography.titleLarge, color = sp.label)
             Text(
                 text = body,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = sp.label2,
-                lineHeight = 18.sp,
+                lineHeight = 20.sp,
             )
             if (!actionLabel.isNullOrBlank() && onAction != null) {
-                Spacer(Modifier.height(2.dp))
-                Button(
-                    onClick = onAction,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = sp.accentSolid),
-                ) {
-                    Text(actionLabel)
-                }
+                Spacer(Modifier.height(4.dp))
+                PrimaryPillButton(text = actionLabel, onClick = onAction)
             }
         }
     }

@@ -52,7 +52,9 @@ import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.EmptyStateCard
+import dev.subpulse.app.ui.components.PrimaryPillButton
 import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubAvatar
 import dev.subpulse.app.ui.components.SubPulseCard
@@ -134,53 +136,52 @@ fun SubscriptionsScreen(
 
     val filteredMrr = remember(filtered, base, fx) { BillingEngine.totalMonthly(filtered, base, fx, today) }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(sp.bg),
     ) {
-        SubPulseTopBar(
-            title = "订阅",
-            subtitle = "${filtered.size} 项 · 月均 ${BillingEngine.formatCompactMoney(filteredMrr, base, hideAmounts)}",
-            onOpenDrawer = onOpenDrawer,
-            actions = {
-                Box {
-                    IconButton(onClick = { showSortMenu = true }) {
-                        Icon(Icons.Rounded.SwapVert, contentDescription = "排序", tint = sp.label2)
-                    }
-                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                        SubSort.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        option.label + if (sort == option) (if (ascending) " ↑" else " ↓") else "",
-                                        fontWeight = if (sort == option) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                },
-                                onClick = {
-                                    if (sort == option) ascending = !ascending
-                                    else {
-                                        sort = option
-                                        ascending = option == SubSort.NEXT || option == SubSort.NAME
-                                    }
-                                    showSortMenu = false
-                                },
-                            )
+        Column(modifier = Modifier.fillMaxSize()) {
+            SubPulseTopBar(
+                title = "订阅",
+                subtitle = "${filtered.size} 项 · 月均 ${BillingEngine.formatCompactMoney(filteredMrr, base, hideAmounts)}",
+                onOpenDrawer = onOpenDrawer,
+                actions = {
+                    Box {
+                        CircleActionButton(onClick = { showSortMenu = true }) {
+                            Icon(Icons.Rounded.SwapVert, contentDescription = "排序", tint = sp.label, modifier = Modifier.size(20.dp))
+                        }
+                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                            SubSort.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            option.label + if (sort == option) (if (ascending) " ↑" else " ↓") else "",
+                                            fontWeight = if (sort == option) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    },
+                                    onClick = {
+                                        if (sort == option) ascending = !ascending
+                                        else {
+                                            sort = option
+                                            ascending = option == SubSort.NEXT || option == SubSort.NAME
+                                        }
+                                        showSortMenu = false
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-                IconButton(onClick = { gridMode = !gridMode }) {
-                    Icon(
-                        if (gridMode) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
-                        contentDescription = "切换视图",
-                        tint = sp.label2,
-                    )
-                }
-                IconButton(onClick = onAddSubscription) {
-                    Icon(Icons.Rounded.Add, contentDescription = "新建订阅", tint = sp.accent)
-                }
-            },
-        )
+                    CircleActionButton(onClick = { gridMode = !gridMode }) {
+                        Icon(
+                            if (gridMode) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                            contentDescription = "切换视图",
+                            tint = sp.label,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+            )
 
         // Search input
         OutlinedTextField(
@@ -323,9 +324,19 @@ fun SubscriptionsScreen(
                         onClick = { onOpenDetail(sub) },
                     )
                 }
-                item { Spacer(Modifier.height(16.dp)) }
+                item { Spacer(Modifier.height(80.dp)) }
             }
         }
+        }
+
+        PrimaryPillButton(
+            text = "新建订阅",
+            leadingIcon = Icons.Rounded.Add,
+            onClick = onAddSubscription,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 18.dp, bottom = 18.dp),
+        )
     }
 }
 

@@ -2,9 +2,11 @@ package dev.subpulse.app.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,20 +14,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,13 +43,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.domain.LayoutEngines
+import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.EmptyStateCard
 import dev.subpulse.app.ui.components.MetricTile
 import dev.subpulse.app.ui.components.SegmentedControl
@@ -60,6 +65,13 @@ import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.ui.theme.categoryColor
 import java.time.LocalDate
 import kotlin.math.abs
+
+private data class TreemapGroup(
+    val name: String,
+    val total: Double,
+    val color: Color,
+    val items: List<Pair<SubscriptionDto, Double>>,
+)
 
 @Composable
 fun ReportScreen(
@@ -105,7 +117,8 @@ fun ReportScreen(
     val maxBar = (monthlyBars.maxOfOrNull { it.second + it.third } ?: 1.0).coerceAtLeast(1.0)
     val peakMonth = monthlyBars.maxByOrNull { it.second + it.third }
 
-    val composition = remember(yearCharges, compTab, base, fx, methodMap) {
+    // Two-level Treemap groups matching Screenshot 3 ("钱花在哪")
+    val treemapGroups = remember(yearCharges, compTab, base, fx, methodMap) {
         yearCharges.groupBy { ev ->
             when (compTab) {
                 "method" -> ev.sub.methodId?.let { methodMap[it]?.name } ?: "未指定方式"
@@ -120,11 +133,23 @@ fun ReportScreen(
                 }
                 else -> ev.sub.category
             }
-        }.mapValues { (_, list) -> list.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) } }
-            .entries.filter { it.value > 0.0 }
-            .sortedByDescending { it.value }
+        }.entries.mapIndexed { idx, (groupName, events) ->
+            val mergedSubs = events.groupBy { it.sub.id }
+                .values
+                .map { subEvents ->
+                    val s = subEvents.first().sub
+                    val v = subEvents.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) }
+                    s to v
+                }
+                .filter { it.second > 0.005 }
+                .sortedByDescending { it.second }
+            val total = mergedSubs.sumOf { it.second }
+            val col = if (compTab == "category") categoryColor(groupName) else CategoryPalette[idx % CategoryPalette.size]
+            TreemapGroup(groupName, total, col, mergedSubs)
+        }.filter { it.total > 0.005 }
+            .sortedByDescending { it.total }
     }
-    val compTotal = composition.sumOf { it.value }.coerceAtLeast(0.01)
+    val compTotal = treemapGroups.sumOf { it.total }.coerceAtLeast(0.01)
 
     val topSubs = remember(subs, base, fx) {
         subs.filter { BillingEngine.isActive(it) }
@@ -145,16 +170,22 @@ fun ReportScreen(
             subtitle = "${selectedYear} 年度账目分析",
             onOpenDrawer = onOpenDrawer,
             actions = {
-                IconButton(onClick = { selectedYear-- }) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一年", tint = sp.label2)
+                CircleActionButton(onClick = { selectedYear-- }) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一年", tint = sp.label, modifier = Modifier.size(20.dp))
                 }
-                Text(
-                    "$selectedYear",
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    color = sp.label,
-                )
-                IconButton(onClick = { if (selectedYear <= curYear) selectedYear++ }) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一年", tint = sp.label2)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = sp.card2,
+                ) {
+                    Text(
+                        "$selectedYear",
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        color = sp.label,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
+                }
+                CircleActionButton(onClick = { if (selectedYear <= curYear) selectedYear++ }) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一年", tint = sp.label, modifier = Modifier.size(20.dp))
                 }
             },
         )
@@ -164,7 +195,7 @@ fun ReportScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.BarChart,
                     title = "暂无可分析的数据",
-                    body = "添加或同步订阅后，这里将展示年度支出走势、分类构成与账本体检。",
+                    body = "添加或同步订阅后，这里将展示年度支出走势、「钱花在哪」方块图与账本体检。",
                 )
             }
         } else {
@@ -176,7 +207,7 @@ fun ReportScreen(
                 // 1. Annual Hero Overview
                 item {
                     SubPulseCard {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("${selectedYear} 年总支出", style = MaterialTheme.typography.labelLarge, color = sp.label2)
                                 if (!hideAmounts && prevTotal > 0.01) {
@@ -189,7 +220,7 @@ fun ReportScreen(
                                 }
                             }
                             Text(
-                                BillingEngine.formatMoney(yearTotal, base, hideAmounts),
+                                BillingEngine.formatSignedExpense(yearTotal, base, settings.signedAmounts, hideAmounts),
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = sp.label,
                             )
@@ -207,7 +238,21 @@ fun ReportScreen(
                     }
                 }
 
-                // 2. 12-Month Cash Flow Bar Chart
+                // 2. Screenshot 3 "钱花在哪" Squarified Treemap Card!
+                item {
+                    WhereMoneyWentTreemapCard(
+                        groups = treemapGroups,
+                        total = compTotal,
+                        compTab = compTab,
+                        onSelectTab = { compTab = it },
+                        base = base,
+                        signedAmounts = settings.signedAmounts,
+                        hideAmounts = hideAmounts,
+                        onOpenDetail = onOpenDetail,
+                    )
+                }
+
+                // 3. 12-Month Cash Flow Bar Chart
                 item {
                     val selBar = monthlyBars.getOrNull(pickedMonth - 1)
                     SubPulseCard {
@@ -268,7 +313,7 @@ fun ReportScreen(
                                                     }
                                                     if (paidH > 0f) {
                                                         drawRoundRect(
-                                                            color = if (isSel) sp.accentSolid else sp.chartInk.copy(alpha = 0.78f),
+                                                            color = if (isSel) sp.accentSolid else sp.chartInk.copy(alpha = 0.80f),
                                                             topLeft = Offset(0f, size.height - paidH),
                                                             size = Size(size.width, paidH),
                                                             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
@@ -291,86 +336,7 @@ fun ReportScreen(
                     }
                 }
 
-                // 3. Multi-dimension Composition Card (matching Web Composition)
-                item {
-                    SubPulseCard {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("支出构成", style = MaterialTheme.typography.titleMedium, color = sp.label)
-                            SegmentedControl(
-                                options = listOf(
-                                    "category" to "分类",
-                                    "method" to "支付方式",
-                                    "currency" to "币种",
-                                    "cycle" to "周期",
-                                ),
-                                selected = compTab,
-                                onSelect = { compTab = it },
-                            )
-                            if (composition.isEmpty()) {
-                                Text("该年度暂无支出数据。", style = MaterialTheme.typography.bodySmall, color = sp.label3)
-                            } else {
-                                // Horizontal stacked composition bar
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    composition.take(8).forEachIndexed { idx, (label, value) ->
-                                        val weight = (value / compTotal).toFloat().coerceAtLeast(0.02f)
-                                        val col = if (compTab == "category") categoryColor(label) else CategoryPalette[idx % CategoryPalette.size]
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(weight)
-                                                .height(10.dp)
-                                                .background(col),
-                                        )
-                                    }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    composition.take(8).forEachIndexed { idx, (label, value) ->
-                                        val pct = (value / compTotal * 100.0).toInt()
-                                        val col = if (compTab == "category") categoryColor(label) else CategoryPalette[idx % CategoryPalette.size]
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Box(Modifier.size(8.dp).clip(CircleShape).background(col))
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(
-                                                    label,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = sp.label,
-                                                    modifier = Modifier.weight(1f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    "${BillingEngine.formatMoney(value, base, hideAmounts)} ($pct%)",
-                                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                                    color = sp.label2,
-                                                )
-                                            }
-                                            LinearProgressIndicator(
-                                                progress = { (value / compTotal).toFloat().coerceIn(0f, 1f) },
-                                                color = col,
-                                                trackColor = sp.card2,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(999.dp)),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 4. Top Subscriptions Ranking & Plan-to-drop savings
+                // 4. Top Subscriptions Ranking
                 if (topSubs.isNotEmpty()) {
                     item {
                         SubPulseCard {
@@ -380,13 +346,13 @@ fun ReportScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .clickable { onOpenDetail(sub) }
-                                            .padding(vertical = 4.dp),
+                                            .padding(vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        SubAvatar(sub = sub, size = 30.dp)
+                                        SubAvatar(sub = sub, size = 32.dp)
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(sub.name, style = MaterialTheme.typography.bodyMedium, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(sub.category, style = MaterialTheme.typography.labelSmall, color = sp.label3)
@@ -404,7 +370,7 @@ fun ReportScreen(
                     }
                 }
 
-                // 5. Checkup: Plan to drop + Stopped summary
+                // 5. Checkup
                 if (dropSubs.isNotEmpty() || stoppedSubs.isNotEmpty()) {
                     item {
                         val dropYearSave = dropSubs.sumOf { BillingEngine.monthlyCost(it, base, fx, today) * 12.0 }
@@ -431,6 +397,171 @@ fun ReportScreen(
                 }
 
                 item { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+/**
+ * Pixel-faithful replica of Web Report "钱花在哪" Squarified Treemap (Screenshot 3):
+ * - Header: "钱花在哪" + pill tabs (分类 | 支付 | 币种 | 周期)
+ * - Two-level squarified treemap with group header bar (% + amount) and nested subscription tiles
+ */
+@Composable
+private fun WhereMoneyWentTreemapCard(
+    groups: List<TreemapGroup>,
+    total: Double,
+    compTab: String,
+    onSelectTab: (String) -> Unit,
+    base: String,
+    signedAmounts: Boolean,
+    hideAmounts: Boolean,
+    onOpenDetail: (SubscriptionDto) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+
+    SubPulseCard(cornerRadius = 20.dp) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("钱花在哪", style = MaterialTheme.typography.titleMedium, color = sp.label)
+            }
+            SegmentedControl(
+                options = listOf(
+                    "category" to "分类",
+                    "method" to "支付",
+                    "currency" to "币种",
+                    "cycle" to "周期",
+                ),
+                selected = compTab,
+                onSelect = onSelectTab,
+            )
+
+            if (groups.isEmpty()) {
+                Text("该年度暂无支出数据。", style = MaterialTheme.typography.bodySmall, color = sp.label3)
+            } else {
+                val mapHeight = 320.dp
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(mapHeight)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(sp.statementBg),
+                ) {
+                    val wPx = maxWidth.value
+                    val hPx = mapHeight.value
+                    val groupRects = remember(groups, wPx, hPx) {
+                        LayoutEngines.squarify(groups.map { it.total }, 0f, 0f, wPx, hPx)
+                    }
+
+                    groupRects.forEach { gr ->
+                        val group = groups[gr.index]
+                        val pct = ((group.total / total) * 100.0).toInt().coerceIn(1, 100)
+                        val showHeader = gr.h >= 46f && gr.w >= 72f
+                        val headerH = if (showHeader) 22f else 0f
+                        val subAreaH = (gr.h - headerH).coerceAtLeast(1f)
+                        val subRects = LayoutEngines.squarify(group.items.map { it.second }, 0f, 0f, gr.w, subAreaH)
+
+                        Box(
+                            modifier = Modifier
+                                .offset(x = gr.x.dp, y = gr.y.dp)
+                                .size(width = gr.w.dp, height = gr.h.dp)
+                                .padding(1.5.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(group.color),
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (showHeader) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(headerH.dp)
+                                            .background(Color.Black.copy(alpha = 0.22f))
+                                            .padding(horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = group.name,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (gr.w >= 115f) {
+                                            Text(
+                                                text = "$pct%  ${BillingEngine.formatSignedExpense(group.total, base, signedAmounts, hideAmounts)}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                                color = Color.White.copy(alpha = 0.88f),
+                                                maxLines = 1,
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "$pct%",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                color = Color.White.copy(alpha = 0.85f),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    subRects.forEach { sr ->
+                                        val (sub, subVal) = group.items[sr.index]
+                                        val minSide = minOf(sr.w, sr.h)
+                                        val showName = sr.w >= 68f && sr.h >= 66f
+                                        val showAmt = sr.w >= 64f && sr.h >= 84f
+                                        val iconSize = (minSide * if (showName) 0.36f else 0.56f).coerceIn(18f, 44f).dp
+
+                                        Box(
+                                            modifier = Modifier
+                                                .offset(x = sr.x.dp, y = sr.y.dp)
+                                                .size(width = sr.w.dp, height = sr.h.dp)
+                                                .border(0.6.dp, Color.Black.copy(alpha = 0.22f))
+                                                .clickable { onOpenDetail(sub) }
+                                                .padding(4.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                            ) {
+                                                if (minSide >= 24f) {
+                                                    SubAvatar(sub = sub, size = iconSize, whiteTile = true)
+                                                }
+                                                if (showName) {
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(
+                                                        text = sub.name,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color.White,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center,
+                                                    )
+                                                }
+                                                if (showAmt) {
+                                                    Text(
+                                                        text = BillingEngine.formatSignedExpense(subVal, base, signedAmounts, hideAmounts),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"),
+                                                        color = Color.White.copy(alpha = 0.85f),
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

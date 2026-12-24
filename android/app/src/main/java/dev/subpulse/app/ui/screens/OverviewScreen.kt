@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,9 +34,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,8 +58,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.subpulse.app.data.model.FxTableDto
@@ -68,8 +71,11 @@ import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.domain.InsightItem
+import dev.subpulse.app.domain.LayoutEngines
 import dev.subpulse.app.domain.MonthSpendSummary
+import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.EmptyStateCard
+import dev.subpulse.app.ui.components.PrimaryPillButton
 import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubAvatar
 import dev.subpulse.app.ui.components.SubPulseCard
@@ -105,11 +111,15 @@ fun OverviewScreen(
     val ym = YearMonth.from(today)
     val base = settings.baseCurrency
     val activeSubs = remember(subs) { subs.filter { BillingEngine.isActive(it) } }
-    val mrr = remember(subs, base, fx) { BillingEngine.totalMonthly(subs, base, fx, today) }
-    val arr = mrr * 12.0
-    val dropCount = remember(activeSubs) { activeSubs.count { it.planToDrop == true } }
     val stmt = remember(subs, base, fx) { BillingEngine.monthSpendSummary(subs, base, fx, ym, today) }
     val insights = remember(subs, methods, settings, fx) { BillingEngine.computeInsights(subs, methods, settings, fx, today) }
+
+    val bubbleEntries = remember(activeSubs, base, fx) {
+        activeSubs.map { s -> s to BillingEngine.monthlyCost(s, base, fx, today) }
+            .filter { it.second > 0.005 }
+            .sortedByDescending { it.second }
+            .take(10)
+    }
 
     val timelineGroups = remember(subs) {
         BillingEngine.chargesBetween(subs, today.minusDays(14), today.plusDays(30), today)
@@ -132,144 +142,159 @@ fun OverviewScreen(
         methods.mapNotNull { BillingEngine.runwayFor(it, subs, fx, today) }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(sp.bg),
     ) {
-        SubPulseTopBar(
-            title = "概览",
-            subtitle = if (pendingOutboxCount > 0) "待同步 $pendingOutboxCount 条离线更改" else null,
-            onOpenDrawer = onOpenDrawer,
-            actions = {
-                IconButton(onClick = onOpenSearch) {
-                    Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = sp.label2)
-                }
-                if (isPaired) {
-                    IconButton(onClick = onSync, enabled = !syncing) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "同步", tint = if (syncing) sp.accent else sp.label2)
+        Column(modifier = Modifier.fillMaxSize()) {
+            SubPulseTopBar(
+                title = "概览",
+                subtitle = if (pendingOutboxCount > 0) "待同步 $pendingOutboxCount 条离线更改" else null,
+                onOpenDrawer = onOpenDrawer,
+                actions = {
+                    CircleActionButton(onClick = onOpenSearch) {
+                        Icon(Icons.Rounded.Search, contentDescription = "搜索", tint = sp.label, modifier = Modifier.size(20.dp))
                     }
-                }
-                IconButton(onClick = onAddSubscription) {
-                    Icon(Icons.Rounded.Add, contentDescription = "新建订阅", tint = sp.accent)
-                }
-            },
-        )
+                    if (isPaired) {
+                        CircleActionButton(onClick = onSync, enabled = !syncing) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "同步",
+                                tint = if (syncing) sp.accent else sp.label,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                },
+            )
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (subs.isEmpty() && methods.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.AutoAwesome,
-                        title = "还没有任何订阅记录",
-                        body = "点击上方「+」快速录入订阅、VPS、域名或手机卡保活，或前往「设置」扫码同步 Web 账本。",
-                        actionLabel = if (isPaired) "新建第一条订阅" else "去连接服务器 / 新建",
-                        onAction = if (isPaired) onAddSubscription else onOpenSettings,
-                    )
-                }
-            } else {
-                // 1. Dark Statement Hero Card (matching Web .stmt)
-                item {
-                    StatementHeroCard(
-                        stmt = stmt,
-                        mrr = mrr,
-                        arr = arr,
-                        activeCount = activeSubs.size,
-                        dropCount = dropCount,
-                        base = base,
-                        signedAmounts = settings.signedAmounts,
-                        hideAmounts = hideAmounts,
-                        ym = ym,
-                    )
-                }
-
-                // 2. Horizontal Charge Timeline (matching Web ChargeTimeline)
-                if (timelineGroups.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (subs.isEmpty() && methods.isEmpty()) {
                     item {
-                        ChargeTimelineCard(
-                            groups = timelineGroups,
-                            today = today,
+                        EmptyStateCard(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = "开始管理你的订阅",
+                            body = "点击右下角「+ 新建订阅」录入服务、VPS、域名或保活手机卡，或前往「设置」扫码同步 Web 账本。",
+                            actionLabel = if (isPaired) "新建第一条订阅" else "去连接服务器",
+                            onAction = if (isPaired) onAddSubscription else onOpenSettings,
+                        )
+                    }
+                } else {
+                    // 1. Screenshot 2 Web Statement Card + Packed Bubble Star Map
+                    item {
+                        StatementHeroCard(
+                            stmt = stmt,
+                            activeCount = activeSubs.size,
+                            bubbles = bubbleEntries,
+                            base = base,
+                            signedAmounts = settings.signedAmounts,
+                            hideAmounts = hideAmounts,
+                            ym = ym,
+                            onOpenDetail = onOpenDetail,
+                        )
+                    }
+
+                    // 2. Horizontal Charge Timeline
+                    if (timelineGroups.isNotEmpty()) {
+                        item {
+                            ChargeTimelineCard(
+                                groups = timelineGroups,
+                                today = today,
+                                base = base,
+                                fx = fx,
+                                hideAmounts = hideAmounts,
+                                onOpenDetail = onOpenDetail,
+                            )
+                        }
+                    }
+
+                    // 3. Monthly Stacked Spending Bar Chart
+                    item {
+                        MonthlySpendingCard(
+                            subs = subs,
                             base = base,
                             fx = fx,
+                            today = today,
                             hideAmounts = hideAmounts,
-                            onOpenDetail = onOpenDetail,
                         )
                     }
-                }
 
-                // 3. Monthly Stacked Spending Bar Chart (matching Web Spending)
-                item {
-                    MonthlySpendingCard(
-                        subs = subs,
-                        base = base,
-                        fx = fx,
-                        today = today,
-                        hideAmounts = hideAmounts,
-                    )
-                }
-
-                // 4. Upcoming 30 Days (matching Web DueSoon)
-                item {
-                    DueSoonCard(
-                        thisWeek = thisWeek,
-                        later = laterSoon,
-                        totalCount = dueSoon.size,
-                        totalBase = dueSoonTotal,
-                        methods = methods,
-                        base = base,
-                        fx = fx,
-                        today = today,
-                        showOriginalCurrency = showOriginalCurrency,
-                        signedAmounts = settings.signedAmounts,
-                        hideAmounts = hideAmounts,
-                        onOpenDetail = onOpenDetail,
-                    )
-                }
-
-                // 5. Wallet Brief (matching Web WalletBrief)
-                if (methods.isNotEmpty()) {
+                    // 4. Upcoming 30 Days
                     item {
-                        WalletBriefCard(
+                        DueSoonCard(
+                            thisWeek = thisWeek,
+                            later = laterSoon,
+                            totalCount = dueSoon.size,
+                            totalBase = dueSoonTotal,
                             methods = methods,
-                            runways = walletRunways,
+                            base = base,
+                            fx = fx,
+                            today = today,
+                            showOriginalCurrency = showOriginalCurrency,
+                            signedAmounts = settings.signedAmounts,
                             hideAmounts = hideAmounts,
-                            onManage = onOpenWallet,
+                            onOpenDetail = onOpenDetail,
                         )
                     }
-                }
 
-                // 6. Smart Insights (matching Web Tips)
-                if (insights.isNotEmpty()) {
-                    item {
-                        InsightsStrip(
-                            insights = insights,
-                            onOpenDetail = onOpenDetail,
-                            onOpenWallet = onOpenWallet,
-                        )
+                    // 5. Wallet Brief
+                    if (methods.isNotEmpty()) {
+                        item {
+                            WalletBriefCard(
+                                methods = methods,
+                                runways = walletRunways,
+                                hideAmounts = hideAmounts,
+                                onManage = onOpenWallet,
+                            )
+                        }
+                    }
+
+                    // 6. Insights
+                    if (insights.isNotEmpty()) {
+                        item {
+                            InsightsStrip(
+                                insights = insights,
+                                onOpenDetail = onOpenDetail,
+                                onOpenWallet = onOpenWallet,
+                            )
+                        }
                     }
                 }
             }
-
-            item { Spacer(Modifier.height(16.dp)) }
         }
+
+        // Claude-style floating high-contrast pill CTA (+ 新建订阅)
+        PrimaryPillButton(
+            text = "新建订阅",
+            leadingIcon = Icons.Rounded.Add,
+            onClick = onAddSubscription,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 18.dp, bottom = 18.dp),
+        )
     }
 }
 
+/**
+ * Pixel-faithful replica of Web Overview Statement Card (Screenshot 2):
+ * - Top: "当月订阅支出", big split-decimal total, red/green MoM delta pill, cumulative step-area sparkline, 2x2 KPI grid
+ * - Bottom: Packed Bubble Constellation ("订阅星图") with translucent dark circles, crisp white icon tiles & amounts
+ */
 @Composable
 private fun StatementHeroCard(
     stmt: MonthSpendSummary,
-    mrr: Double,
-    arr: Double,
     activeCount: Int,
-    dropCount: Int,
+    bubbles: List<Pair<SubscriptionDto, Double>>,
     base: String,
     signedAmounts: Boolean,
     hideAmounts: Boolean,
     ym: YearMonth,
+    onOpenDetail: (SubscriptionDto) -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
     val perDay = stmt.total / ym.lengthOfMonth().coerceAtLeast(1)
@@ -278,58 +303,63 @@ private fun StatementHeroCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(22.dp),
         color = sp.statementBg,
         border = BorderStroke(0.8.dp, sp.statementBorder),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${ym.monthValue} 月实扣",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = sp.statementMuted,
-                )
-                StatusPill(
-                    text = "月均 ${BillingEngine.formatCompactMoney(mrr, base, hideAmounts)} · 年 ${BillingEngine.formatCompactMoney(arr, base, hideAmounts)}",
-                    color = Color(0xFFC7D2FE),
-                    containerColor = Color(0xFF282E4A),
-                )
-            }
+            Text(
+                text = "当月订阅支出",
+                style = MaterialTheme.typography.bodySmall,
+                color = sp.statementMuted,
+            )
 
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = BillingEngine.formatSignedExpense(stmt.total, base, signedAmounts, hideAmounts),
-                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
-                    color = sp.statementText,
-                )
-                if (!hideAmounts && (deltaUp || deltaDown)) {
-                    val deltaColor = if (deltaUp) sp.loss else sp.gain
-                    Text(
-                        text = (if (deltaUp) "↑ " else "↓ ") + BillingEngine.formatCompactMoney(abs(stmt.deltaVsLastMonth), base) + " 较上月",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = deltaColor,
-                        modifier = Modifier.padding(bottom = 5.dp),
+            // Large bold integer + slightly smaller decimal matching Screenshot 2 (-¥98.58)
+            val totalFormatted = BillingEngine.formatSignedExpense(stmt.total, base, signedAmounts, hideAmounts)
+            val dotIdx = totalFormatted.lastIndexOf('.')
+            val richTotal = buildAnnotatedString {
+                if (!hideAmounts && dotIdx > 0) {
+                    withStyle(SpanStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, color = sp.statementText)) {
+                        append(totalFormatted.substring(0, dotIdx))
+                    }
+                    withStyle(SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = sp.statementText.copy(alpha = 0.8f))) {
+                        append(totalFormatted.substring(dotIdx))
+                    }
+                } else {
+                    withStyle(SpanStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, color = sp.statementText)) {
+                        append(totalFormatted)
+                    }
+                }
+            }
+            Text(
+                text = richTotal,
+                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+            )
+
+            if (!hideAmounts && (deltaUp || deltaDown)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatusPill(
+                        text = (if (deltaUp) "↑ " else "↓ ") + BillingEngine.formatMoney(abs(stmt.deltaVsLastMonth), base),
+                        color = if (deltaUp) Color(0xFFFF7B7F) else Color(0xFF4ADE80),
+                        containerColor = if (deltaUp) Color(0xFF3A1A1D) else Color(0xFF142E22),
                     )
+                    Text("较上月", style = MaterialTheme.typography.labelMedium, color = sp.statementMuted)
                 }
             }
 
-            // Cumulative Sparkline Canvas (solid up to today, dashed projected ahead)
+            // Cumulative Monochrome Sparkline (matching Screenshot 2)
             val points = stmt.dailyCumulative
             if (points.size >= 2) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .height(54.dp),
                 ) {
                     val maxV = (points.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
                     val w = size.width
@@ -358,13 +388,13 @@ private fun StatementHeroCard(
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color(0xFF818CF8).copy(alpha = 0.32f), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
                         ),
                     )
                     drawPath(
                         path = pastPath,
-                        color = Color(0xFFE2E8F0),
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                        color = Color(0xFFE5E5E0),
+                        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
                     )
                     if (ti < points.lastIndex) {
                         val aheadPath = Path().apply {
@@ -377,16 +407,13 @@ private fun StatementHeroCard(
                         }
                         drawPath(
                             path = aheadPath,
-                            color = Color(0xFF94A3B8),
+                            color = Color(0xFF9C9A93),
                             style = Stroke(
-                                width = 1.8.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                                width = 1.6.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f),
                             ),
                         )
                     }
-                    val todayPt = pt(ti)
-                    drawCircle(color = Color(0xFF6366F1), radius = 4.dp.toPx(), center = todayPt)
-                    drawCircle(color = Color.White, radius = 2.dp.toPx(), center = todayPt)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -397,33 +424,124 @@ private fun StatementHeroCard(
                 }
             }
 
-            HorizontalDivider(thickness = 0.6.dp, color = sp.statementBorder)
-
-            // 4-metric strip matching Web Statement MetricCards
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                StatementMetric("待扣款", BillingEngine.formatCompactMoney(stmt.projected, base, hideAmounts), sp.statementText, sp.statementMuted)
-                StatementMetric("本月笔数", "${stmt.count} 笔", sp.statementText, sp.statementMuted)
-                StatementMetric("日均", BillingEngine.formatCompactMoney(perDay, base, hideAmounts), sp.statementText, sp.statementMuted)
-                StatementMetric(
-                    "在用",
-                    if (dropCount > 0) "$activeCount (${dropCount}放生)" else "$activeCount 项",
-                    sp.statementText,
-                    sp.statementMuted,
+            // 2x2 Clean Metric Grid matching Screenshot 2
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                StatementKpi(
+                    label = "待扣款",
+                    value = BillingEngine.formatSignedExpense(stmt.projected, base, signedAmounts, hideAmounts),
+                    textColor = sp.statementText,
+                    mutedColor = sp.statementMuted,
+                    modifier = Modifier.weight(1f),
                 )
+                StatementKpi(
+                    label = "扣款笔数",
+                    value = "${stmt.count}",
+                    textColor = sp.statementText,
+                    mutedColor = sp.statementMuted,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                StatementKpi(
+                    label = "每天",
+                    value = BillingEngine.formatSignedExpense(perDay, base, signedAmounts, hideAmounts),
+                    textColor = sp.statementText,
+                    mutedColor = sp.statementMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                StatementKpi(
+                    label = "计费中",
+                    value = "$activeCount",
+                    textColor = sp.statementText,
+                    mutedColor = sp.statementMuted,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            // Packed Bubble Constellation ("订阅星图" matching Screenshot 2 right panel!)
+            if (bubbles.isNotEmpty()) {
+                val packed = remember(bubbles) {
+                    LayoutEngines.packCircles(bubbles.map { it.second }, aspect = 1.45)
+                }
+                val aspectH = packed.firstOrNull()?.aspectHeight ?: 0.65f
+                Spacer(Modifier.height(2.dp))
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val boxW = maxWidth
+                    val boxH = (boxW * aspectH).coerceIn(150.dp, 240.dp)
+                    val scaleW = minOf(boxW, boxH / aspectH.coerceAtLeast(0.3f))
+                    val offsetX = (boxW - scaleW) / 2f
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(boxH),
+                    ) {
+                        packed.forEach { b ->
+                            val (sub, monthlyVal) = bubbles[b.index]
+                            val diameter = (scaleW * b.r * 2f).coerceAtLeast(40.dp)
+                            val left = offsetX + scaleW * (b.x - b.r)
+                            val top = scaleW * (b.y - b.r)
+                            val iconSize = (diameter * 0.44f).coerceIn(18.dp, 46.dp)
+                            val showAmt = diameter >= 64.dp
+
+                            Surface(
+                                modifier = Modifier
+                                    .offset(x = left, y = top)
+                                    .size(diameter)
+                                    .clip(CircleShape)
+                                    .clickable { onOpenDetail(sub) },
+                                shape = CircleShape,
+                                color = Color(0xFF20201E).copy(alpha = 0.88f),
+                                border = BorderStroke(0.8.dp, Color(0xFF33332F)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    SubAvatar(sub = sub, size = iconSize, whiteTile = true)
+                                    if (showAmt) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = BillingEngine.formatSignedExpense(monthlyVal, base, signedAmounts, hideAmounts),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = sp.statementMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Clip,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatementMetric(label: String, value: String, textColor: Color, mutedColor: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun StatementKpi(
+    label: String,
+    value: String,
+    textColor: Color,
+    mutedColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = mutedColor)
         Text(
             value,
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
             color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -452,16 +570,16 @@ private fun ChargeTimelineCard(
                     val dayTotal = events.sumOf { BillingEngine.convert(it.amount, it.currency, base, fx) }
                     Column(
                         modifier = Modifier
-                            .width(124.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .width(128.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(if (isToday) sp.accentSoft else sp.card2)
                             .border(
                                 width = if (isToday) 1.dp else 0.6.dp,
                                 color = if (isToday) sp.accent.copy(alpha = 0.5f) else sp.sep,
-                                shape = RoundedCornerShape(11.dp),
+                                shape = RoundedCornerShape(14.dp),
                             )
                             .clickable { events.firstOrNull()?.let { onOpenDetail(it.sub) } }
-                            .padding(10.dp),
+                            .padding(11.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -516,7 +634,7 @@ private fun MonthlySpendingCard(
     val sp = LocalSubPulseColors.current
     val curYm = YearMonth.from(today)
     val months = remember(curYm) { (-5..2).map { curYm.plusMonths(it.toLong()) } }
-    var selectedIdx by remember { mutableIntStateOf(5) } // current month
+    var selectedIdx by remember { mutableIntStateOf(5) }
     var filterCat by remember { mutableStateOf<String?>(null) }
 
     val buckets = remember(subs, base, fx, filterCat) {
@@ -563,7 +681,6 @@ private fun MonthlySpendingCard(
                 }
             }
 
-            // Stacked Bar Chart
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -615,7 +732,7 @@ private fun MonthlySpendingCard(
                                         parts.forEachIndexed { pIdx, (cat, v) ->
                                             val segH = ((v / total).toFloat() * barH).coerceAtLeast(1f)
                                             val top = (curBottom - segH).coerceAtLeast(size.height - barH)
-                                            val col = categoryColor(cat).copy(alpha = if (isSel) 1f else 0.72f)
+                                            val col = categoryColor(cat).copy(alpha = if (isSel) 1f else 0.78f)
                                             drawRoundRect(
                                                 color = col,
                                                 topLeft = Offset(0f, top),
@@ -650,10 +767,10 @@ private fun MonthlySpendingCard(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (picked) col.copy(alpha = 0.18f) else sp.card2)
+                                .background(if (picked) col.copy(alpha = 0.22f) else sp.card2)
                                 .border(0.6.dp, if (picked) col else sp.sep, RoundedCornerShape(999.dp))
                                 .clickable { filterCat = if (picked) null else cat }
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
@@ -750,13 +867,13 @@ private fun DueEventRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = 7.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SubAvatar(sub = ev.sub, size = 34.dp)
+        SubAvatar(sub = ev.sub, size = 36.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -903,8 +1020,8 @@ private fun InsightsStrip(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(bg),
                         contentAlignment = Alignment.Center,
                     ) {

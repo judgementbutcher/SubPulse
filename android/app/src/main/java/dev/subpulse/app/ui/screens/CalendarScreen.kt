@@ -46,6 +46,7 @@ import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.domain.ChargeEvent
+import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.MetricTile
 import dev.subpulse.app.ui.components.SegmentedControl
 import dev.subpulse.app.ui.components.StatusPill
@@ -94,29 +95,29 @@ fun CalendarScreen(
             title = if (mode == "month") "${currentMonth.year}年${currentMonth.monthValue}月" else "${year}年日历",
             onOpenDrawer = onOpenDrawer,
             actions = {
-                IconButton(
+                CircleActionButton(
                     onClick = {
                         currentMonth = if (mode == "year") currentMonth.minusYears(1) else currentMonth.minusMonths(1)
                         selectedDate = null
                     },
                 ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一页", tint = sp.label2)
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一页", tint = sp.label, modifier = Modifier.size(20.dp))
                 }
-                IconButton(
+                CircleActionButton(
                     onClick = {
                         currentMonth = YearMonth.from(today)
                         selectedDate = today
                     },
                 ) {
-                    Icon(Icons.Rounded.Today, contentDescription = "今天", tint = sp.accent)
+                    Icon(Icons.Rounded.Today, contentDescription = "今天", tint = sp.accent, modifier = Modifier.size(19.dp))
                 }
-                IconButton(
+                CircleActionButton(
                     onClick = {
                         currentMonth = if (mode == "year") currentMonth.plusYears(1) else currentMonth.plusMonths(1)
                         selectedDate = null
                     },
                 ) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一页", tint = sp.label2)
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "下一页", tint = sp.label, modifier = Modifier.size(20.dp))
                 }
             },
         )

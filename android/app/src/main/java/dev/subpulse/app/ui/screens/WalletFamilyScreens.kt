@@ -64,6 +64,7 @@ import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.EmptyStateCard
 import dev.subpulse.app.ui.components.MetricTile
 import dev.subpulse.app.ui.components.StatusPill
@@ -115,8 +116,8 @@ fun WalletScreen(
             subtitle = "${methods.size} 张支付方式与余额账户",
             onOpenDrawer = onOpenDrawer,
             actions = {
-                IconButton(onClick = { addingMethod = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "新增支付方式", tint = sp.accent)
+                CircleActionButton(onClick = { addingMethod = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "新增支付方式", tint = sp.label, modifier = Modifier.size(20.dp))
                 }
             },
         )

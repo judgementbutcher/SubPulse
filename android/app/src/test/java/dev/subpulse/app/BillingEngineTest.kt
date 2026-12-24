@@ -110,4 +110,21 @@ class BillingEngineTest {
         assertEquals(2, runway!!.coveredCharges)
         assertEquals(LocalDate.of(2026, 5, 10), runway.runsOutOn)
     }
+
+    @Test
+    fun bubblePackAndTreemapAndSemverCompareWork() {
+        val bubbles = dev.subpulse.app.domain.LayoutEngines.packCircles(listOf(100.0, 40.0, 20.0, 10.0))
+        assertEquals(4, bubbles.size)
+        assertTrue(bubbles.all { it.r > 0f })
+
+        val rects = dev.subpulse.app.domain.LayoutEngines.squarify(listOf(170.0, 75.0, 74.0, 30.0, 28.0), 0f, 0f, 300f, 200f)
+        assertEquals(5, rects.size)
+        val totalArea = rects.sumOf { (it.w * it.h).toDouble() }
+        assertTrue(abs(totalArea - 60000.0) < 5.0)
+
+        assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("1.1.0", "1.0.0") > 0)
+        assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("v1.0.10", "v1.0.2") > 0)
+        assertEquals(0, dev.subpulse.app.update.AppUpdater.compareVersions("v1.1.0", "1.1.0"))
+        assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("1.0.0", "1.1.0") < 0)
+    }
 }

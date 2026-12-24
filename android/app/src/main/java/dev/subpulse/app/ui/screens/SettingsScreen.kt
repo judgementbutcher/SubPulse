@@ -22,14 +22,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,12 +58,14 @@ import dev.subpulse.app.BuildConfig
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.reminder.ReminderScheduler
 import dev.subpulse.app.ui.components.GroupCell
+import dev.subpulse.app.ui.components.PrimaryPillButton
 import dev.subpulse.app.ui.components.SectionGroup
 import dev.subpulse.app.ui.components.SegmentedControl
 import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubPulseLogoMark
 import dev.subpulse.app.ui.components.SubPulseTopBar
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
+import dev.subpulse.app.update.AppUpdateInfo
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -70,6 +79,9 @@ fun SettingsScreen(
     syncStatus: String?,
     syncing: Boolean,
     pendingOutboxCount: Int,
+    checkingUpdate: Boolean,
+    availableUpdate: AppUpdateInfo?,
+    updateCheckedUpToDate: Boolean,
     themeMode: String,
     showOriginalCurrency: Boolean,
     biometricEnabled: Boolean,
@@ -80,6 +92,8 @@ fun SettingsScreen(
     onManualConnect: (server: String, token: String) -> Unit,
     onSyncNow: () -> Unit,
     onDisconnect: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onChangeTheme: (String) -> Unit,
     onToggleOriginalCurrency: (Boolean) -> Unit,
     onUpdateSettings: ((SyncedSettingsDto) -> SyncedSettingsDto) -> Unit,
@@ -113,32 +127,31 @@ fun SettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            // 1. Device Connection & Sync (matching Web Settings -> 设备连接)
+            // 1. Account / Server Connection Card (Claude Settings top card style)
             item {
                 SectionGroup(
-                    title = "设备连接（App Sync v1）",
                     footer = "支持 Cloudflare Workers 与 Docker 自托管后端。请在 Web 端「设置 → 设备连接」扫码或复制配对码连接。",
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SubPulseLogoMark(size = 38.dp)
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("SubPulse 同步", style = MaterialTheme.typography.titleSmall, color = sp.label)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            SubPulseLogoMark(size = 44.dp)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("SubPulse 同步", style = MaterialTheme.typography.titleMedium, color = sp.label)
                                     StatusPill(
-                                        text = if (isPaired) "已连接" else "未连接",
+                                        text = if (isPaired) "已连接" else "离线模式",
                                         color = if (isPaired) sp.gain else sp.orange,
                                         containerColor = if (isPaired) sp.gainSoft else sp.orangeSoft,
                                     )
                                 }
                                 Text(
-                                    text = if (isPaired) "$serverUrl · 上次同步 $lastSyncLabel" else "离线账本模式，可随时配对同步",
+                                    text = if (isPaired) "$serverUrl · $lastSyncLabel" else "未绑定服务器，扫码即可实时双向同步",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = sp.label2,
                                 )
@@ -152,48 +165,43 @@ fun SettingsScreen(
                             syncStatus?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = sp.accent)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = onSyncNow,
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                PrimaryPillButton(
+                                    text = if (syncing) "同步中…" else "立即同步",
+                                    leadingIcon = Icons.Rounded.Refresh,
                                     enabled = !syncing,
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = sp.accentSolid),
+                                    onClick = onSyncNow,
                                     modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (syncing) "同步中…" else "立即同步")
-                                }
+                                )
                                 OutlinedButton(
                                     onClick = onDisconnect,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.height(44.dp),
                                 ) {
                                     Text("断开")
                                 }
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
+                                PrimaryPillButton(
+                                    text = "扫码配对",
+                                    leadingIcon = Icons.Rounded.QrCodeScanner,
                                     onClick = onScanQr,
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = sp.accentSolid),
                                     modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("扫码配对")
-                                }
+                                )
                                 OutlinedButton(
                                     onClick = { connectMode = if (connectMode == "code") "none" else "code" },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.height(44.dp),
                                 ) {
                                     Text("配对码")
                                 }
                                 OutlinedButton(
                                     onClick = { connectMode = if (connectMode == "token") "none" else "token" },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.height(44.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Key, contentDescription = "令牌", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Key, contentDescription = "令牌", modifier = Modifier.size(18.dp))
                                 }
                             }
 
@@ -215,15 +223,12 @@ fun SettingsScreen(
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    Button(
+                                    PrimaryPillButton(
+                                        text = "配对并同步",
                                         enabled = serverInput.startsWith("http") && codeInput.trim().length >= 6,
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = sp.accentSolid),
                                         onClick = { onPairWithCode(serverInput, codeInput) },
                                         modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text("配对并同步")
-                                    }
+                                    )
                                 } else {
                                     OutlinedTextField(
                                         value = tokenInput,
@@ -232,15 +237,12 @@ fun SettingsScreen(
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    Button(
+                                    PrimaryPillButton(
+                                        text = "使用令牌连接",
                                         enabled = serverInput.startsWith("http") && tokenInput.isNotBlank(),
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = sp.accentSolid),
                                         onClick = { onManualConnect(serverInput, tokenInput) },
                                         modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text("使用令牌连接")
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -248,19 +250,25 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. General & Display (aligned with Web Settings -> 通用)
+            // 2. Appearance & Currency
             item {
-                SectionGroup(title = "通用与显示") {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("外观主题", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = sp.label)
+                SectionGroup(title = "外观与货币") {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp))
+                            Text("外观主题", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = sp.label)
+                        }
                         SegmentedControl(
                             options = listOf("system" to "跟随系统", "light" to "亮色", "dark" to "暗色"),
                             selected = themeMode,
                             onSelect = onChangeTheme,
                         )
                     }
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("本位币", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = sp.label)
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Rounded.CurrencyExchange, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp))
+                            Text("本位币", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = sp.label)
+                        }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -298,6 +306,7 @@ fun SettingsScreen(
                     )
                     GroupCell(
                         label = "每周起始日",
+                        leading = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
                         valueText = if (settings.weekStart == 0) "周日开始" else "周一开始",
                         showDivider = false,
                         onClick = {
@@ -307,14 +316,17 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Reminders (Web synced + Android Exact Alarm)
+            // 3. Reminders & Reliability
             item {
                 SectionGroup(
-                    title = "提醒与本地保活",
-                    footer = "多节点提醒与 Web 同步，并在本机通过系统精确闹钟触发，离线或重启手机后仍可靠送达。",
+                    title = "通知与本地提醒",
+                    footer = "多节点提醒与 Web 同步，通过系统精确闹钟触发，离线或重启手机后仍可靠送达。",
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("全局多节点提醒（天）", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = sp.label)
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp))
+                            Text("全局多节点提醒（天）", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = sp.label)
+                        }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -335,6 +347,7 @@ fun SettingsScreen(
                     }
                     GroupCell(
                         label = "提醒时间",
+                        leading = { Icon(Icons.Rounded.Alarm, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
                         valueText = "${String.format(java.util.Locale.US, "%02d", settings.notifyHour)}:00",
                         onClick = {
                             val nextHour = when (settings.notifyHour) {
@@ -356,7 +369,7 @@ fun SettingsScreen(
                                 if (exactOk) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
                                 contentDescription = null,
                                 tint = if (exactOk) sp.gain else sp.orange,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         },
                         valueText = if (exactOk) "已开启" else "去开启",
@@ -368,6 +381,7 @@ fun SettingsScreen(
                     GroupCell(
                         label = "电池优化白名单",
                         subtitle = "防止后台清理导致定时提醒延迟",
+                        leading = { Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
                         valueText = "设置",
                         valueColor = sp.accent,
                         showDivider = false,
@@ -388,30 +402,57 @@ fun SettingsScreen(
 
             // 4. Privacy & Widgets
             item {
-                SectionGroup(title = "隐私与桌面小组件") {
+                SectionGroup(title = "隐私与小组件") {
                     GroupCell(
                         label = "指纹 / 面容应用锁",
-                        subtitle = "切回后台自动隐藏账本内容",
+                        subtitle = "打开应用或从后台切回时自动触发解锁",
+                        leading = { Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
                         trailing = { Switch(checked = biometricEnabled, onCheckedChange = onToggleBiometric) },
                     )
                     GroupCell(
                         label = "金额打码（含桌面小组件）",
-                        subtitle = "侧边栏与小组件右上角均可一键切换",
+                        subtitle = "侧边栏与桌面小组件右上角均可一键切换",
+                        leading = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = sp.label2, modifier = Modifier.size(20.dp)) },
                         showDivider = false,
                         trailing = { Switch(checked = widgetHideAmounts, onCheckedChange = onToggleWidgetHide) },
                     )
                 }
             }
 
-            // 5. About
+            // 5. In-App Update & About
             item {
-                SectionGroup(title = "关于") {
+                SectionGroup(title = "版本与更新") {
+                    GroupCell(
+                        label = "应用内检查更新",
+                        subtitle = when {
+                            availableUpdate != null -> "发现新版本 v${availableUpdate.version}，点击立即应用内下载安装"
+                            checkingUpdate -> "正在检查最新版本…"
+                            updateCheckedUpToDate -> "当前已是最新版本"
+                            else -> "启动时自动检查 GitHub Releases 新版本"
+                        },
+                        leading = {
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = if (availableUpdate != null) sp.accent else sp.label2,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        valueText = when {
+                            availableUpdate != null -> "升级 v${availableUpdate.version}"
+                            checkingUpdate -> "检查中…"
+                            updateCheckedUpToDate -> "最新"
+                            else -> "检查更新"
+                        },
+                        valueColor = if (availableUpdate != null) sp.accent else if (updateCheckedUpToDate) sp.gain else sp.accent,
+                        onClick = if (availableUpdate != null) onOpenUpdateDialog else onCheckUpdate,
+                    )
                     GroupCell(
                         label = "SubPulse Android",
                         subtitle = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         leading = { SubPulseLogoMark(size = 24.dp) },
-                        valueText = "GitHub",
-                        valueColor = sp.accent,
+                        valueText = "发布页",
+                        valueColor = sp.label2,
                         showDivider = false,
                         onClick = {
                             context.startActivity(
@@ -421,8 +462,6 @@ fun SettingsScreen(
                     )
                 }
             }
-
-            item { Spacer(Modifier.height(20.dp)) }
         }
     }
 }
@@ -436,19 +475,15 @@ fun PrivacyLockOverlay(onUnlock: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                SubPulseLogoMark(size = 64.dp)
+                SubPulseLogoMark(size = 68.dp)
                 Text("SubPulse 已锁定", style = MaterialTheme.typography.headlineSmall, color = sp.label)
                 Text("验证身份以查看订阅账本", style = MaterialTheme.typography.bodySmall, color = sp.label2)
-                Spacer(Modifier.height(4.dp))
-                Button(
+                Spacer(Modifier.height(6.dp))
+                PrimaryPillButton(
+                    text = "生物识别解锁",
+                    leadingIcon = Icons.Rounded.Lock,
                     onClick = onUnlock,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = sp.accentSolid),
-                ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("生物识别解锁")
-                }
+                )
             }
         }
     }

@@ -5,11 +5,11 @@
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
 -keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
--keep,includedescriptorclasses class dev.subpulse.app.data.**$$serializer { *; }
--keepclassmembers class dev.subpulse.app.data.** {
+-keep,includedescriptorclasses class dev.subpulse.app.**$$serializer { *; }
+-keepclassmembers class dev.subpulse.app.** {
     *** Companion;
 }
--keepclasseswithmembers class dev.subpulse.app.data.** {
+-keepclasseswithmembers class dev.subpulse.app.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
@@ -27,3 +27,8 @@
 
 # ZXing
 -dontwarn com.google.zxing.**
+
+# CameraX (prevent R8 stripping Camera2Config provider & lifecycle bindings)
+-keep class androidx.camera.** { *; }
+-keep class * implements androidx.camera.core.CameraXConfig$Provider { *; }
+-dontwarn androidx.camera.**

@@ -82,6 +82,14 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean(KEY_ORIG_CURRENCY, false)
         set(value) = prefs.edit().putBoolean(KEY_ORIG_CURRENCY, value).apply()
 
+    var lastUpdateCheckMs: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
+
+    var skippedUpdateTag: String?
+        get() = prefs.getString(KEY_SKIPPED_UPDATE_TAG, null)
+        set(value) = prefs.edit().putString(KEY_SKIPPED_UPDATE_TAG, value).apply()
+
     val isPaired: Boolean
         get() = !serverUrl.isNullOrBlank() && !syncToken.isNullOrBlank()
 
@@ -126,5 +134,7 @@ class SecureStore(context: Context) {
         private const val KEY_WIDGET_HIDE_AMOUNTS = "widget_hide_amounts"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ORIG_CURRENCY = "orig_currency"
+        private const val KEY_LAST_UPDATE_CHECK = "last_update_check_ms"
+        private const val KEY_SKIPPED_UPDATE_TAG = "skipped_update_tag"
     }
 }
