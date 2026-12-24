@@ -179,6 +179,29 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            val runForceSyncFx: () -> Unit = {
+                if (!syncing && app.secureStore.isPaired) {
+                    syncing = true
+                    scope.launch {
+                        when (val r = app.repository.forceFullSync()) {
+                            is SyncResult.Success -> {
+                                lastSyncedAtMs = app.secureStore.lastSyncedAtMs
+                                assistantConfigured = app.secureStore.assistantConfigured
+                                syncStatus = "已全量同步汇率与账本（更新 ${r.updatedCount} 项）"
+                                ReminderScheduler.rescheduleAll(this@MainActivity)
+                                WidgetUpdater.refreshAll(this@MainActivity)
+                                snackbar.showSnackbar("已刷新最新汇率与历史覆盖")
+                            }
+                            is SyncResult.Error -> {
+                                syncStatus = r.message
+                                snackbar.showSnackbar(r.message)
+                            }
+                        }
+                        syncing = false
+                    }
+                }
+            }
+
             val pairWithServerCode: (String, String) -> Unit = { server, code ->
                 scope.launch {
                     val res = app.repository.pair(server, code)
@@ -480,6 +503,7 @@ class MainActivity : FragmentActivity() {
                                             hideAmounts = hideAmounts,
                                             onOpenDrawer = openDrawer,
                                             onOpenSubDetail = { detailSubId = it.id },
+                                            onOpenFamily = { currentRoute = NavRoute.FAMILY },
                                             onSaveMethod = { prev, updated ->
                                                 scope.launch {
                                                     app.repository.saveMethodOffline(prev, updated)
@@ -524,8 +548,10 @@ class MainActivity : FragmentActivity() {
                                         )
                                         NavRoute.SETTINGS -> SettingsScreen(
                                             settings = settings,
+                                            subs = subs,
                                             methods = methods,
                                             fx = fx,
+                                            fxHistory = fxHistory,
                                             fxHistoryDays = fxHistory.size,
                                             isPaired = isPaired,
                                             serverUrl = serverUrl,
@@ -563,6 +589,7 @@ class MainActivity : FragmentActivity() {
                                                 runSync()
                                             },
                                             onSyncNow = runSync,
+                                            onForceSyncFx = runForceSyncFx,
                                             onDisconnect = {
                                                 scope.launch {
                                                     app.repository.disconnect()

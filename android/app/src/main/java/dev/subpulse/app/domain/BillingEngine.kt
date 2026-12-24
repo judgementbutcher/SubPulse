@@ -14,6 +14,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -272,6 +273,13 @@ data class InsightItem(
     val href: String? = null,
 )
 
+data class FxCoverageInfo(
+    val needed: Int,
+    val covered: Int,
+    val earliestDate: String,
+    val storedDays: Int,
+)
+
 data class ManualDueInfo(
     val date: LocalDate,
     val overdueDays: Long,
@@ -299,7 +307,7 @@ private data class ParentAvail(
 object BillingEngine {
     const val DAYS_PER_MONTH = 30.4375
     private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
-    val BALANCE_KINDS = setOf("balance", "giftcard", "carrier", "prepaid", "phone", "appstore", "googleplay")
+    val BALANCE_KINDS = setOf("appstore", "googleplay", "giftcard", "prepaid", "phone", "paypal", "alipay", "wechat", "crypto", "balance", "carrier")
 
     private val FALLBACK_RATES: Map<String, Double> = mapOf(
         "USD" to 1.0,
@@ -411,15 +419,60 @@ object BillingEngine {
     }
 
     fun methodKindLabelZh(kind: String): String = when (kind.lowercase()) {
+        "debit" -> "银行卡"
         "credit" -> "信用卡"
-        "debit" -> "借记卡"
-        "balance" -> "余额账户"
+        "alipay" -> "支付宝"
+        "wechat" -> "微信支付"
+        "paypal" -> "PayPal"
+        "appstore" -> "App Store 余额"
+        "googleplay" -> "Google Play 余额"
         "giftcard" -> "礼品卡"
-        "carrier", "phone" -> "话费 / SIM"
-        "prepaid" -> "预付卡"
-        "appstore" -> "App Store"
-        "googleplay" -> "Google Play"
+        "prepaid", "balance" -> "商家余额"
+        "phone", "carrier" -> "手机话费"
+        "crypto" -> "加密卡"
         else -> "其他"
+    }
+
+    /** Exact FX historical coverage calculation matching Web `worker/fx.ts` `neededDates` / `fxStatus`. */
+    fun fxCoverage(
+        subs: List<SubscriptionDto>,
+        methods: List<PaymentMethodDto>,
+        fxHistory: FxHistoryMap,
+        today: LocalDate,
+    ): FxCoverageInfo {
+        val needed = sortedSetOf<String>()
+        var first = today
+        val todayStr = formatDate(today)
+        for (s in subs) {
+            val startDate = parseDate(s.start)
+            if (startDate != null && startDate.isBefore(first)) first = startDate
+            for (p in phaseSubs(s)) {
+                val ps = parseDate(p.start) ?: continue
+                if (ps.isBefore(first)) first = ps
+                for (c in chargesBetween(listOf(p), ps, today, today)) {
+                    if (!c.projected) needed.add(formatDate(c.paidOn ?: c.date))
+                }
+            }
+        }
+        for (m in methods) {
+            val asOf = parseDate(m.balanceAsOf)
+            if (asOf != null && !asOf.isAfter(today)) needed.add(formatDate(asOf))
+        }
+        var monthStart = first.withDayOfMonth(1)
+        val curMonthStart = today.withDayOfMonth(1)
+        while (!monthStart.isAfter(curMonthStart)) {
+            val end = monthStart.plusMonths(1).minusDays(1)
+            needed.add(formatDate(if (end.isBefore(today)) end else today))
+            monthStart = monthStart.plusMonths(1)
+        }
+        val covered = needed.count { it in fxHistory }
+        val earliest = fxHistory.keys.minOrNull() ?: needed.firstOrNull() ?: todayStr
+        return FxCoverageInfo(
+            needed = needed.size,
+            covered = covered,
+            earliestDate = earliest,
+            storedDays = fxHistory.size,
+        )
     }
 
     fun currencyNameZh(code: String): String = when (code.uppercase()) {
@@ -442,6 +495,37 @@ object BillingEngine {
         "RUB" -> "卢布"
         "BRL" -> "雷亚尔"
         else -> code.uppercase()
+    }
+
+    fun countryFlag(code: String): String {
+        val cc = code.trim().uppercase()
+        if (cc.length != 2 || cc.any { it !in 'A'..'Z' }) return "🌐"
+        val first = Character.toChars(0x1F1E6 + (cc[0] - 'A'))
+        val second = Character.toChars(0x1F1E6 + (cc[1] - 'A'))
+        return String(first) + String(second)
+    }
+
+    fun trimZero(v: Double): String {
+        val rounded = (v * 100.0).roundToLong() / 100.0
+        return if (abs(rounded - rounded.toLong()) < 1e-6) rounded.toLong().toString()
+        else String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    }
+
+    fun formatMoneyFixed2(amount: Double, currency: String, hide: Boolean = false, signedExpense: Boolean = false): String {
+        if (hide) return "${currencySymbol(currency)}***"
+        val sym = currencySymbol(currency)
+        val absVal = abs(amount)
+        val sign = when {
+            amount < -0.004 -> "-"
+            signedExpense && absVal >= 0.005 -> "-"
+            else -> ""
+        }
+        val num = if (currency.uppercase() in setOf("JPY", "KRW", "VND", "IDR")) {
+            String.format(Locale.US, "%,.0f", absVal)
+        } else {
+            String.format(Locale.US, "%,.2f", absVal)
+        }
+        return "$sign$sym$num"
     }
 
     fun currencyFlag(code: String): String = when (code.uppercase()) {

@@ -10,9 +10,14 @@ import dev.subpulse.app.data.model.ShareDto
 import dev.subpulse.app.data.model.ShareMemberDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
+import dev.subpulse.app.data.sync.SubPulseRepository
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.ui.components.WalletBrandCatalog
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -263,5 +268,60 @@ class BillingEngineTest {
         assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("android-v1.2.0", "1.1.2") > 0)
         assertEquals(0, dev.subpulse.app.update.AppUpdater.compareVersions("v1.1.0", "1.1.0"))
         assertTrue(dev.subpulse.app.update.AppUpdater.compareVersions("1.0.0", "1.1.0") < 0)
+    }
+
+    @Test
+    fun wrappedFxHistoryUnwrapsAndAlignsOverviewConversionWithWeb() {
+        val wrapped = Json.parseToJsonElement(
+            """{"rates":{"CNY":6.6722829,"JPY":160.55167885,"USD":1},"source":"currency-api"}""",
+        ).jsonObject
+        val parsed = SubPulseRepository.parseFxRatesObject(wrapped)
+        assertEquals(6.6722829, parsed["CNY"]!!, 0.000001)
+        assertEquals(160.55167885, parsed["JPY"]!!, 0.000001)
+        assertEquals(3, parsed.size)
+
+        // Flat map remains supported defensively
+        val flat = Json.parseToJsonElement("""{"cny":7.1,"usd":1}""").jsonObject
+        assertEquals(7.1, SubPulseRepository.parseFxRatesObject(flat)["CNY"]!!, 0.000001)
+
+        // Exact Dec 8 2026 JPY 720 -> CNY 29.92 (matches Web -¥98.58 vs stale current rate 29.86 -> -¥98.52)
+        val currentFx = FxTableDto(base = "USD", rates = mapOf("USD" to 1.0, "CNY" to 6.711443, "JPY" to 161.81486))
+        val fxHistory = mapOf("2026-12-08" to parsed)
+        val historical = BillingEngine.convertOn(720.0, "JPY", "CNY", LocalDate.of(2026, 12, 8), fxHistory, currentFx)
+        assertEquals(29.92, historical, 0.01)
+
+        val today = LocalDate.of(2026, 12, 24)
+        val sub = SubscriptionDto(
+            id = "gem",
+            name = "Gemini",
+            price = 720.0,
+            currency = "JPY",
+            cycle = CycleDto("month", 1),
+            start = "2026-12-08",
+        )
+        val cov = BillingEngine.fxCoverage(listOf(sub), emptyList(), fxHistory, today)
+        assertTrue(cov.needed >= 2)
+        assertEquals(1, cov.covered)
+        assertEquals("2026-12-08", cov.earliestDate)
+    }
+
+    @Test
+    fun walletBrandDetectionAndKindLabelsMatchWeb() {
+        val cmb = PaymentMethodDto(id = "m1", name = "招商银行万事达卡", kind = "debit", currency = "CNY", network = "mastercard")
+        val boc = PaymentMethodDto(id = "m2", name = "中国银行2233", kind = "debit", currency = "CNY")
+        val wx = PaymentMethodDto(id = "m3", name = "微信支付", kind = "wechat", currency = "CNY")
+        val discount = PaymentMethodDto(id = "m4", name = "Discount Card", kind = "debit", currency = "USD")
+
+        assertEquals("cmbchina", WalletBrandCatalog.bankOf(cmb))
+        assertEquals("boc", WalletBrandCatalog.bankOf(boc))
+        assertNull(WalletBrandCatalog.bankOf(wx))
+        assertNull(WalletBrandCatalog.bankOf(discount))
+
+        assertEquals("银行卡", BillingEngine.methodKindLabelZh("debit"))
+        assertEquals("微信支付", BillingEngine.methodKindLabelZh("wechat"))
+        assertEquals("支付宝", BillingEngine.methodKindLabelZh("alipay"))
+        assertEquals("PayPal", BillingEngine.methodKindLabelZh("paypal"))
+        assertEquals("加密卡", BillingEngine.methodKindLabelZh("crypto"))
+        assertEquals("App Store 余额", BillingEngine.methodKindLabelZh("appstore"))
     }
 }

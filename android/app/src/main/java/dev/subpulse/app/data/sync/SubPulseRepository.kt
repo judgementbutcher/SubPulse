@@ -673,6 +673,13 @@ class SubPulseRepository(
                 }
                 finalMethod.balanceExpires?.takeIf { it.isNotBlank() }?.let { put("balanceExpires", it) }
                 finalMethod.last4?.takeIf { it.isNotBlank() }?.let { put("last4", it) }
+                finalMethod.bank?.takeIf { it.isNotBlank() }?.let { put("bank", it) }
+                finalMethod.network?.takeIf { it.isNotBlank() }?.let { put("network", it) }
+                finalMethod.logo?.takeIf { it.isNotBlank() }?.let { put("logo", it) }
+                if (finalMethod.logoWide == true) put("logoWide", true)
+                finalMethod.cashback?.let { put("cashback", it) }
+                finalMethod.url?.takeIf { it.isNotBlank() }?.let { put("url", it) }
+                finalMethod.lowRunwayDays?.let { put("lowRunwayDays", it) }
                 finalMethod.color?.takeIf { it.isNotBlank() }?.let { put("color", it) }
                 finalMethod.region?.takeIf { it.isNotBlank() }?.let { put("region", it) }
                 finalMethod.notes?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
@@ -707,9 +714,13 @@ class SubPulseRepository(
                 setMap["currency"] = JsonPrimitive(finalMethod.currency)
                 expectMap["currency"] = oldOf("currency", JsonPrimitive(previous.currency))
             }
-            if (previous.balance != finalMethod.balance) {
+            if (previous.balance != finalMethod.balance || previous.balanceAsOf != finalMethod.balanceAsOf) {
                 setMap["balance"] = finalMethod.balance?.let { JsonPrimitive(it) } ?: JsonNull
-                if (finalMethod.balance != null) setMap["balanceAsOf"] = JsonPrimitive(todayStr)
+                if (finalMethod.balance != null) {
+                    setMap["balanceAsOf"] = JsonPrimitive(finalMethod.balanceAsOf?.takeIf { it.isNotBlank() } ?: todayStr)
+                } else {
+                    setMap["balanceAsOf"] = JsonNull
+                }
                 expectMap["balance"] = previous.balance?.let { JsonPrimitive(it) } ?: JsonNull
                 expectMap["balanceAsOf"] = previous.balanceAsOf?.let { JsonPrimitive(it) } ?: JsonNull
             }
@@ -720,6 +731,46 @@ class SubPulseRepository(
             if (previous.last4 != finalMethod.last4) {
                 setMap["last4"] = finalMethod.last4?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
                 expectMap["last4"] = previous.last4?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.bank != finalMethod.bank) {
+                setMap["bank"] = finalMethod.bank?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["bank"] = previous.bank?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.network != finalMethod.network) {
+                setMap["network"] = finalMethod.network?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["network"] = previous.network?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.region != finalMethod.region) {
+                setMap["region"] = finalMethod.region?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["region"] = previous.region?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.phone != finalMethod.phone) {
+                setMap["phone"] = finalMethod.phone?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["phone"] = previous.phone?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.url != finalMethod.url) {
+                setMap["url"] = finalMethod.url?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["url"] = previous.url?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.cashback != finalMethod.cashback) {
+                setMap["cashback"] = finalMethod.cashback?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["cashback"] = previous.cashback?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.lowRunwayDays != finalMethod.lowRunwayDays) {
+                setMap["lowRunwayDays"] = finalMethod.lowRunwayDays?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["lowRunwayDays"] = previous.lowRunwayDays?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.logo != finalMethod.logo) {
+                setMap["logo"] = finalMethod.logo?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["logo"] = previous.logo?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.logoWide != finalMethod.logoWide) {
+                setMap["logoWide"] = finalMethod.logoWide?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["logoWide"] = previous.logoWide?.let { JsonPrimitive(it) } ?: JsonNull
+            }
+            if (previous.color != finalMethod.color) {
+                setMap["color"] = finalMethod.color?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+                expectMap["color"] = previous.color?.let { JsonPrimitive(it) } ?: JsonNull
             }
             if (previous.notes != finalMethod.notes) {
                 setMap["notes"] = finalMethod.notes?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
@@ -846,6 +897,15 @@ class SubPulseRepository(
         }
     }
 
+    /** Force a full pull from sequence 0 (used to backfill missing historical FX objects on upgraded clients). */
+    suspend fun forceFullSync(): SyncResult = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            secureStore.cookieGen = null
+            secureStore.cookieSeq = 0L
+            syncLocked()
+        }
+    }
+
     /** Full bidirectional sync (push queued offline mutations + paginated pull). */
     suspend fun syncNow(): SyncResult = withContext(Dispatchers.IO) {
         syncMutex.withLock { syncLocked() }
@@ -871,6 +931,16 @@ class SubPulseRepository(
                 reg.cookie?.let {
                     secureStore.cookieGen = it.gen
                     secureStore.cookieSeq = it.seq
+                }
+            }
+
+            // One-time backfill for devices upgraded from v1.2.0/v1.2.1 whose cookie passed fx/* objects before doc.rates unwrapping existed
+            if (secureStore.ledgerId != null && getFxHistory().isEmpty() && secureStore.cookieGen != null) {
+                val repairKey = "fx_rates_unwrap_v1"
+                if (dao.getKv(repairKey) == null) {
+                    secureStore.cookieGen = null
+                    secureStore.cookieSeq = 0L
+                    dao.putKv(KvEntity(repairKey, "1"))
                 }
             }
 
@@ -1004,13 +1074,7 @@ class SubPulseRepository(
                         fxHistoryMap.remove(id)
                         fxHistoryDirty = true
                     } else if (doc is JsonObject) {
-                        val rates = linkedMapOf<String, Double>()
-                        for ((k, v) in doc) {
-                            val num = runCatching { v.jsonPrimitive.doubleOrNull }.getOrNull()
-                            if (num != null && num > 0.0) {
-                                rates[k.uppercase()] = num
-                            }
-                        }
+                        val rates = parseFxRatesObject(doc)
                         if (rates.isNotEmpty()) {
                             fxHistoryMap[id] = rates
                             fxHistoryDirty = true
@@ -1086,5 +1150,19 @@ class SubPulseRepository(
         const val KV_FX_HISTORY = "fx_history"
         const val KV_PEOPLE = "people"
         const val KV_LOCAL_CHATS = "assistant_local_chats"
+
+        /** Unwrap server `fx/<date>` payload `{ "rates": { "CNY": ... }, "source": "..." }` (or flat rate map). */
+        internal fun parseFxRatesObject(doc: JsonObject): Map<String, Double> {
+            val ratesObj = (doc["rates"] as? JsonObject) ?: doc
+            val rates = linkedMapOf<String, Double>()
+            for ((k, v) in ratesObj) {
+                val prim = v as? JsonPrimitive ?: continue
+                val num = runCatching { prim.doubleOrNull }.getOrNull()
+                if (num != null && num.isFinite() && num > 0.0) {
+                    rates[k.uppercase()] = num
+                }
+            }
+            return rates
+        }
     }
 }

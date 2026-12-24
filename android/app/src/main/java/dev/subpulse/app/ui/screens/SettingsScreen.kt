@@ -64,8 +64,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.subpulse.app.BuildConfig
+import dev.subpulse.app.data.model.FxHistoryMap
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentMethodDto
+import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.reminder.ReminderScheduler
@@ -83,8 +85,10 @@ import dev.subpulse.app.ui.components.SubPulseTopBar
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.update.AppUpdateInfo
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val SETTINGS_CURRENCIES = listOf(
     "CNY", "USD", "EUR", "GBP", "HKD", "JPY", "TWD", "SGD",
@@ -120,9 +124,11 @@ private val DEFAULT_SIDEBAR_ORDER = listOf(
 @Composable
 fun SettingsScreen(
     settings: SyncedSettingsDto,
+    subs: List<SubscriptionDto> = emptyList(),
     methods: List<PaymentMethodDto> = emptyList(),
     fx: FxTableDto = FxTableDto(),
-    fxHistoryDays: Int = 0,
+    fxHistory: FxHistoryMap = emptyMap(),
+    fxHistoryDays: Int = fxHistory.size,
     isPaired: Boolean,
     serverUrl: String?,
     lastSyncedAtMs: Long,
@@ -146,6 +152,7 @@ fun SettingsScreen(
     onPairWithCode: (server: String, code: String) -> Unit,
     onManualConnect: (server: String, token: String) -> Unit,
     onSyncNow: () -> Unit,
+    onForceSyncFx: () -> Unit = onSyncNow,
     onDisconnect: () -> Unit,
     onCheckUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
@@ -636,11 +643,11 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Ledger & FX
+            // 5. Ledger & FX (split to match Web Settings)
             item {
                 val defaultMethodLabel = settings.defaultMethodId?.let { id -> methods.find { it.id == id }?.name } ?: "未指定"
                 val collectLabel = settings.collectCurrency?.let { "${BillingEngine.currencyFlag(it)} $it" } ?: "跟随本位币"
-                SectionGroup(title = "账本与汇率") {
+                SectionGroup(title = "账本") {
                     GroupCell(
                         label = "默认支付方式",
                         trailing = {
@@ -654,14 +661,6 @@ fun SettingsScreen(
                         },
                     )
                     GroupCell(
-                        label = "汇率缓存",
-                        subtitle = "${fx.rates.size} 种货币 · 已同步 $fxHistoryDays 天历史汇率" +
-                            (fx.fetchedAt.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
-                        valueText = if (isPaired) "同步刷新" else "离线",
-                        valueColor = if (isPaired) sp.accent else sp.label3,
-                        onClick = if (isPaired && !syncing) onSyncNow else null,
-                    )
-                    GroupCell(
                         label = "刷新图标与 Favicon 缓存",
                         subtitle = "重新拉取所有订阅网站图标",
                         valueText = "清除",
@@ -672,6 +671,100 @@ fun SettingsScreen(
                             onClearIconCache()
                         },
                     )
+                }
+            }
+
+            item {
+                val tz = remember(settings.timezone) {
+                    runCatching { ZoneId.of(settings.timezone) }.getOrDefault(ZoneId.systemDefault())
+                }
+                val today = remember(settings.timezone) { BillingEngine.todayIn(settings.timezone) }
+                val cov = remember(subs, methods, fxHistory, today) {
+                    BillingEngine.fxCoverage(subs, methods, fxHistory, today)
+                }
+                val updatedLabel = remember(fx.fetchedAt, tz) {
+                    val raw = fx.fetchedAt.trim()
+                    if (raw.isEmpty()) "尚未获取汇率"
+                    else {
+                        val parsed = runCatching { Instant.parse(raw) }.getOrNull()
+                        if (parsed != null) {
+                            val fmt = DateTimeFormatter.ofPattern("yyyy年M月d日 H:mm", Locale.CHINA).withZone(tz)
+                            "更新于 ${fmt.format(parsed)}"
+                        } else {
+                            "更新于 $raw"
+                        }
+                    }
+                }
+                val earliestLabel = remember(cov.earliestDate) {
+                    val d = runCatching { LocalDate.parse(cov.earliestDate) }.getOrNull()
+                    if (d != null) "最早 ${d.year}年${d.monthValue}月${d.dayOfMonth}日" else "最早 ${cov.earliestDate}"
+                }
+                val rateLabel = remember(fx, settings.baseCurrency) {
+                    val base = settings.baseCurrency.uppercase()
+                    val quote = when {
+                        base != "USD" && (fx.rates[base] ?: 0.0) > 0.0 -> base
+                        (fx.rates["CNY"] ?: 0.0) > 0.0 -> "CNY"
+                        else -> fx.rates.keys.firstOrNull { it != "USD" }
+                    }
+                    val valNum = quote?.let { fx.rates[it] }
+                    if (quote != null && valNum != null && valNum > 0.0) {
+                        val fmtVal = if (valNum >= 100.0) String.format(Locale.US, "%.0f", valNum)
+                        else String.format(Locale.US, "%.2f", valNum)
+                        "1 USD = $fmtVal $quote"
+                    } else {
+                        "${fx.rates.size} 种货币"
+                    }
+                }
+                val missingDays = (cov.needed - cov.covered).coerceAtLeast(0)
+                val showBackfill = isPaired && missingDays > 0
+
+                SectionGroup(title = "汇率") {
+                    GroupCell(
+                        label = "当前汇率",
+                        subtitle = updatedLabel,
+                        showChevron = true,
+                        onClick = if (isPaired && !syncing) onForceSyncFx else null,
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = if (syncing) "同步中…" else rateLabel,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = sp.label2,
+                                )
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = sp.label3,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        },
+                    )
+                    GroupCell(
+                        label = "历史汇率覆盖",
+                        subtitle = if (cov.storedDays > 0 || cov.needed > 0) earliestLabel else "暂无历史数据",
+                        showDivider = showBackfill,
+                        trailing = {
+                            Text(
+                                text = "${cov.covered} / ${cov.needed} 天",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                color = if (missingDays > 0 && cov.needed > 0) sp.orange else sp.label2,
+                            )
+                        },
+                    )
+                    if (showBackfill) {
+                        GroupCell(
+                            label = "补齐缺失的汇率",
+                            subtitle = "还有 $missingDays 天历史汇率待从服务器重新拉取",
+                            valueText = if (syncing) "同步中…" else "立即补齐",
+                            valueColor = sp.accent,
+                            showDivider = false,
+                            onClick = if (!syncing) onForceSyncFx else null,
+                        )
+                    }
                 }
             }
 

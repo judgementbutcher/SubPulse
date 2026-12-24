@@ -498,6 +498,114 @@ object SubIconLoader {
         val hex = digest.take(16).joinToString("") { "%02x".format(it) }
         return File(File(context.cacheDir, "sub_icons"), "$hex.png")
     }
+
+    private fun renderSvgAspect(svgText: String, maxPx: Int): Bitmap? = runCatching {
+        val svg = SVG.getFromString(svgText)
+        val vb = svg.documentViewBox
+        val rawW = if (vb != null && vb.width() > 0f) vb.width() else svg.documentWidth
+        val rawH = if (vb != null && vb.height() > 0f) vb.height() else svg.documentHeight
+        if (vb == null && rawW > 0f && rawH > 0f) {
+            svg.setDocumentViewBox(0f, 0f, rawW, rawH)
+        }
+        val aspect = if (rawW > 0f && rawH > 0f) rawW / rawH else 1f
+        val (w, h) = if (aspect >= 1f) {
+            maxPx to (maxPx / aspect).toInt().coerceAtLeast(1)
+        } else {
+            (maxPx * aspect).toInt().coerceAtLeast(1) to maxPx
+        }
+        svg.setDocumentWidth("${w}px")
+        svg.setDocumentHeight("${h}px")
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        svg.renderToCanvas(canvas)
+        bmp
+    }.getOrNull()
+
+    /** Load a bundled SVG from `android/app/src/main/assets/<assetPath>` and rasterize via AndroidSVG keeping aspect ratio. */
+    suspend fun loadAssetSvg(context: Context, assetPath: String, targetWidthPx: Int = 192): ImageBitmap? {
+        val key = "asset:$assetPath:$targetWidthPx"
+        cache.get(key)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val svgText = context.assets.open(assetPath).bufferedReader().use { it.readText() }
+                val bmp = renderSvgAspect(svgText, targetWidthPx) ?: return@runCatching null
+                val img = bmp.asImageBitmap()
+                cache.put(key, img)
+                img
+            }.getOrNull()
+        }
+    }
+
+    /** Load a static SVG/PNG asset from the paired server (e.g. `/banks/cmbchina-rect.svg`) with disk caching. */
+    suspend fun loadServerAsset(
+        context: Context,
+        pathOrUrl: String,
+        serverUrl: String?,
+        syncToken: String?,
+    ): ImageBitmap? {
+        val trimmed = pathOrUrl.trim()
+        if (trimmed.isEmpty()) return null
+        val fullUrl = when {
+            trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true) -> trimmed
+            trimmed.startsWith("/") && !serverUrl.isNullOrBlank() -> "${serverUrl.trimEnd('/')}$trimmed"
+            else -> return null
+        }
+        val key = "srvasset:$fullUrl"
+        cache.get(key)?.let { return it }
+        val lastFail = failedAtMs[key]
+        if (lastFail != null && System.currentTimeMillis() - lastFail < FAIL_COOLDOWN_MS) return null
+        return withContext(Dispatchers.IO) {
+            val diskFile = diskCacheFile(context, key)
+            if (diskFile.exists() && diskFile.length() > 32L) {
+                val diskBmp = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
+                if (diskBmp != null) {
+                    val img = diskBmp.asImageBitmap()
+                    cache.put(key, img)
+                    return@withContext img
+                }
+            }
+            val bmp = fetchAndDecode(fullUrl, null, sendAuth = false)
+                ?: if (!syncToken.isNullOrBlank()) fetchAndDecode(fullUrl, syncToken, sendAuth = true) else null
+            if (bmp != null) {
+                failedAtMs.remove(key)
+                runCatching {
+                    diskFile.parentFile?.mkdirs()
+                    diskFile.outputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                }
+                val img = bmp.asImageBitmap()
+                cache.put(key, img)
+                img
+            } else {
+                failedAtMs[key] = System.currentTimeMillis()
+                null
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberAssetSvgBitmap(assetPath: String?, targetWidthPx: Int = 192): ImageBitmap? {
+    val context = LocalContext.current
+    var bitmap by remember(assetPath, targetWidthPx) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(assetPath, targetWidthPx) {
+        bitmap = if (!assetPath.isNullOrBlank()) SubIconLoader.loadAssetSvg(context, assetPath, targetWidthPx) else null
+    }
+    return bitmap
+}
+
+@Composable
+fun rememberServerAssetBitmap(pathOrUrl: String?, serverUrl: String?): ImageBitmap? {
+    val context = LocalContext.current
+    val syncToken = LocalSyncToken.current
+    var bitmap by remember(pathOrUrl, serverUrl) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(pathOrUrl, serverUrl, syncToken) {
+        bitmap = if (!pathOrUrl.isNullOrBlank()) {
+            SubIconLoader.loadServerAsset(context, pathOrUrl, serverUrl, syncToken)
+        } else {
+            null
+        }
+    }
+    return bitmap
 }
 
 @Composable

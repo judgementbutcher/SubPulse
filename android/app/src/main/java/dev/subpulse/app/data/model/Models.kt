@@ -360,6 +360,8 @@ data class PaymentMethodDto(
     val network: String? = null,
     val brand: String? = null,
     val logo: String? = null,
+    val logoWide: Boolean? = null,
+    val cashback: Double? = null,
     val notes: String? = null,
     val lowRunwayDays: Int? = null,
     val phone: String? = null,
