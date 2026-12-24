@@ -183,21 +183,16 @@ class MainActivity : FragmentActivity() {
                 if (!syncing && app.secureStore.isPaired) {
                     syncing = true
                     scope.launch {
-                        when (val r = app.repository.forceFullSync()) {
-                            is SyncResult.Success -> {
-                                lastSyncedAtMs = app.secureStore.lastSyncedAtMs
-                                assistantConfigured = app.secureStore.assistantConfigured
-                                syncStatus = "已拉取服务器汇率与账本（更新 ${r.updatedCount} 项，冲突 ${r.rejectedCount} 项）"
-                                ReminderScheduler.rescheduleAll(this@MainActivity)
-                                WidgetUpdater.refreshAll(this@MainActivity)
-                                snackbar.showSnackbar(syncStatus.orEmpty())
+                        val message = try {
+                            when (val r = app.repository.refreshFx()) {
+                                is SyncResult.Success -> "已从服务器同步汇率，历史记录共 " + r.updatedCount + " 天"
+                                is SyncResult.Error -> r.message
                             }
-                            is SyncResult.Error -> {
-                                syncStatus = r.message
-                                snackbar.showSnackbar(r.message)
-                            }
+                        } finally {
+                            syncing = false
                         }
-                        syncing = false
+                        syncStatus = message
+                        snackbar.showSnackbar(message)
                     }
                 }
             }

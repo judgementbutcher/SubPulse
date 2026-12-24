@@ -916,13 +916,58 @@ class SubPulseRepository(
         }
     }
 
-    /** Force a full pull from sequence 0 (used to backfill missing historical FX objects on upgraded clients). */
-    suspend fun forceFullSync(): SyncResult = withContext(Dispatchers.IO) {
+    /** Read FX with a separate cursor. Never advance the ledger cursor or submit queued edits. */
+    suspend fun refreshFx(): SyncResult = withContext(Dispatchers.IO) {
         syncMutex.withLock {
-            secureStore.cookieGen = null
-            secureStore.cookieSeq = 0L
-            syncLocked()
+            val base = secureStore.serverUrl ?: return@withLock SyncResult.Error("尚未配对服务器")
+            val token = secureStore.syncToken ?: return@withLock SyncResult.Error("缺少同步令牌")
+            if (secureStore.ledgerId == null) return@withLock SyncResult.Error("请先同步账本以完成注册")
+            runCatching { SyncResult.Success(pullFx(base, token), 0) }
+                .getOrElse { SyncResult.Error(it.message ?: "汇率同步失败") }
         }
+    }
+
+    private suspend fun pullFx(base: String, token: String): Int {
+        val request = SyncRequestDto(
+            reqId = UUID.randomUUID().toString(), installId = secureStore.installId,
+            ledgerId = secureStore.ledgerId, drEpoch = secureStore.drEpoch, ackedMid = secureStore.ackedMid,
+        )
+        return replaceFxHistory { cursor ->
+            check(secureStore.syncToken == token && secureStore.serverUrl == base) { "配对已变更" }
+            val page = postSync(base, token, request.copy(reqId = UUID.randomUUID().toString(), cookie = cursor))
+            check(secureStore.syncToken == token && secureStore.ledgerId == request.ledgerId &&
+                page.ledgerId == request.ledgerId && !page.ledgerMismatch && page.gone == null) { "请重新同步账本" }
+            page
+        }
+    }
+
+    internal suspend fun replaceFxHistory(fetch: (SyncCookieDto?) -> SyncResponseDto): Int {
+        var cursor: SyncCookieDto? = null
+        val history = linkedMapOf<String, Map<String, Double>>()
+        var pages = 0
+        while (pages++ < 100) {
+            val page = fetch(cursor)
+            val next = checkNotNull(page.cookie) { "缺少汇率分页信息" }
+            check(if (cursor == null) page.full else !page.full && next.gen == cursor.gen && next.seq > cursor.seq) {
+                "汇率分页已变更，请重试"
+            }
+            for (pair in page.objects) {
+                val key = pair.first().jsonPrimitive.content
+                if (!key.startsWith("fx/")) continue
+                val day = key.removePrefix("fx/")
+                val doc = pair[1]
+                val rates = if (doc is JsonNull) emptyMap() else parseFxRatesObject(doc.jsonObject)
+                if (rates.isEmpty()) history.remove(day) else history[day] = rates
+            }
+            cursor = next
+            if (!page.more) {
+                val entries = mutableListOf(KvEntity(KV_FX_HISTORY, json.encodeToString(fxHistorySerializer, history)))
+                page.fx?.let { entries.add(KvEntity(KV_FX, json.encodeToString(it))) }
+                dao.applySyncPage(false, emptyList(), emptyList(), emptyList(), emptyList(), entries, emptyList())
+                return history.size
+            }
+        }
+        error("汇率分页过多，已保留原有记录")
     }
 
     /** Full bidirectional sync (push queued offline mutations + paginated pull). */
@@ -935,6 +980,7 @@ class SubPulseRepository(
         val token = secureStore.syncToken ?: return SyncResult.Error("缺少同步令牌")
 
         return runCatching {
+            val upgrading = secureStore.cookieGen != null
             if (secureStore.ledgerId == null) {
                 val reg = postSync(
                     base, token,
@@ -950,16 +996,6 @@ class SubPulseRepository(
                 reg.cookie?.let {
                     secureStore.cookieGen = it.gen
                     secureStore.cookieSeq = it.seq
-                }
-            }
-
-            // One-time backfill for devices upgraded from v1.2.0/v1.2.1 whose cookie passed fx/* objects before doc.rates unwrapping existed
-            if (secureStore.ledgerId != null && getFxHistory().isEmpty() && secureStore.cookieGen != null) {
-                val repairKey = "fx_rates_unwrap_v1"
-                if (dao.getKv(repairKey) == null) {
-                    secureStore.cookieGen = null
-                    secureStore.cookieSeq = 0L
-                    dao.putKv(KvEntity(repairKey, "1"))
                 }
             }
 
@@ -1021,6 +1057,11 @@ class SubPulseRepository(
 
             if (!complete) return@runCatching SyncResult.Error("同步尚未完成，请继续同步")
 
+            val repairKey = "fx_rates_unwrap_v1"
+            if (dao.getKv(repairKey) == null) {
+                if (upgrading && getFxHistory().isEmpty()) pullFx(base, token)
+                dao.putKv(KvEntity(repairKey, "1"))
+            }
             secureStore.lastSyncedAtMs = System.currentTimeMillis()
             // Refresh hello capabilities opportunistically so assistant availability stays up to date
             fetchHello()

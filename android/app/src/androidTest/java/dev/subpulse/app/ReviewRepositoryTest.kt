@@ -82,6 +82,35 @@ class ReviewRepositoryTest {
         assertTrue(dao.pendingOutbox().isEmpty())
     }
 
+    @Test fun fxRefreshOnlyCommitsCompleteHistoryAndLeavesLedgerAlone() = runBlocking {
+        repo.addSubscriptionOffline(SubscriptionDto("offline", "Offline", start = "2026-01-01"))
+        val old = """{"2026-01-01":{"CNY":7.0}}"""
+        dao.putKv(KvEntity("fx_history", old))
+        val first = repo.json.decodeFromString<SyncResponseDto>("""{"full":true,"more":true,"cookie":{"gen":"g","seq":1},"objects":[["sub/offline",null],["fx/2026-02-01",{"rates":{"CNY":6.8}}]]}""")
+        val last = repo.json.decodeFromString<SyncResponseDto>("""{"cookie":{"gen":"g","seq":2},"objects":[["fx/2026-02-02",{"rates":{"CNY":6.7}}]]}""")
+        assertTrue(runCatching { repo.replaceFxHistory { if (it == null) first else error("offline") } }.isFailure)
+        assertEquals(old, dao.getKv("fx_history"))
+        assertEquals(2, repo.replaceFxHistory { if (it == null) first else last })
+        assertEquals(setOf("2026-02-01", "2026-02-02"), repo.getFxHistory().keys)
+        assertEquals("offline", repo.getAllSubscriptions().single().id)
+        assertTrue(dao.pendingOutbox().isNotEmpty())
+        dao.deleteKv("fx_history")
+    }
+
+    @Test fun publicWalletLogoNeverRetriesWithCredentials() = runBlocking {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        repeat(2) { server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(401)) }
+        server.start()
+        try {
+            val url = server.url("/logo.png").toString()
+            assertNull(dev.subpulse.app.ui.components.SubIconLoader.loadServerAsset(app, url, "https://paired.example"))
+            assertEquals(1, server.requestCount)
+            assertNull(server.takeRequest().getHeader("Authorization"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun reconnectDoesNotReusePendingMutationIds() = runBlocking {
         repo.addSubscriptionOffline(SubscriptionDto("a", "A", start = "2026-01-01"))
         app.secureStore.clearSyncState()
