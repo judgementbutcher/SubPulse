@@ -78,8 +78,8 @@ jobs:
           disable-animations: true
           script: |
             adb shell locksettings set-pin 1234
-            cd android && gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.subpulse.app.PermissionScannerActivityTest --no-daemon
-            cd android && gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.subpulse.app.PermissionScannerActivityTest --no-daemon
+            gradle -p android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.subpulse.app.PermissionScannerActivityTest --no-daemon
+            gradle -p android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=dev.subpulse.app.PermissionScannerActivityTest --no-daemon
 
       - name: Upload interaction reports
         if: always()

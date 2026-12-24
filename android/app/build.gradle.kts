@@ -74,6 +74,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    // Biometric 1.1 transitively brings Fragment 1.2, which rejects the modern
+    // ActivityResultRegistry request codes when asking for camera/gallery access.
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.navigation.compose)
 
     implementation(platform(libs.androidx.compose.bom))
