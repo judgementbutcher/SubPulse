@@ -20,8 +20,9 @@ SubPulse/
 ## 文档索引
 
 - [需求规格说明书](docs/REQUIREMENTS.md)：功能保留/裁剪边界、6 项增强需求、低占用约束与 Android 客户端设计目标
-- [开发路线图](docs/ROADMAP.md)：从 M0 基线初始化到 M4 双端发布与部署的分阶段里程碑
-- [架构说明（上游基线）](ARCHITECTURE.md) · [App 同步协议](docs/sync-api.md)
+- [开发路线图](docs/ROADMAP.md)：M0–M4 里程碑与完成状态
+- [自托管部署与迁移指南](docs/DEPLOY.md)：Cloudflare Workers / Docker 部署、无损备份迁移与 Android 扫码配对
+- [App Sync API v1 规格](docs/SYNC_API.md) · [Android 客户端说明](android/README.md) · [架构说明（上游基线）](ARCHITECTURE.md)
 
 ## 许可协议
 

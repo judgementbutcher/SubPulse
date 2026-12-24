@@ -30,6 +30,6 @@
 - [x] 隐私保护：BiometricPrompt 指纹/面容锁 + 切后台隐私遮罩
 - [x] 启用 R8/ProGuard 资源压缩与 JUnit 单元测试，GitHub Actions 构建通过：**Release APK 3.4 MB**（`app-release-unsigned.apk`）
 
-## M4：双端联调与部署发布
-- [ ] Web（CF Workers）+ Docker 镜像 + Android Release APK 全链路联调
-- [ ] 编写最终自托管部署文档（CF Workers / Docker 迁移指南）与 GitHub Actions 构建发布流
+## M4：双端联调与部署发布（已完成）
+- [x] Web（CF Workers）+ Docker 镜像 + Android Sync v1 协议全链路集成测试（见 `shared/m4-e2e.test.ts`）
+- [x] 编写最终自托管部署与 CF Workers ↔ Docker 迁移文档（`docs/DEPLOY.md`）与 GitHub Actions 构建/发布流（`ci.yml`、`android.yml`、`release.yml`）

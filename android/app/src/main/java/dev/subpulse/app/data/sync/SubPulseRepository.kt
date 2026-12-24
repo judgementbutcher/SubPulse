@@ -197,46 +197,62 @@ class SubPulseRepository(
 
     /**
      * Quick-confirm renewal from notification action or Detail screen.
-     * Records payment locally and advances `nextDue` for manual/keep-alive plans,
-     * enqueuing `record_payment@1` (and `update_subscription@1` when manual).
+     * - For manual-renewal / keep-alive plans: enqueues `change_plan@1` (`action="renew"`)
+     *   with all `PLAN_KEYS` frozen from the raw stored JSON so the backend atomically
+     *   records the payment and extends `nextDue`.
+     * - For auto-renew plans: enqueues `record_payment@1`.
      */
     suspend fun markRenewedOffline(subId: String, today: LocalDate = LocalDate.now()): SubscriptionDto? {
-        val current = getSubscriptionById(subId) ?: return null
+        val row = dao.getSubscription(subId) ?: return null
+        val rawObj = runCatching { json.parseToJsonElement(row.json).jsonObject }.getOrNull() ?: return null
+        val current = runCatching { json.decodeFromString<SubscriptionDto>(row.json) }.getOrNull() ?: return null
         val todayStr = BillingEngine.formatDate(today)
         val payDate = BillingEngine.nextDueDate(current, today) ?: today
         val payAmount = BillingEngine.priceAt(current, payDate)
         val newPayments = (current.payments ?: emptyList()) + PaymentDto(date = todayStr, amount = payAmount)
 
-        val payOp = buildJsonObject {
-            put("name", "record_payment@1")
-            put("target", "sub/$subId")
-            put("at", buildJsonObject { put("date", todayStr) })
-            put("args", buildJsonObject {
-                put("subscription", subId)
-                put("date", todayStr)
-                put("amount", payAmount)
-            })
-        }
-        enqueueOp(payOp)
-
         val updated = if (current.renewal == "manual" && current.cycle.unit != "lifetime") {
-            val baseDue = BillingEngine.parseDate(current.nextDue) ?: today
-            val nextDue = BillingEngine.formatDate(BillingEngine.nthCharge(baseDue, current.cycle, 1))
-            val updateOp = buildJsonObject {
-                put("name", "update_subscription@1")
+            val planKeys = listOf(
+                "price", "currency", "cycle", "billing", "start", "end",
+                "stop", "status", "priceHistory", "phases", "methodId", "region", "planned",
+            )
+            val renewOp = buildJsonObject {
+                put("name", "change_plan@1")
                 put("target", "sub/$subId")
                 put("at", buildJsonObject { put("date", todayStr) })
                 put("expect", buildJsonObject {
-                    put("nextDue", current.nextDue?.let { JsonPrimitive(it) } ?: JsonNull)
+                    for (k in planKeys) {
+                        put(k, rawObj[k] ?: JsonNull)
+                    }
                 })
                 put("args", buildJsonObject {
                     put("subscription", subId)
-                    put("set", buildJsonObject { put("next_due", nextDue) })
+                    put("action", "renew")
+                    put("at", todayStr)
+                    put("renew", buildJsonObject {
+                        put("price", payAmount)
+                        put("currency", current.currency)
+                        put("anchor", "due")
+                        put("renewal", "manual")
+                    })
                 })
             }
-            enqueueOp(updateOp)
+            enqueueOp(renewOp)
+            val baseDue = BillingEngine.parseDate(current.nextDue) ?: today
+            val nextDue = BillingEngine.formatDate(BillingEngine.nthCharge(baseDue, current.cycle, 1))
             current.copy(payments = newPayments, nextDue = nextDue, updatedAt = todayStr)
         } else {
+            val payOp = buildJsonObject {
+                put("name", "record_payment@1")
+                put("target", "sub/$subId")
+                put("at", buildJsonObject { put("date", todayStr) })
+                put("args", buildJsonObject {
+                    put("subscription", subId)
+                    put("date", todayStr)
+                    put("amount", payAmount)
+                })
+            }
+            enqueueOp(payOp)
             current.copy(payments = newPayments, updatedAt = todayStr)
         }
         dao.upsertSubscription(updated.toEntity())

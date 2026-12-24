@@ -72,7 +72,7 @@ All operations use `@1` suffix (`protocol: 1`). Maximum `300` mutations per `POS
 
 1. **Bootstrap**: Call `POST /api/sync/v1/sync` with `{ protocol: 1, installId, register: true }` to bind `ledgerId`, `drEpoch`, and initial `cookie`, then paginate `objects` until `hasMore === false`.
 2. **Offline Edits**: Queue mutations locally in Room with monotonically increasing `mid` (`1, 2, 3...`).
-   - Quick-confirm manual renewal / keep-alive from notification or widget: enqueue `change_plan@1` (for manual renewal advancing `nextDue`) or `record_payment@1` (for recording actual payment).
+   - Quick-confirm manual renewal / keep-alive from notification or widget: enqueue `change_plan@1` with `args: { subscription, action: "renew", at: "YYYY-MM-DD", renew: { price, currency, anchor: "due", renewal: "manual" } }` and all 13 `PLAN_KEYS` frozen in `expect`; for auto-renew subscriptions, enqueue `record_payment@1`.
    - Toggle `planToDrop` or update `remindSchedule` / `datacenter`: enqueue `patch@1` with `{ from, to }` guard.
 3. **Reconnect Push & Pull**: Send queued `mutations` with `ackedMid` and current `cookie`.
    - Server executes mutations atomically with optimistic CAS retry; already-applied `mid`s are skipped idempotently.
