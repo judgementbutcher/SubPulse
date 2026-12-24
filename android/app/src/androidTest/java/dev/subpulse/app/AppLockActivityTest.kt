@@ -18,16 +18,21 @@ class AppLockActivityTest {
         // The CI emulator has a test screen-lock PIN (1234), with no enrolled biometrics.
         val app = ApplicationProvider.getApplicationContext<SubPulseApp>()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val pinEntry = By.res(Pattern.compile(".*:id/(pinEntry|password_entry)"))
+        val pinEntry = By.res(Pattern.compile(".*:id/(pinEntry|password_entry|lockPassword)"))
         app.secureStore.biometricLockEnabled = true
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
                 assertTrue("System unlock must open without tapping an app button", device.wait(Until.hasObject(pinEntry), 10_000))
                 device.pressBack()
+                device.waitForIdle()
+                // On Android 10 the first Back dismisses the credential keyboard.
+                if (device.hasObject(pinEntry)) device.pressBack()
                 assertTrue("Cancellation must keep the ledger locked", device.wait(Until.hasObject(By.text("SubPulse 已锁定")), 5_000))
                 device.findObject(By.text("生物识别解锁")).click()
                 assertTrue("Manual retry must reopen system unlock", device.wait(Until.hasObject(pinEntry), 5_000))
                 device.pressBack()
+                device.waitForIdle()
+                if (device.hasObject(pinEntry)) device.pressBack()
             }
         } finally {
             app.secureStore.biometricLockEnabled = false

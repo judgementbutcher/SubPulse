@@ -23,6 +23,20 @@ class ScannerActivityTest {
     @get:Rule(order = 0) val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun pairingButtonOpensScannerAndBackReturnsToSettings() {
+        compose.onNodeWithText("去连接服务器").performClick()
+        compose.onNodeWithText("扫码配对").performClick()
+        compose.onNodeWithText("扫码配对").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(Lifecycle.State.RESUMED, compose.activity.lifecycle.currentState)
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        compose.onNodeWithText("手动配对码").assertIsDisplayed()
+        compose.onNodeWithText("扫码配对").performClick()
+        compose.onNodeWithText("扫码配对").assertIsDisplayed()
+        compose.runOnIdle { assertFalse(compose.activity.isFinishing) }
+    }
+
     @Test fun deniedPermissionStaysInScannerAndDoesNotLaunchAnotherRequest() {
         var requests = 0
         var galleries = 0
