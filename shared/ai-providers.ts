@@ -493,7 +493,7 @@ export function providerRequestHeaders(
   const value = sid.startsWith('ses_') ? sid : `ses_${sid}`;
   return {
     'x-opencode-session': value,
-    'user-agent': 'calends/1.0',
+    'user-agent': 'subpulse/1.0',
   };
 }
 

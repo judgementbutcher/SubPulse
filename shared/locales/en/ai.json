@@ -84,7 +84,7 @@
   "promptLabel": "Prompt",
   "copyConfigOnly": "Copy config only",
   "configCopied": "Config copied",
-  "agentPrompt": "Connect my SubPulse subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's set up, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
+  "agentPrompt": "Connect my SubPulse subscription ledger to you as an MCP server named \"subpulse\". {where}\n\n{code}\n\nOnce it's set up, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
   "col": {
     "name": "Name",
     "created": "Created",
@@ -133,15 +133,15 @@
       "invalidTarget": "The requested MCP server address does not match this SubPulse instance."
     }
   },
-  "agentPromptOAuth": "Connect my SubPulse subscription ledger to you as an MCP server named \"calends\". {where}\n\n{code}\n\nOnce it's added, remind me to finish authorizing: {auth}\n\nAfter that, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
+  "agentPromptOAuth": "Connect my SubPulse subscription ledger to you as an MCP server named \"subpulse\". {where}\n\n{code}\n\nOnce it's added, remind me to finish authorizing: {auth}\n\nAfter that, call the {verify} tool to check it works, then tell me how many active subscriptions I have.",
   "auth": {
-    "claudeCode": "In Claude Code, type /mcp, pick calends and sign in. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "claudeCode": "In Claude Code, type /mcp, pick subpulse and sign in. When the SubPulse authorization page opens in your browser, click Authorize.",
     "codex": "The second command opens your browser. When the SubPulse authorization page opens in your browser, click Authorize.",
-    "cursor": "In Cursor Settings, find calends in the MCP list and click its sign-in button. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "cursor": "In Cursor Settings, find subpulse in the MCP list and click its sign-in button. When the SubPulse authorization page opens in your browser, click Authorize.",
     "claude": "Click Connect. The connector works on web, desktop and mobile. When the SubPulse authorization page opens in your browser, click Authorize.",
     "chatgpt": "Choose OAuth for authentication and click Create. When the SubPulse authorization page opens in your browser, click Authorize.",
-    "gemini": "In Gemini CLI, type /mcp auth calends. When the SubPulse authorization page opens in your browser, click Authorize.",
-    "antigravity": "After saving, sign in to calends from the MCP list in Antigravity. When the SubPulse authorization page opens in your browser, click Authorize."
+    "gemini": "In Gemini CLI, type /mcp auth subpulse. When the SubPulse authorization page opens in your browser, click Authorize.",
+    "antigravity": "After saving, sign in to subpulse from the MCP list in Antigravity. When the SubPulse authorization page opens in your browser, click Authorize."
   },
   "method": {
     "label": "Connection method",

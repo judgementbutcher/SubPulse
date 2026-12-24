@@ -537,7 +537,7 @@
     "copied": "Command copied",
     "guide": "Upgrade guide",
     "notes": "Release notes",
-    "howCloudflare": "Upgrade from your repository: merge the new release and push, and it redeploys automatically. If you deploy from source, run the deploy command again.",
+    "howCloudflare": "Upgrade your Cloudflare deployment: push the latest SubPulse release to your connected repository branch to redeploy automatically, or run npm run deploy again from source.",
     "howNode": "Upgrade on your server: pull the new image or release, then restart.",
     "howInstaller": "Upgrade on your server: run this command again.",
     "howOther": "Upgrade where SubPulse is deployed; it can't update itself from here.",

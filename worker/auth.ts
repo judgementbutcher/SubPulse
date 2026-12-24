@@ -328,7 +328,7 @@ export function sameOrigin(req: Request): boolean {
 
 // ---------- Passkey ----------
 
-const RP_NAME = 'Calends';
+const RP_NAME = 'SubPulse';
 /**
  * RP 是站点自己的域名，优先取 SITE_URL：Docker 里 wrangler 只走 http，HTTPS 反代后 req.url 的协议对不上浏览器。
  * 本地开发时 wrangler 会把 URL 改写成线上域名，只好以浏览器的 Origin 为准。

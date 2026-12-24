@@ -1,5 +1,4 @@
-// 匿名使用统计：本机按天累计打开次数、各页面打开次数、助手消息数和 MCP 调用数，
-// 定时任务每小时把已经过完的日子（UTC）发给 telemetry.calends.date，每天一条，发出后删掉本地计数。
+// 匿名使用统计：SubPulse 已移除上游统计上报地址，forcedOff 恒为 true，不会累计或向任何第三方服务器发送数据。
 // 存在 kv 的独立键里：不进完整备份、不推进 kv.rev，也不经 AI / MCP 工具。
 // 设置页可关（关闭时清掉未发的计数）；CALENDS_TELEMETRY=0、DO_NOT_TRACK=1 强制关闭；本地开发（DEV_BYPASS_AUTH）从不发送。
 import pkg from '../package.json' with { type: 'json' };
@@ -109,8 +108,7 @@ async function removeKeys(env: Env, keys: string[]): Promise<void> {
 export async function reportTelemetry(env: Env, now = Date.now(), fetcher: typeof fetch = fetch): Promise<void> {
   if (env.DEV_BYPASS_AUTH === '1') return;
   const state = await readState(env);
-  // 关闭的瞬间并发写进来的计数也清掉，免得重新打开后被发出去
-  if (forcedOff(env) || !state.enabled) {
+  if (!TELEMETRY_ENDPOINT || forcedOff(env) || !state.enabled) {
     await env.DB.prepare('DELETE FROM kv WHERE key = ?1').bind(COUNTS_KEY).run();
     return;
   }
@@ -156,7 +154,7 @@ export async function reportTelemetry(env: Env, now = Date.now(), fetcher: typeo
   try {
     const res = await fetcher(TELEMETRY_ENDPOINT, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'user-agent': `Calends/${pkg.version}` },
+      headers: { 'content-type': 'application/json', 'user-agent': `SubPulse/${pkg.version}` },
       body: JSON.stringify({
         app: TELEMETRY_APP,
         installId,

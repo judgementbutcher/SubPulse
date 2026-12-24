@@ -225,13 +225,13 @@ test('Issue #46：OpenCode Go 端点识别、会话头构造与错误判定', ()
 
   assert.deepEqual(providerRequestHeaders('https://opencode.ai/zen/go/v1', { sessionId: 'chat42' }), {
     'x-opencode-session': 'ses_chat42',
-    'user-agent': 'calends/1.0',
+    'user-agent': 'subpulse/1.0',
   });
   assert.equal(providerRequestHeaders('https://opencode.ai/zen/go/v1', { sessionId: 'ses_already' })?.['x-opencode-session'], 'ses_already');
   assert.equal(providerRequestHeaders('https://api.openai.com/v1', { sessionId: 'chat42' }), undefined);
   assert.deepEqual(providerRequestHeaders('https://relay.example.com/v1', { sessionId: 'chat42', forceOpenCodeSession: true }), {
     'x-opencode-session': 'ses_chat42',
-    'user-agent': 'calends/1.0',
+    'user-agent': 'subpulse/1.0',
   });
 
   assert.equal(isMissingOpenCodeSessionError({ statusCode: 400, message: 'Request is missing x-opencode-session' }), true);
@@ -254,7 +254,7 @@ test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反
       return res();
     };
 
-  // 1) 直连 opencode.ai/zen/go/v1：首次请求即带 x-opencode-session 和 calends/1.0
+  // 1) 直连 opencode.ai/zen/go/v1：首次请求即带 x-opencode-session 和 subpulse/1.0
   const direct = await streamTurn(
     { provider: 'custom-openai', baseUrl: 'https://opencode.ai/zen/go/v1', apiKey: 'sk-go', model: 'deepseek-v4.1-flash' },
     'sys',
@@ -270,7 +270,7 @@ test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反
   assert.equal(direct.openCodeSession, true);
   assert.equal(seen.length, 1);
   assert.equal(seen[0].session, 'ses_conv99');
-  assert.match(seen[0].ua ?? '', /^calends\/1\.0/);
+  assert.match(seen[0].ua ?? '', /^subpulse\/1\.0/);
 
   // 2) 普通第三方 OpenAI 兼容端点：不发送 x-opencode-session
   seen.length = 0;
@@ -287,7 +287,7 @@ test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反
   );
   assert.equal(seen.length, 1);
   assert.equal(seen[0].session, null);
-  assert.doesNotMatch(seen[0].ua ?? '', /^calends\/1\.0/);
+  assert.doesNotMatch(seen[0].ua ?? '', /^subpulse\/1\.0/);
 
   // 3) 隐藏域名的反代转发到 OpenCode Go：首次 400 报缺少 x-opencode-session 时自动补头重试一次并成功
   seen.length = 0;
@@ -308,7 +308,7 @@ test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反
   assert.equal(seen.length, 2);
   assert.equal(seen[0].session, null);
   assert.equal(seen[1].session, 'ses_conv77');
-  assert.match(seen[1].ua ?? '', /^calends\/1\.0/);
+  assert.match(seen[1].ua ?? '', /^subpulse\/1\.0/);
 
   // 3b) 已记住 forceOpenCode 时后续轮次一次成功，不重复触发 400
   seen.length = 0;
@@ -403,9 +403,9 @@ test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反
   assert.equal(seen.length, 2);
   assert.equal(seen[0].session, null);
   assert.match(seen[1].session ?? '', /^ses_[a-f0-9]+$/);
-  assert.match(seen[1].ua ?? '', /^calends\/1\.0/);
+  assert.match(seen[1].ua ?? '', /^subpulse\/1\.0/);
 
-  // 4) probeProviderModel：直连带头与 calends/1.0 UA、反代缺头时自动补头重试
+  // 4) probeProviderModel：直连带头与 subpulse/1.0 UA、反代缺头时自动补头重试
   seen.length = 0;
   const pDirect = await probeProviderModel(
     { provider: 'custom-openai', baseUrl: 'https://opencode.ai/zen/go/v1', apiKey: 'sk-go', model: 'deepseek-v4.1-flash' },
@@ -414,7 +414,7 @@ test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反
   assert.equal(pDirect.ok, true);
   assert.equal(seen.length, 1);
   assert.match(seen[0].session ?? '', /^ses_[a-f0-9]+$/);
-  assert.match(seen[0].ua ?? '', /^calends\/1\.0/);
+  assert.match(seen[0].ua ?? '', /^subpulse\/1\.0/);
 
   seen.length = 0;
   calls = 0;
@@ -426,5 +426,5 @@ test('Issue #46：streamTurn 与 probeProviderModel 为 OpenCode Go 直连和反
   assert.equal(seen.length, 2);
   assert.equal(seen[0].session, null);
   assert.match(seen[1].session ?? '', /^ses_[a-f0-9]+$/);
-  assert.match(seen[1].ua ?? '', /^calends\/1\.0/);
+  assert.match(seen[1].ua ?? '', /^subpulse\/1\.0/);
 });

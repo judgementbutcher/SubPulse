@@ -2399,10 +2399,10 @@ test('The device connection group precedes General and respects deployment, dock
     React,
     (key) => key,
     () => null,
-    () => 'https://calends.date/en/apps/',
+    () => 'https://github.com/judgementbutcher/SubPulse/releases',
   );
   const html = renderToStaticMarkup(React.createElement(Link));
-  assert.ok(html.includes('href="https://calends.date/en/apps/"'));
+  assert.ok(html.includes('href="https://github.com/judgementbutcher/SubPulse/releases"'));
   assert.doesNotMatch(mobileSrc, /testflight/i, 'the entry links to the website download page, not TestFlight');
   assert.ok(html.includes('rel="noopener noreferrer"'));
   assert.doesNotMatch(mobileSrc, /AppShowcaseVisual|app-hero/);

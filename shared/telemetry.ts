@@ -1,8 +1,8 @@
-// 匿名使用统计的口径：浏览器和服务端共用。只有按天累计的次数，没有账本内容。
-// 上报协议见 https://telemetry.calends.date（POST /v1/events）。
+// 匿名使用统计口径：SubPulse 已彻底移除对上游 telemetry.calends.date 的任何上报请求。
+// 保留常量与校验函数签名以兼容既有路由与数据库，默认且强制关闭（forcedOff = true），不向任何第三方发送数据。
 
-export const TELEMETRY_ENDPOINT = 'https://telemetry.calends.date/v1/events';
-export const TELEMETRY_APP = 'calends';
+export const TELEMETRY_ENDPOINT = '';
+export const TELEMETRY_APP = 'subpulse';
 
 /** 统计打开次数的页面；子路由归到所属页面（cat/* → list，family/people → family，settings/public → settings） */
 export const TELEMETRY_PAGES = ['overview', 'calendar', 'list', 'wallet', 'family', 'behalf', 'connect', 'assistant', 'report', 'settings'] as const;
@@ -18,7 +18,7 @@ export const BROWSER_COUNTS: ReadonlySet<string> = new Set(['opens', ...TELEMETR
 /** 服务端自己累计的计数 */
 export const SERVER_COUNTS: ReadonlySet<string> = new Set(['assistant.messages', 'mcp.calls']);
 
-/** 单次上报里每项最多计多少次：页面在后台挂一整天也到不了，超出的算异常请求 */
+/** 单次上报里每项最多计多少次 */
 const MAX_PER_FLUSH = 1000;
 
 /** 只留白名单里的正整数计数；其余丢掉 */
@@ -31,11 +31,7 @@ export function cleanCounts(v: unknown): Record<string, number> {
   return out;
 }
 
-// wrangler vars 可以写成数字或布尔（"DO_NOT_TRACK": 1），先转成字符串再判断
-const truthy = (v: unknown) => /^(1|true|yes|on)$/i.test(String(v ?? '').trim());
-const falsy = (v: unknown) => /^(0|false|no|off)$/i.test(String(v ?? '').trim());
-
-/** 部署时用环境变量关掉：CALENDS_TELEMETRY=0 或通用的 DO_NOT_TRACK=1。关掉后设置页的开关也打不开 */
-export function telemetryForcedOff(env: { CALENDS_TELEMETRY?: unknown; DO_NOT_TRACK?: unknown }): boolean {
-  return falsy(env.CALENDS_TELEMETRY) || truthy(env.DO_NOT_TRACK);
+/** SubPulse 未配置自有统计端点，始终关闭匿名上报，避免向任何第三方项目发送数据。 */
+export function telemetryForcedOff(_env: { CALENDS_TELEMETRY?: unknown; DO_NOT_TRACK?: unknown }): boolean {
+  return true;
 }

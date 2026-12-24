@@ -110,7 +110,7 @@ test('Worker 注册选项按当前域名命名账号，登录前不可读取设�
       assert.equal(res.status, 200);
       const { options } = await res.json();
       assert.equal(options.user.name, 'owner@ledger.example.test');
-      assert.equal(options.user.displayName, `${displayName.trim() || 'Calends'} · ledger.example.test`);
+      assert.equal(options.user.displayName, `${displayName.trim() || 'SubPulse'} · ledger.example.test`);
       assert.equal(options.rp.id, 'ledger.example.test');
       assert.equal(options.authenticatorSelection.residentKey, 'required');
       assert.equal(options.authenticatorSelection.userVerification, 'preferred');
@@ -119,7 +119,7 @@ test('Worker 注册选项按当前域名命名账号，登录前不可读取设�
     const { options } = await (await f.request('/api/auth/passkey/register/options', undefined, undefined, 'http://localhost:5173')).json();
     assert.equal(options.rp.id, 'localhost');
     assert.equal(options.user.name, 'owner@localhost');
-    assert.equal(options.user.displayName, 'Calends · localhost');
+    assert.equal(options.user.displayName, 'SubPulse · localhost');
   } finally {
     f.db.close();
   }

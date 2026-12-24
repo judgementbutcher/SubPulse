@@ -167,9 +167,13 @@ test('更新器安全边界：dotenv 解析、防符号链接收件箱与分层�
   }
 });
 
-test('内置发布公钥有效，Docker 容器启动引导与分层备份严格隔离 updater/', () => {
-  assert.ok(RELEASE_PUBLIC_KEY_PEM.includes('BEGIN PUBLIC KEY'));
-  assert.equal(createPublicKey(RELEASE_PUBLIC_KEY_PEM).asymmetricKeyType, 'ed25519');
+test('内置发布公钥保持 fail-closed（未配置或合法 Ed25519 公钥），Docker 容器启动引导与分层备份严格隔离 updater/', () => {
+  if (RELEASE_PUBLIC_KEY_PEM.trim()) {
+    assert.ok(RELEASE_PUBLIC_KEY_PEM.includes('BEGIN PUBLIC KEY'));
+    assert.equal(createPublicKey(RELEASE_PUBLIC_KEY_PEM).asymmetricKeyType, 'ed25519');
+  } else {
+    assert.equal(RELEASE_PUBLIC_KEY_PEM, '');
+  }
 
   const work = mkdtempSync(join(tmpdir(), 'calends-container-boot-'));
   try {

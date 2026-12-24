@@ -82,7 +82,7 @@
   "promptLabel": "提示词",
   "copyConfigOnly": "只复制配置",
   "configCopied": "配置已复制",
-  "agentPrompt": "请把我的 SubPulse 订阅账本接入为你的 MCP 服务器，名称叫 calends。{where}\n\n{code}\n\n配置好后调用 {verify} 工具验证一下，再告诉我现在有几个在用的订阅。",
+  "agentPrompt": "请把我的 SubPulse 订阅账本接入为你的 MCP 服务器，名称叫 subpulse。{where}\n\n{code}\n\n配置好后调用 {verify} 工具验证一下，再告诉我现在有几个在用的订阅。",
   "col": {
     "name": "名称",
     "created": "创建",
@@ -131,15 +131,15 @@
       "invalidTarget": "请求的 MCP 服务地址与当前 SubPulse 实例不匹配。"
     }
   },
-  "agentPromptOAuth": "请把我的 SubPulse 订阅账本接入为你的 MCP 服务器，名称叫 calends。{where}\n\n{code}\n\n添加好后提醒我完成授权：{auth}\n\n授权后调用 {verify} 工具验证一下，再告诉我现在有几个在用的订阅。",
+  "agentPromptOAuth": "请把我的 SubPulse 订阅账本接入为你的 MCP 服务器，名称叫 subpulse。{where}\n\n{code}\n\n添加好后提醒我完成授权：{auth}\n\n授权后调用 {verify} 工具验证一下，再告诉我现在有几个在用的订阅。",
   "auth": {
-    "claudeCode": "在 Claude Code 里输入 /mcp，选择 calends 并登录。浏览器打开 SubPulse 授权页后，点「允许接入」。",
+    "claudeCode": "在 Claude Code 里输入 /mcp，选择 subpulse 并登录。浏览器打开 SubPulse 授权页后，点「允许接入」。",
     "codex": "第二行命令会打开浏览器。浏览器打开 SubPulse 授权页后，点「允许接入」。",
-    "cursor": "在 Cursor 设置的 MCP 列表里，点 calends 旁的登录按钮。浏览器打开 SubPulse 授权页后，点「允许接入」。",
+    "cursor": "在 Cursor 设置的 MCP 列表里，点 subpulse 旁的登录按钮。浏览器打开 SubPulse 授权页后，点「允许接入」。",
     "claude": "点「连接」。网页、桌面和手机端共用这个连接器。浏览器打开 SubPulse 授权页后，点「允许接入」。",
     "chatgpt": "认证方式选 OAuth，点「创建」。浏览器打开 SubPulse 授权页后，点「允许接入」。",
-    "gemini": "在 Gemini CLI 里输入 /mcp auth calends。浏览器打开 SubPulse 授权页后，点「允许接入」。",
-    "antigravity": "保存后在 Antigravity 的 MCP 列表里登录 calends。浏览器打开 SubPulse 授权页后，点「允许接入」。"
+    "gemini": "在 Gemini CLI 里输入 /mcp auth subpulse。浏览器打开 SubPulse 授权页后，点「允许接入」。",
+    "antigravity": "保存后在 Antigravity 的 MCP 列表里登录 subpulse。浏览器打开 SubPulse 授权页后，点「允许接入」。"
   },
   "method": {
     "label": "授权方式",

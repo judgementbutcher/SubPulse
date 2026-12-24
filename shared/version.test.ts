@@ -68,7 +68,7 @@ test('GitHub release 解析：只认本仓库的正式版发布页', () => {
 });
 
 const BODY_145 = [
-  'Calends 1.45.0 checks for updates more promptly when you return to the app or open **Settings**.',
+  'SubPulse 1.45.0 checks for updates more promptly when you return to the app or open **Settings**.',
   '',
   '## Highlights',
   '',
@@ -76,7 +76,7 @@ const BODY_145 = [
   '',
   '## Fixes',
   '',
-  '- Fixed update status remaining “up to date” for the whole day. Fixes [#21](https://github.com/imetn/calends/issues/21).',
+  '- Fixed update status remaining “up to date” for the whole day. Fixes [#21](https://github.com/judgementbutcher/SubPulse/issues/21).',
   '',
   '## Upgrading',
   '',
@@ -87,7 +87,7 @@ const BODY_145 = [
   'Multi-architecture images for linux/amd64 and linux/arm64:',
   '',
   '```bash',
-  'docker pull xizozhe/calends:1.45.0',
+  'docker pull ghcr.io/judgementbutcher/subpulse:1.45.0',
   '```',
   '',
   '`1.45` follows this release series; `latest` follows main.',
@@ -95,7 +95,7 @@ const BODY_145 = [
 
 test('更新内容摘录：按小节取纯文本，去掉镜像小节、代码块和链接地址', () => {
   assert.deepEqual(releaseNotes(BODY_145), [
-    { kind: 'p', text: 'Calends 1.45.0 checks for updates more promptly when you return to the app or open Settings.' },
+    { kind: 'p', text: 'SubPulse 1.45.0 checks for updates more promptly when you return to the app or open Settings.' },
     { kind: 'h', text: 'Highlights' },
     { kind: 'li', text: 'Automatic checks now run at most hourly and resume when the page returns to the foreground.' },
     { kind: 'h', text: 'Fixes' },

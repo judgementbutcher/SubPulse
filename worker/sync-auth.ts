@@ -77,7 +77,7 @@ export async function createSyncToken(env: Env, name: string, claim?: TokenClaim
   const token = `${SYNC_TOKEN_PREFIX}${randomToken(24)}`;
   const item: SyncToken = {
     id: randomToken(6),
-    name: name.trim().slice(0, 40) || 'Calends App',
+    name: name.trim().slice(0, 40) || 'SubPulse App',
     hash: await sha256(token),
     prefix: token.slice(0, SYNC_TOKEN_PREFIX.length + 4),
     createdAt: new Date().toISOString(),
