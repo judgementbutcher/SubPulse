@@ -466,6 +466,7 @@ fun SubscriptionEditorSheet(
     defaultCurrency: String,
     defaultMethodId: String?,
     assistantConfigured: Boolean = false,
+    timezone: String = "UTC",
     onDismiss: () -> Unit,
     onOpenAssistant: () -> Unit = {},
     onSave: (previous: SubscriptionDto?, updated: SubscriptionDto) -> Unit,
@@ -474,7 +475,8 @@ fun SubscriptionEditorSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEdit = initial != null
 
-    val initialPhase = remember(initial) { initial?.let { BillingEngine.currentPhase(it, LocalDate.now()) } }
+    val editorToday = BillingEngine.todayIn(timezone)
+    val initialPhase = remember(initial, editorToday) { initial?.let { BillingEngine.currentPhase(it, editorToday) } }
     var template by remember { mutableStateOf(BillingEngine.Template.REGULAR) }
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var iconText by remember { mutableStateOf(initial?.icon.orEmpty()) }
@@ -487,7 +489,7 @@ fun SubscriptionEditorSheet(
     var cycle by remember { mutableStateOf(initialPhase?.cycle ?: CycleDto("month", 1)) }
     var billing by remember { mutableStateOf(initialPhase?.billing ?: "prepaid") }
     var manual by remember { mutableStateOf(initialPhase?.renewal == "manual") }
-    var startDate by remember { mutableStateOf(initial?.start ?: BillingEngine.formatDate(LocalDate.now())) }
+    var startDate by remember { mutableStateOf(initial?.start ?: BillingEngine.formatDate(editorToday)) }
     var nextDueText by remember { mutableStateOf(initialPhase?.nextDue.orEmpty()) }
     var methodId by remember { mutableStateOf(initialPhase?.methodId ?: if (isEdit) null else defaultMethodId) }
     var hasIntro by remember { mutableStateOf(initialPhase?.intro != null) }
@@ -1094,7 +1096,7 @@ fun SubscriptionEditorSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = sp.pillBg, contentColor = sp.pillText),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                     onClick = {
-                        val today = LocalDate.now()
+                        val today = BillingEngine.todayIn(timezone)
                         val validStart = BillingEngine.parseDate(startDate)?.let { BillingEngine.formatDate(it) }
                             ?: BillingEngine.formatDate(today)
                         val startLd = BillingEngine.parseDate(validStart) ?: today

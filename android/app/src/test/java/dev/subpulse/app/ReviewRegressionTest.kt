@@ -49,6 +49,16 @@ class ReviewRegressionTest {
         } finally { server.shutdown() }
     }
 
+    @Test fun terminalServerErrorIsNotOverwrittenByAnEofMessage() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("data: {\"type\":\"error\",\"message\":\"provider unavailable\"}\n\n"))
+        server.start()
+        try {
+            val events = withTimeout(5000) { AssistantClient().streamChat(server.url("/").toString(), "fixture", emptyList(), "hello", emptyList(), "thread").toList() }
+            assertEquals("provider unavailable", (events.single() as AssistantStreamEvent.Error).message)
+        } finally { server.shutdown() }
+    }
+
     @Test fun oversizedResponseStopsAtTheLimitBeforeAllocatingTheWholeBody() {
         var read = 0
         val input = object : InputStream() {

@@ -257,6 +257,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                             )
                         }
                         "error" -> {
+                            completed = true
                             publish(
                                 AssistantStreamEvent.Error(
                                     message = ev["message"]?.jsonPrimitive?.contentOrNull ?: "助手出错",
@@ -273,6 +274,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                             publish(AssistantStreamEvent.Done(added, aborted))
                         }
                     }
+                    if (completed) break
                 }
                 if (!completed && !call.isCanceled()) publish(AssistantStreamEvent.Error("连接中断，回复未完成"))
                     }

@@ -655,6 +655,7 @@ class MainActivity : FragmentActivity() {
 
                         if (showEditor) {
                             SubscriptionEditorSheet(
+                                timezone = settings.timezone,
                                 initial = editingSub,
                                 allSubs = subs,
                                 methods = methods,
