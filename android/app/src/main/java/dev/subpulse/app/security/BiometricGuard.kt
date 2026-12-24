@@ -18,7 +18,7 @@ object BiometricGuard {
         title: String = "解锁 SubPulse",
         subtitle: String = "请验证身份以查看订阅账本",
         onSuccess: () -> Unit,
-        onError: (String) -> Unit,
+        onError: (errorCode: Int, message: String) -> Unit,
     ) {
         val executor = ContextCompat.getMainExecutor(activity)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
@@ -29,7 +29,7 @@ object BiometricGuard {
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
-                onError(errString.toString())
+                onError(errorCode, errString.toString())
             }
         }
         val promptInfo = BiometricPrompt.PromptInfo.Builder()

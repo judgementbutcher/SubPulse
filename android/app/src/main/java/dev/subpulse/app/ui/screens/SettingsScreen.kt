@@ -182,26 +182,30 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                PrimaryPillButton(
-                                    text = "扫码配对",
-                                    leadingIcon = Icons.Rounded.QrCodeScanner,
-                                    onClick = onScanQr,
-                                    modifier = Modifier.weight(1f),
-                                )
+                            PrimaryPillButton(
+                                text = "扫码配对",
+                                leadingIcon = Icons.Rounded.QrCodeScanner,
+                                onClick = onScanQr,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
                                     onClick = { connectMode = if (connectMode == "code") "none" else "code" },
                                     shape = RoundedCornerShape(999.dp),
-                                    modifier = Modifier.height(44.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(42.dp),
                                 ) {
-                                    Text("配对码")
+                                    Text("手动配对码", maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = { connectMode = if (connectMode == "token") "none" else "token" },
                                     shape = RoundedCornerShape(999.dp),
-                                    modifier = Modifier.height(44.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(42.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Key, contentDescription = "令牌", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("手动令牌", maxLines = 1, softWrap = false)
                                 }
                             }
 

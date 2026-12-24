@@ -1,12 +1,18 @@
 package dev.subpulse.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -42,10 +49,11 @@ import dev.subpulse.app.reminder.ReminderScheduler
 import dev.subpulse.app.security.BiometricGuard
 import dev.subpulse.app.ui.components.LocalServerUrl
 import dev.subpulse.app.ui.components.NavRoute
-import dev.subpulse.app.ui.components.QrScannerDialog
+import dev.subpulse.app.ui.components.QrScannerOverlay
 import dev.subpulse.app.ui.components.SearchPaletteDialog
 import dev.subpulse.app.ui.components.SubPulseSidebarContent
 import dev.subpulse.app.ui.components.UpdateDialog
+import dev.subpulse.app.ui.components.decodeQrFromUri
 import dev.subpulse.app.ui.screens.CalendarScreen
 import dev.subpulse.app.ui.screens.FamilyScreen
 import dev.subpulse.app.ui.screens.OverviewScreen
@@ -60,14 +68,22 @@ import dev.subpulse.app.ui.theme.SubPulseTheme
 import dev.subpulse.app.update.AppUpdateInfo
 import dev.subpulse.app.update.AppUpdater
 import dev.subpulse.app.widget.WidgetUpdater
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
     private var pendingDeepLink by mutableStateOf<String?>(null)
     private var pendingSubId by mutableStateOf<String?>(null)
     private var locked by mutableStateOf(false)
     private var lockCycle by mutableIntStateOf(0)
+    private var windowHasFocus by mutableStateOf(false)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        windowHasFocus = hasFocus
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +123,11 @@ class MainActivity : FragmentActivity() {
             var detailSubId by remember { mutableStateOf<String?>(null) }
             var showSearch by remember { mutableStateOf(false) }
             var showQr by remember { mutableStateOf(false) }
+            var hasCameraPerm by remember {
+                mutableStateOf(
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+                )
+            }
 
             var isResumed by remember { mutableStateOf(false) }
             var promptedLockCycle by remember { mutableIntStateOf(-1) }
@@ -116,107 +137,6 @@ class MainActivity : FragmentActivity() {
             val snackbar = remember { SnackbarHostState() }
             val pendingCount = outbox.count { it.status == "pending" }
             val detailSub = detailSubId?.let { id -> subs.find { it.id == id } }
-
-            // Track Activity ON_RESUME / ON_PAUSE so biometric prompt fires ONLY when window is active & focused
-            DisposableEffect(lifecycleOwner) {
-                val observer = LifecycleEventObserver { _, event ->
-                    when (event) {
-                        Lifecycle.Event.ON_RESUME -> isResumed = true
-                        Lifecycle.Event.ON_PAUSE -> isResumed = false
-                        else -> Unit
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-            }
-
-            // Dynamic status/navigation bar icon colors matching light/dark theme!
-            val systemDark = isSystemInDarkTheme()
-            val effectiveDark = when (themeMode) {
-                "dark" -> true
-                "light" -> false
-                else -> systemDark
-            }
-            LaunchedEffect(effectiveDark) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (effectiveDark) {
-                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                    },
-                    navigationBarStyle = if (effectiveDark) {
-                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                    },
-                )
-            }
-
-            val triggerBiometric: () -> Unit = {
-                if (!promptInFlight) {
-                    if (BiometricGuard.canAuthenticate(this@MainActivity)) {
-                        promptInFlight = true
-                        BiometricGuard.prompt(
-                            activity = this@MainActivity,
-                            onSuccess = {
-                                promptInFlight = false
-                                locked = false
-                            },
-                            onError = {
-                                promptInFlight = false
-                            },
-                        )
-                    } else {
-                        locked = false
-                    }
-                }
-            }
-
-            // Automatically trigger biometric unlock on BOTH cold launch AND resume from background!
-            LaunchedEffect(locked, isResumed, lockCycle) {
-                if (locked && isResumed && promptedLockCycle != lockCycle && !promptInFlight) {
-                    promptedLockCycle = lockCycle
-                    delay(180L)
-                    if (locked && isResumed) {
-                        triggerBiometric()
-                    }
-                }
-            }
-
-            val checkUpdates: (manual: Boolean) -> Unit = { manual ->
-                if (!checkingUpdate) {
-                    checkingUpdate = true
-                    scope.launch {
-                        val res = AppUpdater.checkLatest()
-                        checkingUpdate = false
-                        app.secureStore.lastUpdateCheckMs = System.currentTimeMillis()
-                        res.onSuccess { info ->
-                            if (info != null) {
-                                availableUpdate = info
-                                updateCheckedUpToDate = false
-                                if (manual || app.secureStore.skippedUpdateTag != info.tagName) {
-                                    showUpdateDialog = true
-                                }
-                            } else {
-                                availableUpdate = null
-                                updateCheckedUpToDate = true
-                                if (manual) snackbar.showSnackbar("当前已是最新版本 v${BuildConfig.VERSION_NAME}")
-                            }
-                        }.onFailure { err ->
-                            if (manual) snackbar.showSnackbar(err.localizedMessage ?: "检查更新失败")
-                        }
-                    }
-                }
-            }
-
-            // Auto-check for updates on launch (throttled every 6 hours)
-            LaunchedEffect(Unit) {
-                val elapsed = System.currentTimeMillis() - app.secureStore.lastUpdateCheckMs
-                if (elapsed >= AppUpdater.AUTO_CHECK_INTERVAL_MS) {
-                    delay(1500L)
-                    checkUpdates(false)
-                }
-            }
 
             val runSync: () -> Unit = {
                 if (!syncing && app.secureStore.isPaired) {
@@ -263,6 +183,133 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            // Register ActivityResultLaunchers at top level of Activity composition (never conditionally!)
+            val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                hasCameraPerm = granted
+            }
+            val qrGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    val decoded = withContext(Dispatchers.IO) { decodeQrFromUri(this@MainActivity, uri) }
+                    if (decoded != null) {
+                        showQr = false
+                        handlePairingUri(decoded)
+                    } else {
+                        snackbar.showSnackbar("未在所选图片中识别到配对二维码")
+                    }
+                }
+            }
+
+            // Track Activity ON_RESUME / ON_PAUSE
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> isResumed = true
+                        Lifecycle.Event.ON_PAUSE -> isResumed = false
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            // Dynamic status/navigation bar icon colors matching light/dark theme
+            val systemDark = isSystemInDarkTheme()
+            val effectiveDark = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> systemDark
+            }
+            LaunchedEffect(effectiveDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (effectiveDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (effectiveDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                )
+            }
+
+            val triggerBiometric: (allowAutoRetry: Boolean) -> Unit = { allowAutoRetry ->
+                if (!promptInFlight) {
+                    if (BiometricGuard.canAuthenticate(this@MainActivity)) {
+                        promptInFlight = true
+                        BiometricGuard.prompt(
+                            activity = this@MainActivity,
+                            onSuccess = {
+                                promptInFlight = false
+                                locked = false
+                            },
+                            onError = { errorCode, _ ->
+                                promptInFlight = false
+                                // On cold launch, Android may emit ERROR_CANCELED (5) while splash exits; retry once automatically.
+                                if (allowAutoRetry && errorCode == BiometricPrompt.ERROR_CANCELED && locked) {
+                                    scope.launch {
+                                        delay(320L)
+                                        if (locked && isResumed && windowHasFocus) {
+                                            promptedLockCycle = -1
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    } else {
+                        locked = false
+                    }
+                }
+            }
+
+            // Wait for BOTH ON_RESUME AND onWindowFocusChanged(true) so cold launch auto-triggers reliably!
+            LaunchedEffect(locked, isResumed, windowHasFocus, lockCycle, promptedLockCycle) {
+                if (locked && isResumed && windowHasFocus && promptedLockCycle != lockCycle && !promptInFlight) {
+                    promptedLockCycle = lockCycle
+                    delay(120L)
+                    if (locked && isResumed && windowHasFocus) {
+                        triggerBiometric(true)
+                    }
+                }
+            }
+
+            val checkUpdates: (manual: Boolean) -> Unit = { manual ->
+                if (!checkingUpdate) {
+                    checkingUpdate = true
+                    scope.launch {
+                        val res = AppUpdater.checkLatest()
+                        checkingUpdate = false
+                        app.secureStore.lastUpdateCheckMs = System.currentTimeMillis()
+                        res.onSuccess { info ->
+                            if (info != null) {
+                                availableUpdate = info
+                                updateCheckedUpToDate = false
+                                if (manual || app.secureStore.skippedUpdateTag != info.tagName) {
+                                    showUpdateDialog = true
+                                }
+                            } else {
+                                availableUpdate = null
+                                updateCheckedUpToDate = true
+                                if (manual) snackbar.showSnackbar("当前已是最新版本 v${BuildConfig.VERSION_NAME}")
+                            }
+                        }.onFailure { err ->
+                            if (manual) snackbar.showSnackbar(err.localizedMessage ?: "检查更新失败")
+                        }
+                    }
+                }
+            }
+
+            // Auto-check for updates on launch (throttled every 6 hours)
+            LaunchedEffect(Unit) {
+                val elapsed = System.currentTimeMillis() - app.secureStore.lastUpdateCheckMs
+                if (elapsed >= AppUpdater.AUTO_CHECK_INTERVAL_MS) {
+                    delay(1500L)
+                    checkUpdates(false)
+                }
+            }
+
             // Auto-sync once on launch if already paired
             LaunchedEffect(isPaired) {
                 if (isPaired) runSync()
@@ -291,7 +338,18 @@ class MainActivity : FragmentActivity() {
             ) {
                 CompositionLocalProvider(LocalServerUrl provides serverUrl) {
                     if (locked) {
-                        PrivacyLockOverlay(onUnlock = triggerBiometric)
+                        PrivacyLockOverlay(onUnlock = { triggerBiometric(false) })
+                    } else if (showQr) {
+                        QrScannerOverlay(
+                            hasCameraPermission = hasCameraPerm,
+                            onRequestCameraPermission = { cameraPermLauncher.launch(Manifest.permission.CAMERA) },
+                            onPickFromGallery = { qrGalleryLauncher.launch("image/*") },
+                            onResult = { raw ->
+                                showQr = false
+                                handlePairingUri(raw)
+                            },
+                            onDismiss = { showQr = false },
+                        )
                     } else {
                         BackHandler(enabled = drawerState.isOpen || currentRoute != NavRoute.OVERVIEW) {
                             when {
@@ -452,7 +510,13 @@ class MainActivity : FragmentActivity() {
                                             biometricEnabled = biometricEnabled,
                                             widgetHideAmounts = hideAmounts,
                                             onOpenDrawer = openDrawer,
-                                            onScanQr = { showQr = true },
+                                            onScanQr = {
+                                                hasCameraPerm = ContextCompat.checkSelfPermission(
+                                                    this@MainActivity,
+                                                    Manifest.permission.CAMERA,
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                                showQr = true
+                                            },
                                             onPairWithCode = pairWithServerCode,
                                             onManualConnect = { url, token ->
                                                 app.repository.connectWithToken(url, token)
@@ -595,16 +659,6 @@ class MainActivity : FragmentActivity() {
                                         snackbar.showSnackbar("已删除订阅")
                                     }
                                 },
-                            )
-                        }
-
-                        if (showQr) {
-                            QrScannerDialog(
-                                onResult = { raw ->
-                                    showQr = false
-                                    handlePairingUri(raw)
-                                },
-                                onDismiss = { showQr = false },
                             )
                         }
 

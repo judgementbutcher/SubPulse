@@ -1,19 +1,28 @@
 package dev.subpulse.app.ui.components
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
+import android.media.Image
+import android.media.ImageReader
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.Camera
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Size
+import android.view.Surface
+import android.view.TextureView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +32,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,9 +55,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,10 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -71,289 +76,457 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 /**
- * Full-screen crash-safe offline QR scanner powered by CameraX (TextureView/COMPATIBLE mode)
- * + ZXing Core, with torch toggle and gallery QR photo decoding fallback.
+ * Full-screen, zero-Dialog, zero-CameraX QR scanner built directly on Android's native
+ * Camera2 API (TextureView + ImageReader YUV_420_888) + ZXing Core.
+ * Runs inside the main Activity window (never a Dialog) so OEM SurfaceView/CameraX/R8
+ * crashes are completely eliminated.
  */
 @Composable
-fun QrScannerDialog(
+fun QrScannerOverlay(
+    hasCameraPermission: Boolean,
+    onRequestCameraPermission: () -> Unit,
+    onPickFromGallery: () -> Unit,
     onResult: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
-
-    var hasCamera by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
-        )
-    }
     var cameraError by remember { mutableStateOf<String?>(null) }
+    var retryTick by remember { mutableIntStateOf(0) }
     var torchOn by remember { mutableStateOf(false) }
-    var boundCamera by remember { mutableStateOf<Camera?>(null) }
-    var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
-    val scannedFlag = remember { AtomicBoolean(false) }
-    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    var controller by remember { mutableStateOf<Camera2QrController?>(null) }
 
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        hasCamera = granted
-    }
-
-    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val decoded = withContext(Dispatchers.IO) { decodeQrFromUri(context, uri) }
-            if (decoded != null && scannedFlag.compareAndSet(false, true)) {
-                onResult(decoded)
-            } else {
-                cameraError = "未在所选图片中识别到二维码"
-            }
-        }
-    }
+    BackHandler(onBack = onDismiss)
 
     LaunchedEffect(Unit) {
-        if (!hasCamera) permissionLauncher.launch(Manifest.permission.CAMERA)
+        if (!hasCameraPermission) {
+            onRequestCameraPermission()
+        }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { boundProvider?.unbindAll() }
-            runCatching { analysisExecutor.shutdownNow() }
+            runCatching { controller?.release() }
+            controller = null
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            if (hasCamera && cameraError == null) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        PreviewView(ctx).apply {
-                            // COMPATIBLE (TextureView) avoids SurfaceView crashes inside Dialog windows on OEM ROMs.
-                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            post {
-                                runCatching {
-                                    val future = ProcessCameraProvider.getInstance(ctx)
-                                    future.addListener(
-                                        {
-                                            runCatching {
-                                                val provider = future.get()
-                                                boundProvider = provider
-                                                val preview = Preview.Builder().build().apply {
-                                                    surfaceProvider = this@apply.surfaceProvider
-                                                }
-                                                val reader = createQrReader()
-                                                val analysis = ImageAnalysis.Builder()
-                                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                                    .build()
-                                                analysis.setAnalyzer(analysisExecutor) { proxy ->
-                                                    try {
-                                                        if (!scannedFlag.get()) {
-                                                            val text = decodeQrFromProxy(reader, proxy)
-                                                            if (text != null && scannedFlag.compareAndSet(false, true)) {
-                                                                ContextCompat.getMainExecutor(ctx).execute {
-                                                                    onResult(text)
-                                                                }
-                                                            }
-                                                        }
-                                                    } catch (_: Throwable) {
-                                                        // Never crash analyzer thread on exotic frame formats
-                                                    } finally {
-                                                        runCatching { proxy.close() }
-                                                    }
-                                                }
-                                                val selector = if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
-                                                    CameraSelector.DEFAULT_BACK_CAMERA
-                                                } else {
-                                                    CameraSelector.DEFAULT_FRONT_CAMERA
-                                                }
-                                                provider.unbindAll()
-                                                boundCamera = provider.bindToLifecycle(
-                                                    lifecycleOwner,
-                                                    selector,
-                                                    preview,
-                                                    analysis,
-                                                )
-                                            }.onFailure { err ->
-                                                cameraError = "相机启动失败：${err.localizedMessage ?: "未知错误"}"
-                                            }
-                                        },
-                                        ContextCompat.getMainExecutor(ctx),
-                                    )
-                                }.onFailure { err ->
-                                    cameraError = "无法初始化相机：${err.localizedMessage ?: "未知错误"}"
-                                }
-                            }
-                        }
-                    },
-                )
-
-                // Viewfinder Overlay
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(248.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .border(2.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(24.dp)),
+        if (hasCameraPermission && cameraError == null) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    TextureView(ctx).also { tv ->
+                        val ctrl = Camera2QrController(
+                            context = ctx.applicationContext,
+                            textureView = tv,
+                            onQrDecoded = onResult,
+                            onError = { msg -> cameraError = msg },
                         )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.Black.copy(alpha = 0.55f),
-                        ) {
-                            Text(
-                                text = "对准 Web 端「设置 → 设备连接」二维码",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            )
-                        }
+                        controller = ctrl
+                        ctrl.attach()
                     }
-                }
-            } else {
-                // Permission / Error fallback with gallery picker
+                },
+                update = {
+                    // Keep retryTick observable if user taps retry
+                    if (retryTick < 0) Unit
+                },
+            )
+
+            // Viewfinder Overlay
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
                 Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    Text(
-                        text = cameraError ?: "需要相机权限以扫描配对二维码",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (!hasCamera) {
-                            Button(
-                                onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                            ) {
-                                Text("授予相机权限")
-                            }
-                        } else {
-                            Button(
-                                onClick = { cameraError = null },
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                            ) {
-                                Text("重试相机")
-                            }
-                        }
-                        Button(
-                            onClick = { galleryLauncher.launch("image/*") },
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A28), contentColor = Color.White),
-                        ) {
-                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("从相册识别")
-                        }
-                    }
-                }
-            }
-
-            // Top bar: Close & Title
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White)
-                }
-                Text(
-                    text = "扫码配对",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                )
-                Spacer(Modifier.size(42.dp))
-            }
-
-            // Bottom controls: Torch & Gallery QR decode
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IconButton(
-                        onClick = {
-                            val next = !torchOn
-                            val ok = runCatching {
-                                boundCamera?.cameraControl?.enableTorch(next)
-                                true
-                            }.getOrDefault(false)
-                            if (ok) torchOn = next
-                        },
+                    Box(
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(if (torchOn) Color.White else Color.White.copy(alpha = 0.18f)),
+                            .size(248.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .border(2.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(24.dp)),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.58f),
                     ) {
-                        Icon(
-                            if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                            contentDescription = "手电筒",
-                            tint = if (torchOn) Color.Black else Color.White,
+                        Text(
+                            text = "对准 Web 端「设置 → 设备连接」二维码",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                         )
                     }
-                    Text("手电筒", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
                 }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IconButton(
-                        onClick = { galleryLauncher.launch("image/*") },
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.18f)),
-                    ) {
-                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = "相册", tint = Color.White)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = cameraError ?: "需要相机权限以扫描配对二维码",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!hasCameraPermission) {
+                        Button(
+                            onClick = onRequestCameraPermission,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                        ) {
+                            Text("授予相机权限")
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                runCatching { controller?.release() }
+                                controller = null
+                                cameraError = null
+                                retryTick++
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                        ) {
+                            Text("重试相机")
+                        }
                     }
-                    Text("相册扫码", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                    Button(
+                        onClick = onPickFromGallery,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A28), contentColor = Color.White),
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("相册扫码")
+                    }
                 }
             }
         }
+
+        // Top bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)),
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White)
+            }
+            Text(
+                text = "扫码配对",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Spacer(Modifier.size(42.dp))
+        }
+
+        // Bottom controls
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 34.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(
+                    onClick = {
+                        val next = !torchOn
+                        if (controller?.setTorch(next) == true) {
+                            torchOn = next
+                        }
+                    },
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(if (torchOn) Color.White else Color.White.copy(alpha = 0.18f)),
+                ) {
+                    Icon(
+                        if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                        contentDescription = "手电筒",
+                        tint = if (torchOn) Color.Black else Color.White,
+                    )
+                }
+                Text("手电筒", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(
+                    onClick = onPickFromGallery,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.18f)),
+                ) {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = "相册", tint = Color.White)
+                }
+                Text("相册扫码", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+            }
+        }
+    }
+}
+
+private class Camera2QrController(
+    private val context: Context,
+    private val textureView: TextureView,
+    private val onQrDecoded: (String) -> Unit,
+    private val onError: (String) -> Unit,
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val closed = AtomicBoolean(false)
+    private val decoded = AtomicBoolean(false)
+    private val reader = createQrReader()
+
+    private var bgThread: HandlerThread? = null
+    private var bgHandler: Handler? = null
+    private var cameraDevice: CameraDevice? = null
+    private var captureSession: CameraCaptureSession? = null
+    private var previewBuilder: CaptureRequest.Builder? = null
+    private var imageReader: ImageReader? = null
+    private var previewSize: Size = Size(1280, 720)
+    private var sensorOrientation: Int = 90
+    private var lastAnalyzeMs: Long = 0L
+
+    fun attach() {
+        textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                startCamera(surface, width, height)
+            }
+
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                configureTransform(width, height)
+            }
+
+            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                release()
+                return true
+            }
+
+            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+        }
+        if (textureView.isAvailable && textureView.surfaceTexture != null) {
+            startCamera(textureView.surfaceTexture!!, textureView.width, textureView.height)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startCamera(surfaceTexture: SurfaceTexture, viewWidth: Int, viewHeight: Int) {
+        if (closed.get()) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            reportError("未获得相机权限")
+            return
+        }
+        try {
+            val thread = HandlerThread("subpulse-cam2").apply { start() }
+            bgThread = thread
+            val handler = Handler(thread.looper)
+            bgHandler = handler
+
+            val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val cameraId = pickCameraId(manager) ?: run {
+                reportError("未检测到可用摄像头")
+                return
+            }
+
+            val chars = manager.getCameraCharacteristics(cameraId)
+            sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            val previewChoices = map?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
+            val yuvChoices = map?.getOutputSizes(ImageFormat.YUV_420_888)?.toList().orEmpty()
+            previewSize = chooseBestSize(previewChoices, 1280, 720)
+            val analysisSize = chooseBestSize(yuvChoices, 960, 720)
+
+            surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
+            mainHandler.post { configureTransform(viewWidth, viewHeight) }
+
+            val ir = ImageReader.newInstance(analysisSize.width, analysisSize.height, ImageFormat.YUV_420_888, 2)
+            imageReader = ir
+            ir.setOnImageAvailableListener({ r ->
+                var image: Image? = null
+                try {
+                    image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    if (decoded.get() || closed.get()) return@setOnImageAvailableListener
+                    val now = System.currentTimeMillis()
+                    if (now - lastAnalyzeMs < 140L) return@setOnImageAvailableListener
+                    lastAnalyzeMs = now
+                    val text = decodeQrFromImage(reader, image)
+                    if (text != null && decoded.compareAndSet(false, true)) {
+                        mainHandler.post { onQrDecoded(text) }
+                    }
+                } catch (_: Throwable) {
+                    // Never crash background thread on exotic frame format
+                } finally {
+                    runCatching { image?.close() }
+                }
+            }, handler)
+
+            manager.openCamera(
+                cameraId,
+                object : CameraDevice.StateCallback() {
+                    override fun onOpened(camera: CameraDevice) {
+                        if (closed.get()) {
+                            runCatching { camera.close() }
+                            return
+                        }
+                        cameraDevice = camera
+                        createSession(camera, surfaceTexture, ir)
+                    }
+
+                    override fun onDisconnected(camera: CameraDevice) {
+                        runCatching { camera.close() }
+                        cameraDevice = null
+                    }
+
+                    override fun onError(camera: CameraDevice, error: Int) {
+                        runCatching { camera.close() }
+                        cameraDevice = null
+                        reportError("相机打开失败 (错误码 $error)")
+                    }
+                },
+                handler,
+            )
+        } catch (t: Throwable) {
+            reportError("相机初始化失败：${t.localizedMessage ?: "未知错误"}")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun createSession(camera: CameraDevice, surfaceTexture: SurfaceTexture, ir: ImageReader) {
+        try {
+            val previewSurface = Surface(surfaceTexture)
+            val analysisSurface = ir.surface
+            val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(previewSurface)
+                addTarget(analysisSurface)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            }
+            previewBuilder = builder
+
+            camera.createCaptureSession(
+                listOf(previewSurface, analysisSurface),
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(session: CameraCaptureSession) {
+                        if (closed.get()) {
+                            runCatching { session.close() }
+                            return
+                        }
+                        captureSession = session
+                        runCatching {
+                            session.setRepeatingRequest(builder.build(), null, bgHandler)
+                        }.onFailure { err ->
+                            reportError("相机预览启动失败：${err.localizedMessage ?: ""}")
+                        }
+                    }
+
+                    override fun onConfigureFailed(session: CameraCaptureSession) {
+                        reportError("相机预览配置失败")
+                    }
+                },
+                bgHandler,
+            )
+        } catch (t: Throwable) {
+            reportError("相机会话创建失败：${t.localizedMessage ?: ""}")
+        }
+    }
+
+    fun setTorch(enabled: Boolean): Boolean {
+        val session = captureSession ?: return false
+        val builder = previewBuilder ?: return false
+        return runCatching {
+            builder.set(
+                CaptureRequest.FLASH_MODE,
+                if (enabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
+            )
+            session.setRepeatingRequest(builder.build(), null, bgHandler)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun configureTransform(viewWidth: Int, viewHeight: Int) {
+        if (viewWidth <= 0 || viewHeight <= 0) return
+        val swapped = sensorOrientation == 90 || sensorOrientation == 270
+        val bufW = if (swapped) previewSize.height.toFloat() else previewSize.width.toFloat()
+        val bufH = if (swapped) previewSize.width.toFloat() else previewSize.height.toFloat()
+        if (bufW <= 0f || bufH <= 0f) return
+
+        val viewRatio = viewWidth.toFloat() / viewHeight.toFloat()
+        val bufRatio = bufW / bufH
+        val scaleX: Float
+        val scaleY: Float
+        if (bufRatio > viewRatio) {
+            scaleX = bufRatio / viewRatio
+            scaleY = 1f
+        } else {
+            scaleX = 1f
+            scaleY = viewRatio / bufRatio
+        }
+        val matrix = Matrix().apply {
+            setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+        }
+        textureView.setTransform(matrix)
+    }
+
+    fun release() {
+        if (!closed.compareAndSet(false, true)) return
+        runCatching { captureSession?.close() }
+        captureSession = null
+        runCatching { cameraDevice?.close() }
+        cameraDevice = null
+        runCatching { imageReader?.close() }
+        imageReader = null
+        runCatching { bgThread?.quitSafely() }
+        bgThread = null
+        bgHandler = null
+    }
+
+    private fun reportError(msg: String) {
+        mainHandler.post { onError(msg) }
+    }
+
+    private fun pickCameraId(manager: CameraManager): String? {
+        val ids = manager.cameraIdList
+        if (ids.isEmpty()) return null
+        return ids.firstOrNull { id ->
+            runCatching {
+                manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            }.getOrDefault(false)
+        } ?: ids.first()
+    }
+
+    private fun chooseBestSize(choices: List<Size>, targetW: Int, targetH: Int): Size {
+        if (choices.isEmpty()) return Size(targetW, targetH)
+        return choices
+            .filter { it.width in 480..1920 && it.height in 360..1440 }
+            .minByOrNull { abs(it.width - targetW) + abs(it.height - targetH) }
+            ?: choices.minByOrNull { abs(it.width - targetW) + abs(it.height - targetH) }
+            ?: Size(targetW, targetH)
     }
 }
 
@@ -366,11 +539,7 @@ private fun createQrReader(): MultiFormatReader = MultiFormatReader().apply {
     )
 }
 
-/**
- * Safely extracts Y-plane respecting rowStride & pixelStride (avoiding IllegalArgumentException
- * crashes when OEM hardware pads rowStride > width).
- */
-private fun decodeQrFromProxy(reader: MultiFormatReader, image: ImageProxy): String? {
+private fun decodeQrFromImage(reader: MultiFormatReader, image: Image): String? {
     val plane = image.planes.firstOrNull() ?: return null
     val width = image.width
     val height = image.height
@@ -409,20 +578,24 @@ private fun decodeQrFromProxy(reader: MultiFormatReader, image: ImageProxy): Str
     }.getOrNull().also { reader.reset() }
     if (direct != null) return direct
 
-    // Inverted fallback (e.g., light QR on dark screen)
     return runCatching {
         reader.decodeWithState(BinaryBitmap(HybridBinarizer(source.invert()))).text
     }.getOrNull().also { reader.reset() }
 }
 
-private fun decodeQrFromUri(context: Context, uri: Uri): String? = runCatching {
+fun decodeQrFromUri(context: Context, uri: Uri): String? = runCatching {
     val opts = BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
     val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
         ?: return null
     val maxDim = 1400
     val bmp = if (raw.width > maxDim || raw.height > maxDim) {
         val scale = maxDim.toFloat() / maxOf(raw.width, raw.height)
-        android.graphics.Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true)
+        android.graphics.Bitmap.createScaledBitmap(
+            raw,
+            (raw.width * scale).toInt().coerceAtLeast(1),
+            (raw.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
     } else raw
 
     val pixels = IntArray(bmp.width * bmp.height)

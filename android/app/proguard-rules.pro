@@ -27,8 +27,3 @@
 
 # ZXing
 -dontwarn com.google.zxing.**
-
-# CameraX (prevent R8 stripping Camera2Config provider & lifecycle bindings)
--keep class androidx.camera.** { *; }
--keep class * implements androidx.camera.core.CameraXConfig$Provider { *; }
--dontwarn androidx.camera.**
