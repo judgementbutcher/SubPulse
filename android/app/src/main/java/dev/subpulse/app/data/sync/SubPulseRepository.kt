@@ -653,13 +653,19 @@ class SubPulseRepository(
     }
 
     /** Create or update a payment method / wallet offline via `update_payment_method@1`. */
-    suspend fun saveMethodOffline(previous: PaymentMethodDto?, updated: PaymentMethodDto) {
+    suspend fun saveMethodOffline(previous: PaymentMethodDto?, updated: PaymentMethodDto): Boolean = syncMutex.withLock {
+        val existing = dao.getAllMethods().find { it.id == updated.id }
+        if (existing?.let { json.decodeFromString<PaymentMethodDto>(it.json) } != previous) return@withLock false
+        saveMethodLocked(previous, updated, existing)
+        true
+    }
+
+    private suspend fun saveMethodLocked(previous: PaymentMethodDto?, updated: PaymentMethodDto, existing: MethodEntity?) {
         val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
         val finalMethod = if (updated.balance != null && updated.balanceAsOf.isNullOrBlank() && previous?.balance != updated.balance) {
             updated.copy(balanceAsOf = todayStr)
         } else updated
         if (previous == null) {
-            dao.upsertMethod(finalMethod.toEntity())
             val setObj = buildJsonObject {
                 put("name", finalMethod.name)
                 put("kind", finalMethod.kind)
@@ -682,7 +688,7 @@ class SubPulseRepository(
                 finalMethod.notes?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
                 finalMethod.phone?.takeIf { it.isNotBlank() }?.let { put("phone", it) }
             }
-            enqueueOp(
+            enqueueOp(finalMethod.id, finalMethod.toEntity(),
                 buildJsonObject {
                     put("name", "update_payment_method@1")
                     put("target", "method/${finalMethod.id}")
@@ -695,12 +701,12 @@ class SubPulseRepository(
                 },
             )
         } else {
-            val rawObj = dao.getAllMethods().find { it.id == previous.id }
+            val rawObj = existing
                 ?.let { runCatching { json.parseToJsonElement(it.json).jsonObject }.getOrNull() }
             val merged = mergeJsonChanges(rawObj,
                 json.encodeToJsonElement(PaymentMethodDto.serializer(), previous),
                 json.encodeToJsonElement(PaymentMethodDto.serializer(), finalMethod))
-            dao.upsertMethod(finalMethod.toEntity().copy(json = merged.toString()))
+            val entity = finalMethod.toEntity().copy(json = merged.toString())
             val setMap = linkedMapOf<String, JsonElement>()
             val expectMap = linkedMapOf<String, JsonElement>()
             if (previous.name != finalMethod.name) {
@@ -778,7 +784,7 @@ class SubPulseRepository(
                 expectMap["notes"] = previous.notes?.let { JsonPrimitive(it) } ?: JsonNull
             }
             if (setMap.isNotEmpty()) {
-                enqueueOp(
+                enqueueOp(finalMethod.id, entity,
                     buildJsonObject {
                         put("name", "update_payment_method@1")
                         put("target", "method/${previous.id}")
@@ -795,10 +801,17 @@ class SubPulseRepository(
         }
     }
 
-    suspend fun deleteMethodOffline(methodId: String) {
-        dao.deleteMethod(methodId)
-        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
-        enqueueOp(
+    suspend fun deleteMethodOffline(methodId: String): Boolean = syncMutex.withLock {
+        val settings = getSettings()
+        fun referenced(payments: List<PaymentDto>?) = payments.orEmpty().any { payment ->
+            payment.methodId == methodId || payment.funding.orEmpty().any { it.methodId == methodId }
+        }
+        if (settings.defaultMethodId == methodId || getAllSubscriptions().any { sub ->
+                sub.methodId == methodId || referenced(sub.payments) ||
+                    sub.phases.orEmpty().any { it.methodId == methodId || referenced(it.payments) }
+            }) return@withLock false
+        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(settings.timezone))
+        enqueueOp(methodId, null,
             buildJsonObject {
                 put("name", "update_payment_method@1")
                 put("target", "method/$methodId")
@@ -809,6 +822,7 @@ class SubPulseRepository(
                 })
             },
         )
+        true
     }
 
     /**
@@ -890,10 +904,14 @@ class SubPulseRepository(
         }
     }
 
-    private suspend fun enqueueOp(op: JsonObject) {
+    private suspend fun enqueueOp(op: JsonObject) = enqueueOp(null, null, op)
+
+    private suspend fun enqueueOp(walletId: String?, wallet: MethodEntity?, op: JsonObject) {
         mutationMutex.withLock {
             val mid = maxOf(secureStore.nextLocalMid, dao.maxOutboxMid() + 1L, secureStore.ackedMid + 1L)
-            dao.insertOutbox(OutboxEntity(mid = mid, opJson = op.toString(), createdAtMs = System.currentTimeMillis()))
+            val mutation = OutboxEntity(mid = mid, opJson = op.toString(), createdAtMs = System.currentTimeMillis())
+            if (walletId == null) dao.insertOutbox(mutation)
+            else dao.commitWalletMutation(walletId, wallet, mutation)
             secureStore.nextLocalMid = mid + 1L
         }
     }

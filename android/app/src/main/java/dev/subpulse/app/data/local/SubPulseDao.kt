@@ -60,6 +60,12 @@ interface SubPulseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMethod(entity: MethodEntity)
 
+    @Transaction
+    suspend fun commitWalletMutation(id: String, method: MethodEntity?, mutation: OutboxEntity) {
+        if (method == null) deleteMethod(id) else upsertMethod(method)
+        insertOutbox(mutation)
+    }
+
     @Query("DELETE FROM methods WHERE id = :id")
     suspend fun deleteMethod(id: String)
 

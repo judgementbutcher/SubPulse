@@ -250,6 +250,7 @@ fun AssistantScreen(
     var inputText by remember(storageKey) { mutableStateOf("") }
     var pendingImages by remember(storageKey) { mutableStateOf<List<String>>(emptyList()) }
     var streaming by remember(storageKey) { mutableStateOf(false) }
+    var applyingBatch by remember(storageKey) { mutableStateOf(false) }
     var streamJob by remember(storageKey) { mutableStateOf<Job?>(null) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showSetupSheet by remember { mutableStateOf(false) }
@@ -277,14 +278,28 @@ fun AssistantScreen(
         }
     }
 
-    suspend fun persistCurrentThread(threadId: String) = historyLock.withLock {
-        if (threadId != activeThreadId || messages.isEmpty()) return@withLock
+    suspend fun accessHistory(action: suspend () -> Unit) {
+        try {
+            historyLock.withLock { action() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: android.database.sqlite.SQLiteException) {
+            android.widget.Toast.makeText(context, "读写本机对话失败，请检查存储空间后重试", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    suspend fun persistCurrentThread(threadId: String) = accessHistory {
+        if (threadId != activeThreadId || messages.isEmpty()) return@accessHistory
         val title = messages.firstOrNull { it.role == "user" }?.text?.trim()?.take(26).orEmpty().ifBlank { "图片账单识别" }
         val updated = SavedChatThread(
             id = threadId,
             title = title,
             updatedAtMs = System.currentTimeMillis(),
-            messages = messages.map { it.copy(streaming = false) },
+            messages = messages.map { message ->
+                message.copy(streaming = false, proposals = message.proposals.map {
+                    if (it.state == "applying") it.copy(state = "error", error = "上次保存结果待核对，请先同步账本") else it
+                })
+            },
             apiHistoryJson = apiHistory,
         )
         val merged = (listOf(updated) + threads.filter { it.id != threadId }).take(20)
@@ -295,7 +310,7 @@ fun AssistantScreen(
     }
 
     LaunchedEffect(storageKey) {
-        historyLock.withLock {
+        accessHistory {
             suspend fun load(key: String) = withContext(Dispatchers.IO) {
                 val raw = repository.getKvRaw(key) ?: return@withContext emptyList<SavedChatThread>()
                 runCatching { client.json.decodeFromString(threadsSerializer, raw) }.getOrDefault(emptyList())
@@ -364,7 +379,7 @@ fun AssistantScreen(
         }
         val textToSend = (overrideText ?: inputText).trim()
         val imgsToSend = if (overrideText != null) emptyList() else pendingImages
-        if (streaming || (textToSend.isEmpty() && imgsToSend.isEmpty())) return
+        if (applyingBatch || streaming || (textToSend.isEmpty() && imgsToSend.isEmpty())) return
         val baseUrl = serverUrl ?: return
         val token = syncToken ?: return
 
@@ -442,6 +457,7 @@ fun AssistantScreen(
     }
 
     fun applySingleProposal(msgId: String, proposal: ProposalUi) {
+        if (applyingBatch || streaming) return
         val threadId = activeThreadId
         val baseUrl = serverUrl ?: return
         val token = syncToken ?: return
@@ -492,7 +508,8 @@ fun AssistantScreen(
         val pending = msg.proposals.filter { it.state == "pending" || it.state == "error" }
         val baseUrl = serverUrl ?: return
         val token = syncToken ?: return
-        if (pending.isEmpty()) return
+        if (pending.isEmpty() || applyingBatch || streaming) return
+        applyingBatch = true
 
         scope.launch {
             var anyApplied = false
@@ -525,7 +542,7 @@ fun AssistantScreen(
             }
             persistCurrentThread(threadId)
             if (anyApplied) onAfterApply()
-        }
+        }.invokeOnCompletion { applyingBatch = false }
     }
 
     Column(
@@ -950,7 +967,7 @@ fun AssistantScreen(
                                 }
                             }
                         } else {
-                            val canSend = isConfigured && (inputText.isNotBlank() || pendingImages.isNotEmpty())
+                            val canSend = isConfigured && !applyingBatch && (inputText.isNotBlank() || pendingImages.isNotEmpty())
                             Surface(
                                 shape = CircleShape,
                                 color = if (canSend) sp.pillBg else sp.card2,
@@ -1164,7 +1181,7 @@ fun AssistantScreen(
                             startNewChat()
                             threads = emptyList()
                             scope.launch {
-                                historyLock.withLock {
+                                accessHistory {
                                     repository.deleteKvRaw(storageKey)
                                     threads = emptyList()
                                 }
@@ -1183,7 +1200,7 @@ fun AssistantScreen(
                         onClick = {
                             val imported = legacyThreads
                             scope.launch {
-                                historyLock.withLock {
+                                accessHistory {
                                     val merged = (threads + imported).distinctBy { it.id }.take(20)
                                     repository.putKvRaw(storageKey, client.json.encodeToString(threadsSerializer, merged))
                                     threads = merged
@@ -1395,9 +1412,9 @@ private fun AssistantBubble(
         }
 
         // Proposal Draft Confirmation Cards
-        if (msg.proposals.isNotEmpty()) {
+        if (msg.proposals.isNotEmpty() && !msg.streaming) {
             val pendingCount = msg.proposals.count { it.state == "pending" || it.state == "error" }
-            if (pendingCount >= 2) {
+            if (pendingCount >= 2 && msg.proposals.none { it.state == "applying" }) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1507,7 +1524,8 @@ private fun ProposalCard(
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 when (proposal.state) {
-                    "applied" -> StatusPill("已记进账本", sp.gain, sp.gainSoft)
+                    "applied" -> if (proposal.error == null) StatusPill("已记进账本", sp.gain, sp.gainSoft)
+                        else StatusPill("待核实", sp.loss, sp.card2)
                     "dismissed" -> StatusPill("已忽略", sp.label3, sp.card2)
                     "applying" -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = sp.accent)
                 }

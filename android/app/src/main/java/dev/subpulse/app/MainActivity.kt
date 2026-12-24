@@ -507,14 +507,20 @@ class MainActivity : FragmentActivity() {
                                             onOpenFamily = { currentRoute = NavRoute.FAMILY },
                                             onSaveMethod = { prev, updated ->
                                                 scope.launch {
-                                                    app.repository.saveMethodOffline(prev, updated)
+                                                    if (!app.repository.saveMethodOffline(prev, updated)) {
+                                                        snackbar.showSnackbar("账户已变更，请重新打开并编辑")
+                                                        return@launch
+                                                    }
                                                     if (app.secureStore.isPaired) SyncWorker.enqueueImmediate(this@MainActivity)
                                                     snackbar.showSnackbar("支付方式已保存")
                                                 }
                                             },
                                             onDeleteMethod = { id ->
                                                 scope.launch {
-                                                    app.repository.deleteMethodOffline(id)
+                                                    if (!app.repository.deleteMethodOffline(id)) {
+                                                        snackbar.showSnackbar("该账户仍有关联订阅、付款或默认设置，请先解除关联")
+                                                        return@launch
+                                                    }
                                                     if (app.secureStore.isPaired) SyncWorker.enqueueImmediate(this@MainActivity)
                                                     snackbar.showSnackbar("已删除支付方式")
                                                 }

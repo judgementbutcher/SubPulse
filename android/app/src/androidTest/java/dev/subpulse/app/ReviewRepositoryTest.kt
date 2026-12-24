@@ -70,6 +70,16 @@ class ReviewRepositoryTest {
         val op = Json.parseToJsonElement(dao.pendingOutbox().single().opJson).jsonObject
         assertEquals("2026-02-01", op["args"]!!.jsonObject["set"]!!.jsonObject["balanceAsOf"].toString().trim('"'))
         assertTrue(dao.getAllMethods().single().json.contains("topUps"))
+        assertFalse(repo.saveMethodOffline(m, m.copy(name = "Stale")))
+        assertEquals(1, dao.pendingOutbox().size)
+    }
+
+    @Test fun cannotDeleteWalletUsedBySplitPayment() = runBlocking {
+        val page = repo.json.decodeFromString<SyncResponseDto>("""{"objects":[["method/a",{"id":"a","name":"Card"}],["sub/s",{"id":"s","name":"S","start":"2026-01-01","payments":[{"date":"2026-01-01","amount":10,"funding":[{"methodId":"a","amount":4},{"methodId":"b","amount":6}]}]}]]}""")
+        repo.applyResponsePage(page)
+        assertFalse(repo.deleteMethodOffline("a"))
+        assertEquals(1, dao.getAllMethods().size)
+        assertTrue(dao.pendingOutbox().isEmpty())
     }
 
     @Test fun reconnectDoesNotReusePendingMutationIds() = runBlocking {
