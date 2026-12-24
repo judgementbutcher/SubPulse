@@ -980,7 +980,7 @@ private fun MonthlySpendingCard(
                 Triple(
                     y.toString(),
                     LocalDate.of(y, 1, 1) to LocalDate.of(y, 12, 31),
-                    y == today.year to (y > today.year),
+                    (y == today.year) to (y > today.year),
                 )
             }
         } else {
