@@ -21,14 +21,14 @@
 - [x] 精简并固化 App Sync API v1（去掉裁剪实体，覆盖新增字段与快捷确认状态，见 `docs/SYNC_API.md`）
 - [x] 验证 CF Workers + D1 与 Docker + SQLite 的全量 JSON 备份互通与 Docker 应用内自更新链路
 
-## M3：原生 Android 客户端（`android/`）
-- [ ] 初始化 Gradle（Kotlin DSL）+ Jetpack Compose + Material 3 + Room + Glance 工程
-- [ ] 实现扫码配对（`subpulse://connect?...`）与精简 Sync API 双向离线同步引擎
-- [ ] 核心页面：概览、订阅列表、详情、钱包、日历、报表与快速记一笔（离线可用）
-- [ ] 本地精确提醒：`AlarmManager` 调度 + 开机自启恢复 + 通知栏“已续费 / 稍后提醒”动作 + 保活/权限引导
-- [ ] 桌面小组件（Jetpack Glance）：近期续费卡片 + 月/年支出卡片（含金额打码开关）
-- [ ] 隐私保护：BiometricPrompt 指纹/面容锁 + 切后台隐私遮罩
-- [ ] 启用 R8/ProGuard 资源压缩与体积/内存占用基线测试
+## M3：原生 Android 客户端（`android/`，工程已就绪，待 CI/真机联调）
+- [x] 初始化 Gradle（Kotlin DSL）+ Jetpack Compose + Material 3 + Room + Glance 工程
+- [x] 实现扫码配对（`subpulse://connect?...`）与精简 Sync API 双向离线同步引擎
+- [x] 核心页面：概览、订阅列表、详情、钱包、日历/报表与快速记一笔（离线可用）
+- [x] 本地精确提醒：`AlarmManager` 调度 + 开机自启恢复 + 通知栏“已续费 / 稍后提醒”动作 + 保活/权限引导
+- [x] 桌面小组件（Jetpack Glance）：近期续费卡片 + 月/年支出卡片（含金额打码开关）
+- [x] 隐私保护：BiometricPrompt 指纹/面容锁 + 切后台隐私遮罩
+- [x] 启用 R8/ProGuard 资源压缩、JUnit 单元测试与 GitHub Actions 构建工作流（待首次 CI / 真机运行测算体积与内存基线）
 
 ## M4：双端联调与部署发布
 - [ ] Web（CF Workers）+ Docker 镜像 + Android Release APK 全链路联调

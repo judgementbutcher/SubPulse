@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SubPulse</string>
+    <string name="widget_upcoming_title">近期续费</string>
+    <string name="widget_upcoming_desc">展示近期到期的订阅、VPS、域名与保活手机卡倒计时</string>
+    <string name="widget_summary_title">支出概览</string>
+    <string name="widget_summary_desc">月度/年度订阅支出汇总，支持一键金额打码</string>
+    <string name="notif_channel_renewals">续费提醒</string>
+    <string name="notif_channel_renewals_desc">多节点分级续费、试用、保活与计划放生提醒</string>
+    <string name="notif_action_renewed">已续费</string>
+    <string name="notif_action_snooze">明天再提醒</string>
+    <string name="notif_action_open_manage">去管理</string>
+</resources>

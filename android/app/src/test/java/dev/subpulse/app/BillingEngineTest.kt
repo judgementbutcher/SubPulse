@@ -1,0 +1,80 @@
+package dev.subpulse.app
+
+import dev.subpulse.app.data.model.CycleDto
+import dev.subpulse.app.data.model.FxTableDto
+import dev.subpulse.app.data.model.IntroOfferDto
+import dev.subpulse.app.data.model.SubscriptionDto
+import dev.subpulse.app.data.model.SyncedSettingsDto
+import dev.subpulse.app.domain.BillingEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import kotlin.math.abs
+
+class BillingEngineTest {
+    private val fx = FxTableDto(base = "USD", rates = mapOf("USD" to 1.0, "CNY" to 7.2, "GBP" to 0.8))
+
+    @Test
+    fun keepAliveAndMultiYearCyclesComputeNextDue() {
+        val sim = SubscriptionDto(
+            id = "sim",
+            name = "Giffgaff",
+            price = 10.0,
+            currency = "GBP",
+            cycle = CycleDto("day", 90),
+            start = "2026-01-01",
+        )
+        assertEquals(LocalDate.of(2026, 4, 1), BillingEngine.nextDueDate(sim, LocalDate.of(2026, 1, 10)))
+
+        val vps3y = SubscriptionDto(
+            id = "vps3",
+            name = "3Y VPS",
+            price = 36.0,
+            currency = "USD",
+            cycle = CycleDto("year", 3),
+            start = "2026-01-15",
+        )
+        assertEquals(LocalDate.of(2029, 1, 15), BillingEngine.nextDueDate(vps3y, LocalDate.of(2026, 6, 1)))
+        assertTrue(abs(BillingEngine.monthlyCost(vps3y, "USD", fx, LocalDate.of(2026, 6, 1)) - 1.0) < 0.02)
+    }
+
+    @Test
+    fun twoStageIntroOfferAppliesBeforeUntilDate() {
+        val domain = SubscriptionDto(
+            id = "dom",
+            name = "example.com",
+            price = 15.0,
+            currency = "USD",
+            cycle = CycleDto("year", 1),
+            start = "2026-01-01",
+            intro = IntroOfferDto(price = 4.99, until = "2027-01-01"),
+        )
+        assertEquals(4.99, BillingEngine.priceAt(domain, LocalDate.of(2026, 6, 1)), 0.001)
+        assertEquals(15.0, BillingEngine.priceAt(domain, LocalDate.of(2027, 1, 1)), 0.001)
+    }
+
+    @Test
+    fun multiNodeReminderPrecedenceMatchesBackend() {
+        val settings = SyncedSettingsDto(remindDays = 5, remindSchedule = listOf(14, 7, 0))
+        val subOverride = SubscriptionDto(
+            id = "a",
+            name = "Domain",
+            start = "2026-01-01",
+            remindSchedule = listOf(0, 30, 7, 3, 7),
+        )
+        assertEquals(listOf(30, 7, 3, 0), BillingEngine.effectiveRemindDays(subOverride, settings))
+
+        val subMuted = SubscriptionDto(id = "b", name = "Muted", start = "2026-01-01", remindSchedule = emptyList())
+        assertEquals(emptyList<Int>(), BillingEngine.effectiveRemindDays(subMuted, settings))
+
+        val subGlobal = SubscriptionDto(id = "c", name = "Global", start = "2026-01-01")
+        assertEquals(listOf(14, 7, 0), BillingEngine.effectiveRemindDays(subGlobal, settings))
+    }
+
+    @Test
+    fun formatMoneyRespectsMasking() {
+        assertEquals("****", BillingEngine.formatMoney(128.5, "CNY", masked = true))
+        assertEquals("¥128.50", BillingEngine.formatMoney(128.5, "CNY", masked = false))
+    }
+}

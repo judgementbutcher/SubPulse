@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SubPulse</string>
+    <string name="widget_upcoming_title">Upcoming Renewals</string>
+    <string name="widget_upcoming_desc">Countdown for upcoming subscriptions, VPS, domains, and keep-alive SIMs</string>
+    <string name="widget_summary_title">Spend Summary</string>
+    <string name="widget_summary_desc">Monthly and yearly subscription spending with privacy mask toggle</string>
+    <string name="notif_channel_renewals">Renewal Reminders</string>
+    <string name="notif_channel_renewals_desc">Multi-stage renewal, trial, keep-alive, and plan-to-drop reminders</string>
+    <string name="notif_action_renewed">Renewed</string>
+    <string name="notif_action_snooze">Remind tomorrow</string>
+    <string name="notif_action_open_manage">Manage</string>
+</resources>
