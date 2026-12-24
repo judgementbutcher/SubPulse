@@ -79,6 +79,7 @@ import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken, syn
 import { createPairCode, PairError, pairStatus, redeemPairCode } from './sync-pair.ts';
 import { proxyImage } from './img.ts';
 import { appStorePlans, searchAppStore } from './appstore.ts';
+import { searchGooglePlay } from './googleplay.ts';
 import { exportAll, parseBackup, restoreAll } from './backup.ts';
 import {
   backupBeforeReplace,
@@ -768,6 +769,10 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/appstore/search' && method === 'GET') {
     const url = new URL(req.url);
     return json({ results: await searchAppStore(url.searchParams.get('q') ?? '', url.searchParams.get('country') ?? 'us') });
+  }
+  if (path === '/api/googleplay/search' && method === 'GET') {
+    const url = new URL(req.url);
+    return json({ results: await searchGooglePlay(url.searchParams.get('q') ?? '', url.searchParams.get('country') ?? 'us') });
   }
   if (path === '/api/appstore/plans' && method === 'GET') {
     const url = new URL(req.url);

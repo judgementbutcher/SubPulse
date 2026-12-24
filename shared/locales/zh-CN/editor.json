@@ -193,7 +193,7 @@
     "dayChipZero": "当天"
   },
   "name": {
-    "placeholder": "名称，或粘贴 App Store 链接",
+    "placeholder": "名称，或粘贴 App Store / Google Play 链接",
     "catalog": "常用服务\n带出 logo、分类和官网"
   },
   "change": {

@@ -146,7 +146,8 @@ export function Form({
             }}
             onPick={(h) => {
               pick.cancel();
-              loadPlans(h);
+              if (h.source !== 'googleplay') loadPlans(h);
+              else loadPlans();
               up({
                 // 「Spotify: Music and Podcasts」只取冒号、破折号前的产品名
                 name: h.name.split(/\s*[:：|]\s*|\s[-–—]\s/)[0].trim(),

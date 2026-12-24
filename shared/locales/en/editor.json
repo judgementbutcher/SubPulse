@@ -212,7 +212,7 @@
     "dayChipZero": "Day 0"
   },
   "name": {
-    "placeholder": "Name, or paste an App Store link",
+    "placeholder": "Name, or paste an App Store / Google Play link",
     "catalog": "Popular services\nfills in logo, category and website"
   },
   "change": {
