@@ -72,6 +72,24 @@ interface SubPulseDao {
     @Query("SELECT value FROM kv WHERE `key` = :key")
     fun observeKv(key: String): Flow<String?>
 
+    // Room must never materialize a large history as a single CursorWindow row.
+    @Query("SELECT substr(CAST(value AS BLOB), :offset, :size) FROM kv WHERE `key` = :key")
+    suspend fun kvSlice(key: String, offset: Int, size: Int): ByteArray?
+
+    @Query("SELECT length(CAST(value AS BLOB)) FROM kv WHERE `key` = :key")
+    fun observeKvSize(key: String): Flow<Long?>
+
+    @Transaction
+    suspend fun readHistory(key: String): String? {
+        val size = 256 * 1024
+        val out = java.io.ByteArrayOutputStream()
+        do {
+            val chunk = kvSlice(key, out.size() + 1, size) ?: return null
+            out.write(chunk)
+        } while (chunk.size == size)
+        return out.toString("UTF-8")
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putKv(entity: KvEntity)
 

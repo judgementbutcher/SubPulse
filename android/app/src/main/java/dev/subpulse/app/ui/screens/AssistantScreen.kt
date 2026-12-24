@@ -132,6 +132,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.ByteArrayOutputStream
@@ -237,8 +239,8 @@ fun AssistantScreen(
     val today = remember(settings.timezone) { BillingEngine.todayIn(settings.timezone) }
     val welcome = remember { WELCOME_VARIANTS[Random.nextInt(WELCOME_VARIANTS.size)] }
 
-    var config by remember { mutableStateOf<AssistantConfigInfo?>(null) }
-    var loadingConfig by remember { mutableStateOf(false) }
+    var config by remember(storageKey) { mutableStateOf<AssistantConfigInfo?>(null) }
+    var loadingConfig by remember(storageKey) { mutableStateOf(false) }
 
     var threads by remember(storageKey) { mutableStateOf<List<SavedChatThread>>(emptyList()) }
     var legacyThreads by remember(storageKey) { mutableStateOf<List<SavedChatThread>>(emptyList()) }
@@ -247,13 +249,14 @@ fun AssistantScreen(
     var apiHistory by remember(storageKey) { mutableStateOf<List<String>>(emptyList()) }
     var inputText by remember(storageKey) { mutableStateOf("") }
     var pendingImages by remember(storageKey) { mutableStateOf<List<String>>(emptyList()) }
-    var streaming by remember { mutableStateOf(false) }
-    var streamJob by remember { mutableStateOf<Job?>(null) }
+    var streaming by remember(storageKey) { mutableStateOf(false) }
+    var streamJob by remember(storageKey) { mutableStateOf<Job?>(null) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showSetupSheet by remember { mutableStateOf(false) }
     var copiedWebUrl by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
+    val historyLock = remember(storageKey) { Mutex() }
     val threadsSerializer = remember { ListSerializer(SavedChatThread.serializer()) }
     val isConfigured = isPaired && config?.configured == true
     val webAssistantUrl = remember(serverUrl) {
@@ -261,7 +264,7 @@ fun AssistantScreen(
     }
 
     DisposableEffect(client) {
-        onDispose { client.cancelActiveStream() }
+        onDispose { streamJob?.cancel(); client.cancelActiveStream() }
     }
 
     suspend fun refreshConfig() {
@@ -274,41 +277,31 @@ fun AssistantScreen(
         }
     }
 
-    suspend fun persistCurrentThread(
-        curId: String,
-        curMsgs: List<ChatMessageUi>,
-        curHistory: List<String>,
-        existing: List<SavedChatThread>,
-    ): List<SavedChatThread> {
-        if (curMsgs.isEmpty()) return existing
-        val title = curMsgs.firstOrNull { it.role == "user" }?.text?.trim()?.take(26).orEmpty().ifBlank { "图片账单识别" }
+    suspend fun persistCurrentThread(threadId: String) = historyLock.withLock {
+        if (threadId != activeThreadId || messages.isEmpty()) return@withLock
+        val title = messages.firstOrNull { it.role == "user" }?.text?.trim()?.take(26).orEmpty().ifBlank { "图片账单识别" }
         val updated = SavedChatThread(
-            id = curId,
+            id = threadId,
             title = title,
             updatedAtMs = System.currentTimeMillis(),
-            messages = curMsgs.map { it.copy(streaming = false) },
-            apiHistoryJson = curHistory,
+            messages = messages.map { it.copy(streaming = false) },
+            apiHistoryJson = apiHistory,
         )
-        val merged = (listOf(updated) + existing.filter { it.id != curId }).take(20)
-        runCatching {
-            repository.putKvRaw(
-                storageKey,
-                client.json.encodeToString(threadsSerializer, merged),
-            )
+        val merged = (listOf(updated) + threads.filter { it.id != threadId }).take(20)
+        withContext(Dispatchers.IO) {
+            repository.putKvRaw(storageKey, client.json.encodeToString(threadsSerializer, merged))
         }
-        return merged
+        if (threadId == activeThreadId) threads = merged
     }
 
     LaunchedEffect(storageKey) {
-        val raw = repository.getKvRaw(storageKey)
-        if (!raw.isNullOrBlank()) {
-            runCatching { client.json.decodeFromString(threadsSerializer, raw) }.getOrNull()?.let { saved ->
-                threads = saved
+        historyLock.withLock {
+            suspend fun load(key: String) = withContext(Dispatchers.IO) {
+                val raw = repository.getKvRaw(key) ?: return@withContext emptyList<SavedChatThread>()
+                runCatching { client.json.decodeFromString(threadsSerializer, raw) }.getOrDefault(emptyList())
             }
-        }
-        val legacy = repository.getKvRaw(SubPulseRepository.KV_LOCAL_CHATS)
-        if (!legacy.isNullOrBlank()) {
-            legacyThreads = runCatching { client.json.decodeFromString(threadsSerializer, legacy) }.getOrDefault(emptyList())
+            threads = load(storageKey)
+            legacyThreads = load(SubPulseRepository.KV_LOCAL_CHATS)
         }
     }
 
@@ -342,11 +335,12 @@ fun AssistantScreen(
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val destination = activeThreadId
         scope.launch {
             val encoded = withContext(Dispatchers.IO) {
                 uris.take(4).mapNotNull { uri -> encodeImageUriToDataUrl(context, uri) }
             }
-            if (encoded.isNotEmpty()) {
+            if (destination == activeThreadId && encoded.isNotEmpty()) {
                 pendingImages = (pendingImages + encoded).take(4)
             }
         }
@@ -359,6 +353,7 @@ fun AssistantScreen(
         activeThreadId = UUID.randomUUID().toString()
         messages = emptyList()
         apiHistory = emptyList()
+        inputText = ""
         pendingImages = emptyList()
     }
 
@@ -434,7 +429,7 @@ fun AssistantScreen(
                 }
                 if (activeThreadId != threadId) return@launch
                 apiHistory = newHistory
-                threads = persistCurrentThread(threadId, messages, apiHistory, threads)
+                persistCurrentThread(threadId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } finally {
@@ -450,7 +445,8 @@ fun AssistantScreen(
         val threadId = activeThreadId
         val baseUrl = serverUrl ?: return
         val token = syncToken ?: return
-        if (proposal.state == "applying" || proposal.state == "applied") return
+        val current = messages.find { it.id == msgId }?.proposals?.find { it.id == proposal.id } ?: return
+        if (current.state != "pending" && current.state != "error") return
 
         fun updateProposal(transform: (ProposalUi) -> ProposalUi) {
             messages = messages.map { m ->
@@ -471,7 +467,7 @@ fun AssistantScreen(
                     updateProposal { it.copy(state = "applied", error = AssistantClient.verificationWarning(response)) }
                     val confirmNote = """{"role":"user","content":"[note] The user confirmed ${proposal.tool} (${proposal.id})."}"""
                     apiHistory = apiHistory + confirmNote
-                    threads = persistCurrentThread(activeThreadId, messages, apiHistory, threads)
+                    persistCurrentThread(threadId)
                     onAfterApply()
                 },
                 onFailure = { err ->
@@ -484,9 +480,10 @@ fun AssistantScreen(
     fun dismissProposal(msgId: String, proposalId: String) {
         messages = messages.map { m ->
             if (m.id != msgId) m
-            else m.copy(proposals = m.proposals.map { p -> if (p.id == proposalId) p.copy(state = "dismissed") else p })
+            else m.copy(proposals = m.proposals.map { p -> if (p.id == proposalId && p.state in listOf("pending", "error")) p.copy(state = "dismissed") else p })
         }
-        scope.launch { threads = persistCurrentThread(activeThreadId, messages, apiHistory, threads) }
+        val destination = activeThreadId
+        scope.launch { persistCurrentThread(destination) }
     }
 
     fun applyAllInMessage(msgId: String) {
@@ -500,7 +497,9 @@ fun AssistantScreen(
         scope.launch {
             var anyApplied = false
             for (p in pending) {
-                if (threadId != activeThreadId) break
+                if (threadId != activeThreadId) return@launch
+                val current = messages.find { it.id == msgId }?.proposals?.find { it.id == p.id } ?: continue
+                if (current.state != "pending" && current.state != "error") continue
                 messages = messages.map { m ->
                     if (m.id != msgId) m else m.copy(proposals = m.proposals.map { if (it.id == p.id) it.copy(state = "applying", error = null) else it })
                 }
@@ -524,7 +523,7 @@ fun AssistantScreen(
                     },
                 )
             }
-            threads = persistCurrentThread(activeThreadId, messages, apiHistory, threads)
+            persistCurrentThread(threadId)
             if (anyApplied) onAfterApply()
         }
     }
@@ -1162,8 +1161,14 @@ fun AssistantScreen(
                     Text("历史对话 (${threads.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
                     TextButton(
                         onClick = {
+                            startNewChat()
                             threads = emptyList()
-                            scope.launch { repository.deleteKvRaw(storageKey) }
+                            scope.launch {
+                                historyLock.withLock {
+                                    repository.deleteKvRaw(storageKey)
+                                    threads = emptyList()
+                                }
+                            }
                             showHistorySheet = false
                         },
                     ) {
@@ -1178,10 +1183,12 @@ fun AssistantScreen(
                         onClick = {
                             val imported = legacyThreads
                             scope.launch {
-                                val merged = (threads + imported).distinctBy { it.id }.take(20)
-                                repository.putKvRaw(storageKey, client.json.encodeToString(threadsSerializer, merged))
-                                threads = merged
-                                legacyThreads = emptyList()
+                                historyLock.withLock {
+                                    val merged = (threads + imported).distinctBy { it.id }.take(20)
+                                    repository.putKvRaw(storageKey, client.json.encodeToString(threadsSerializer, merged))
+                                    threads = merged
+                                    legacyThreads = emptyList()
+                                }
                             }
                         },
                     ) { Text("导入本机旧版对话") }
@@ -1196,6 +1203,8 @@ fun AssistantScreen(
                                 streamJob?.cancel()
                                 client.cancelActiveStream()
                                 streaming = false
+                                inputText = ""
+                                pendingImages = emptyList()
                                 activeThreadId = t.id
                                 messages = t.messages
                                 apiHistory = t.apiHistoryJson
@@ -1617,5 +1626,10 @@ private fun decodeDataUrlThumb(dataUrl: String): ImageBitmap? = runCatching {
     val comma = dataUrl.indexOf(',')
     if (comma <= 0) return null
     val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val sample = imageSampleSize(bounds.outWidth, bounds.outHeight, 256) ?: return null
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+        inSampleSize = sample
+    })?.asImageBitmap()
 }.getOrNull()

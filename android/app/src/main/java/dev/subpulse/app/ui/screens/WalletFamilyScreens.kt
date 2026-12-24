@@ -82,6 +82,10 @@ import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.domain.calibrationDate
+import dev.subpulse.app.domain.walletInputError
+import dev.subpulse.app.domain.walletNumber
+import dev.subpulse.app.domain.walletWebsite
 import dev.subpulse.app.domain.WalletRunway
 import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.EmptyStateCard
@@ -136,7 +140,7 @@ private val WALLET_REGIONS = listOf(
 private fun paysWith(sub: SubscriptionDto, method: PaymentMethodDto, today: LocalDate): Boolean {
     if (sub.proxy != null) return false
     if (!BillingEngine.isActive(sub, today)) return false
-    return sub.methodId == method.id
+    return BillingEngine.currentPhase(sub, today).methodId == method.id
 }
 
 private fun cardHint(method: PaymentMethodDto, rw: WalletRunway?): String {
@@ -156,6 +160,7 @@ fun WalletScreen(
     subs: List<SubscriptionDto>,
     settings: SyncedSettingsDto,
     fx: FxTableDto,
+    fxHistory: dev.subpulse.app.data.model.FxHistoryMap = emptyMap(),
     hideAmounts: Boolean,
     onOpenDrawer: () -> Unit,
     onOpenSubDetail: (SubscriptionDto) -> Unit,
@@ -173,10 +178,11 @@ fun WalletScreen(
     var addingMethod by remember { mutableStateOf(false) }
     var viewingMethod by remember { mutableStateOf<PaymentMethodDto?>(null) }
 
-    val runways = remember(methods, subs, fx, today) {
-        methods.associate { it.id to BillingEngine.runwayFor(it, subs, fx, today) }
+    val runways = remember(methods, subs, fx, today, fxHistory) {
+        methods.associate { it.id to BillingEngine.runwayFor(it, subs, fx, today, fxHistory) }
     }
-    val live = remember(subs, today) { subs.filter { BillingEngine.isActive(it, today) } }
+    val current = remember(subs, today) { subs.map { BillingEngine.currentPhase(it, today) } }
+    val live = remember(current, today) { current.filter { BillingEngine.isActive(it, today) } }
     val unassigned = remember(live, methods) {
         live.filter { s -> s.proxy == null && (s.methodId.isNullOrBlank() || methods.none { m -> m.id == s.methodId }) }
     }
@@ -407,7 +413,7 @@ fun WalletScreen(
     viewingMethod?.let { m ->
         val rw = runways[m.id]
         val liveCount = live.count { paysWith(it, m, today) }
-        val allLinked = subs
+        val allLinked = current
             .filter { it.methodId == m.id }
             .sortedBy { if (BillingEngine.isActive(it, today)) 0 else 1 }
 
@@ -434,7 +440,7 @@ fun WalletScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    m.url?.takeIf { it.isNotBlank() }?.let { u ->
+                    m.url?.let(::walletWebsite)?.let { u ->
                         CircleActionButton(onClick = { runCatching { uriHandler.openUri(u) } }) {
                             Icon(Icons.Rounded.OpenInNew, contentDescription = "官网", tint = sp.label, modifier = Modifier.size(18.dp))
                         }
@@ -572,14 +578,16 @@ private fun MethodEditorSheet(
     var url by remember { mutableStateOf(initial?.url.orEmpty()) }
     var kind by remember { mutableStateOf(initial?.kind ?: "appstore") }
     var bank by remember { mutableStateOf(initial?.bank.orEmpty()) }
-    var currency by remember { mutableStateOf(initial?.currency ?: if (isNew) "TRY" else defaultCurrency) }
+    var currency by remember { mutableStateOf(initial?.currency ?: defaultCurrency) }
     var network by remember { mutableStateOf(initial?.network.orEmpty()) }
     var last4 by remember { mutableStateOf(initial?.last4.orEmpty()) }
     var region by remember { mutableStateOf(initial?.region.orEmpty()) }
     var phone by remember { mutableStateOf(initial?.phone.orEmpty()) }
-    var cashbackText by remember { mutableStateOf(initial?.cashback?.let { BillingEngine.trimZero(it) }.orEmpty()) }
-    var balanceText by remember { mutableStateOf(initial?.balance?.let { BillingEngine.trimZero(it) }.orEmpty()) }
+    var cashbackText by remember { mutableStateOf(initial?.cashback?.let { walletNumber(it) }.orEmpty()) }
+    var balanceText by remember { mutableStateOf(initial?.balance?.let { walletNumber(it) }.orEmpty()) }
     var balanceAsOf by remember { mutableStateOf(initial?.balanceAsOf.orEmpty()) }
+    var datePicked by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var balanceExpires by remember { mutableStateOf(initial?.balanceExpires.orEmpty()) }
     var lowRunwayDays by remember { mutableStateOf(initial?.lowRunwayDays ?: 30) }
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
@@ -603,10 +611,11 @@ private fun MethodEditorSheet(
             url = url.ifBlank { null },
             logo = initial?.logo,
             logoWide = initial?.logoWide,
-            cashback = cashbackText.toDoubleOrNull(),
+            cashback = cashbackText.toDoubleOrNull()?.takeIf { it.isFinite() },
         )
     }
 
+    val inputError = walletInputError(balanceText, cashbackText)
     val isCardKind = kind.lowercase() in WalletBrandCatalog.CARD_KINDS
     val isBankKind = kind.lowercase() == "debit" || kind.lowercase() == "credit"
     val isBalanceKind = kind.lowercase() in WalletBrandCatalog.BALANCE_KINDS
@@ -770,7 +779,12 @@ private fun MethodEditorSheet(
                             value = balanceText,
                             placeholder = "可选",
                             keyboardType = KeyboardType.Decimal,
-                            onValueChange = { balanceText = it },
+                            onValueChange = {
+                                balanceText = it
+                                if (!datePicked) balanceAsOf = calibrationDate(
+                                    initial, it.trim().toDoubleOrNull(), null, BillingEngine.formatDate(today),
+                                ).orEmpty()
+                            },
                         )
                         GroupCell(
                             label = "校准日",
@@ -836,7 +850,7 @@ private fun MethodEditorSheet(
                 Spacer(Modifier.height(6.dp))
             }
 
-            // Sticky bottom footer (matching Web Screenshot 2!)
+            if (inputError != null) Text(inputError, color = sp.loss, modifier = Modifier.padding(horizontal = 16.dp))
             HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
             Row(
                 modifier = Modifier
@@ -847,7 +861,7 @@ private fun MethodEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
+                    TextButton(onClick = { confirmDelete = true }) {
                         Text("删除", color = sp.loss, fontWeight = FontWeight.Medium)
                     }
                 }
@@ -861,7 +875,7 @@ private fun MethodEditorSheet(
                 }
                 PrimaryPillButton(
                     text = if (isNew) "添加" else "保存",
-                    enabled = name.isNotBlank(),
+                    enabled = name.isNotBlank() && inputError == null,
                     onClick = {
                         val todayStr = BillingEngine.formatDate(today)
                         val bal = balanceText.trim().toDoubleOrNull()
@@ -871,17 +885,17 @@ private fun MethodEditorSheet(
                                 name = name.trim(),
                                 url = url.trim().ifEmpty { null },
                                 kind = kind,
-                                bank = if (isBankKind) bank.trim().ifEmpty { null } else null,
+                                bank = if (isBankKind || kind == initial?.kind) bank.trim().ifEmpty { null } else null,
                                 currency = currency,
-                                network = if (isCardKind) network.trim().ifEmpty { null } else null,
-                                last4 = if (isCardKind) last4.trim().ifEmpty { null } else null,
+                                network = if (isCardKind || kind == initial?.kind) network.trim().ifEmpty { null } else null,
+                                last4 = if (isCardKind || kind == initial?.kind) last4.trim().ifEmpty { null } else null,
                                 region = region.trim().uppercase().ifEmpty { null },
-                                phone = if (isSimKind) phone.trim().ifEmpty { null } else null,
-                                cashback = cb?.takeIf { it > 0.0 },
+                                phone = if (isSimKind || kind == initial?.kind) phone.trim().ifEmpty { null } else null,
+                                cashback = cb,
                                 balance = bal,
-                                balanceAsOf = if (bal != null) balanceAsOf.trim().ifEmpty { todayStr } else null,
+                                balanceAsOf = calibrationDate(initial, bal, balanceAsOf.takeIf { datePicked }, todayStr),
                                 balanceExpires = if (bal != null) balanceExpires.trim().ifEmpty { null } else null,
-                                lowRunwayDays = lowRunwayDays,
+                                lowRunwayDays = lowRunwayDays.takeUnless { it == 30 && initial?.lowRunwayDays == null },
                                 notes = notes.trim().ifEmpty { null },
                             ),
                         )
@@ -889,6 +903,16 @@ private fun MethodEditorSheet(
                 )
             }
         }
+    }
+
+    if (confirmDelete && onDelete != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除支付方式？") },
+            text = { Text("删除后该账户的充值记录也将被移除。") },
+            confirmButton = { TextButton(onClick = onDelete) { Text("删除", color = sp.loss) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        )
     }
 
     // Option pickers
@@ -965,7 +989,10 @@ private fun MethodEditorSheet(
                         dpState.selectedDateMillis?.let { ms ->
                             val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
                             val iso = BillingEngine.formatDate(picked)
-                            if (target == "asOf") balanceAsOf = iso else balanceExpires = iso
+                            if (target == "asOf") {
+                                balanceAsOf = iso
+                                datePicked = true
+                            } else balanceExpires = iso
                         }
                         datePickerTarget = null
                     },

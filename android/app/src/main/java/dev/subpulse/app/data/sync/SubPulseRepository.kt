@@ -101,9 +101,7 @@ class SubPulseRepository(
         }
 
     val fxHistoryFlow: Flow<FxHistoryMap> =
-        dao.observeKv(KV_FX_HISTORY).map { raw ->
-            raw?.let { runCatching { json.decodeFromString(fxHistorySerializer, it) }.getOrNull() } ?: emptyMap()
-        }
+        dao.observeKvSize(KV_FX_HISTORY).map { withContext(Dispatchers.Default) { getFxHistory() } }
 
     val peopleFlow: Flow<List<PersonDto>> =
         dao.observeKv(KV_PEOPLE).map { raw ->
@@ -125,7 +123,7 @@ class SubPulseRepository(
         dao.getKv(KV_FX)?.let { runCatching { json.decodeFromString<FxTableDto>(it) }.getOrNull() } ?: FxTableDto()
 
     suspend fun getFxHistory(): FxHistoryMap =
-        dao.getKv(KV_FX_HISTORY)?.let { runCatching { json.decodeFromString(fxHistorySerializer, it) }.getOrNull() } ?: emptyMap()
+        dao.readHistory(KV_FX_HISTORY)?.let { runCatching { json.decodeFromString(fxHistorySerializer, it) }.getOrNull() } ?: emptyMap()
 
     suspend fun getPeople(): List<PersonDto> =
         dao.getKv(KV_PEOPLE)?.let { runCatching { json.decodeFromString(peopleSerializer, it) }.getOrNull() } ?: emptyList()
@@ -133,7 +131,7 @@ class SubPulseRepository(
     suspend fun getSubscriptionById(id: String): SubscriptionDto? =
         dao.getSubscription(id)?.let { runCatching { json.decodeFromString<SubscriptionDto>(it.json) }.getOrNull() }
 
-    suspend fun getKvRaw(key: String): String? = dao.getKv(key)
+    suspend fun getKvRaw(key: String): String? = dao.readHistory(key)
 
     suspend fun putKvRaw(key: String, value: String) = dao.putKv(KvEntity(key, value))
 
@@ -657,12 +655,11 @@ class SubPulseRepository(
     /** Create or update a payment method / wallet offline via `update_payment_method@1`. */
     suspend fun saveMethodOffline(previous: PaymentMethodDto?, updated: PaymentMethodDto) {
         val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
-        val finalMethod = if (updated.balance != null && updated.balanceAsOf.isNullOrBlank()) {
+        val finalMethod = if (updated.balance != null && updated.balanceAsOf.isNullOrBlank() && previous?.balance != updated.balance) {
             updated.copy(balanceAsOf = todayStr)
         } else updated
-        dao.upsertMethod(finalMethod.toEntity())
-
         if (previous == null) {
+            dao.upsertMethod(finalMethod.toEntity())
             val setObj = buildJsonObject {
                 put("name", finalMethod.name)
                 put("kind", finalMethod.kind)
@@ -688,6 +685,7 @@ class SubPulseRepository(
             enqueueOp(
                 buildJsonObject {
                     put("name", "update_payment_method@1")
+                    put("target", "method/${finalMethod.id}")
                     put("at", buildJsonObject { put("date", todayStr) })
                     put("args", buildJsonObject {
                         put("action", "create")
@@ -699,20 +697,23 @@ class SubPulseRepository(
         } else {
             val rawObj = dao.getAllMethods().find { it.id == previous.id }
                 ?.let { runCatching { json.parseToJsonElement(it.json).jsonObject }.getOrNull() }
+            val merged = mergeJsonChanges(rawObj,
+                json.encodeToJsonElement(PaymentMethodDto.serializer(), previous),
+                json.encodeToJsonElement(PaymentMethodDto.serializer(), finalMethod))
+            dao.upsertMethod(finalMethod.toEntity().copy(json = merged.toString()))
             val setMap = linkedMapOf<String, JsonElement>()
             val expectMap = linkedMapOf<String, JsonElement>()
-            fun oldOf(k: String, fallback: JsonElement): JsonElement = rawObj?.get(k) ?: fallback
             if (previous.name != finalMethod.name) {
                 setMap["name"] = JsonPrimitive(finalMethod.name)
-                expectMap["name"] = oldOf("name", JsonPrimitive(previous.name))
+                expectMap["name"] = JsonPrimitive(previous.name)
             }
             if (previous.kind != finalMethod.kind) {
                 setMap["kind"] = JsonPrimitive(finalMethod.kind)
-                expectMap["kind"] = oldOf("kind", JsonPrimitive(previous.kind))
+                expectMap["kind"] = JsonPrimitive(previous.kind)
             }
             if (previous.currency != finalMethod.currency) {
                 setMap["currency"] = JsonPrimitive(finalMethod.currency)
-                expectMap["currency"] = oldOf("currency", JsonPrimitive(previous.currency))
+                expectMap["currency"] = JsonPrimitive(previous.currency)
             }
             if (previous.balance != finalMethod.balance || previous.balanceAsOf != finalMethod.balanceAsOf) {
                 setMap["balance"] = finalMethod.balance?.let { JsonPrimitive(it) } ?: JsonNull
@@ -1078,6 +1079,8 @@ class SubPulseRepository(
                         if (rates.isNotEmpty()) {
                             fxHistoryMap[id] = rates
                             fxHistoryDirty = true
+                        } else if (fxHistoryMap.remove(id) != null) {
+                            fxHistoryDirty = true
                         }
                     }
                 }
@@ -1153,9 +1156,10 @@ class SubPulseRepository(
 
         /** Unwrap server `fx/<date>` payload `{ "rates": { "CNY": ... }, "source": "..." }` (or flat rate map). */
         internal fun parseFxRatesObject(doc: JsonObject): Map<String, Double> {
-            val ratesObj = (doc["rates"] as? JsonObject) ?: doc
+            val ratesObj = if ("rates" in doc) doc["rates"] as? JsonObject ?: return emptyMap() else doc
             val rates = linkedMapOf<String, Double>()
             for ((k, v) in ratesObj) {
+                if (k.length != 3 || !k.all { it in 'A'..'Z' || it in 'a'..'z' }) continue
                 val prim = v as? JsonPrimitive ?: continue
                 val num = runCatching { prim.doubleOrNull }.getOrNull()
                 if (num != null && num.isFinite() && num > 0.0) {

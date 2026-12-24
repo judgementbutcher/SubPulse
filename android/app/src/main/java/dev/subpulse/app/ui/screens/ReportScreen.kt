@@ -211,8 +211,8 @@ fun ReportScreen(
         if (isAll) BillingEngine.stopHistory(subs, base, fx, today, fxHistory)
         else BillingEngine.stopHistory(subs, base, fx, today, fxHistory, LocalDate.of(selectedYear, 1, 1), LocalDate.of(selectedYear, 12, 31))
     }
-    val topUps = remember(methods, subs, fx, today, topUpMonths) {
-        BillingEngine.topUpPlan(methods, subs, fx, today, topUpMonths)
+    val topUps = remember(methods, subs, fx, today, topUpMonths, fxHistory) {
+        BillingEngine.topUpPlan(methods, subs, fx, today, topUpMonths, fxHistory)
     }
     val changelog = remember(subs, base, fx, fxHistory, today, selectedYear, isAll) {
         val all = BillingEngine.ledgerEvents(subs, base, fx, today, fxHistory)

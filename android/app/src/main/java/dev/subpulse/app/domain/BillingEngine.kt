@@ -465,8 +465,8 @@ object BillingEngine {
             needed.add(formatDate(if (end.isBefore(today)) end else today))
             monthStart = monthStart.plusMonths(1)
         }
-        val covered = needed.count { it in fxHistory }
-        val earliest = fxHistory.keys.minOrNull() ?: needed.firstOrNull() ?: todayStr
+        val covered = needed.count { !fxHistory[it].isNullOrEmpty() }
+        val earliest = needed.firstOrNull() ?: todayStr
         return FxCoverageInfo(
             needed = needed.size,
             covered = covered,
@@ -1294,7 +1294,7 @@ object BillingEngine {
                 sub = s,
                 date = d,
                 amount = amt,
-                currency = s.currency,
+                currency = p.currency ?: s.currency,
                 projected = d.isAfter(today),
                 kind = p.kind,
                 settled = if (p.kind == "failed") null else p.settled,
@@ -2386,39 +2386,23 @@ object BillingEngine {
         fx: FxTableDto,
         today: LocalDate,
         months: Int = 6,
+        fxHistory: FxHistoryMap = emptyMap(),
     ): List<TopUpItem> {
         val out = mutableListOf<TopUpItem>()
-        val horizon = today.plusMonths(months.toLong())
         for (m in methods) {
-            val bal = m.balance ?: continue
-            val linked = subs.filter { it.proxy == null && (it.methodId == m.id || it.phases.orEmpty().any { ph -> ph.methodId == m.id }) }
-            val upcoming = chargesBetween(linked, today.plusDays(1), today.plusMonths(max(12, months).toLong()), today)
-                .filter { it.effectiveMethodId() == m.id && it.amount > 0.0 }
-            if (upcoming.isEmpty() && bal >= 0.0) continue
-
-            val inRange = upcoming.filter { !it.date.isAfter(horizon) }
-            val due = inRange.sumOf { convert(it.amount, it.currency, m.currency, fx) }
-            val need = max(0.0, due - bal)
-            var acc = 0.0
-            var minNeed = if (bal < 0.0) -bal else 0.0
-            var deadline: LocalDate? = if (bal < 0.0) today else null
-            if (deadline == null) {
-                for (c in upcoming) {
-                    acc += convert(c.amount, c.currency, m.currency, fx)
-                    if (acc > bal + 0.005) {
-                        minNeed = acc - bal
-                        deadline = c.date
-                        break
-                    }
-                }
-            }
+            val forecast = walletForecast(m, subs, fx, today, fxHistory, months) ?: continue
+            val runway = forecast.runway
+            val bal = runway.currentBalance
+            if (!forecast.hasUpcoming && bal >= 0.0) continue
+            val need = forecast.need
+            val deadline = if (bal < 0.0) today else runway.runsOutOn
+            val minNeed = if (bal < 0.0) -bal else forecast.firstDeficit
             val byCard = m.kind.lowercase() in setOf("appstore", "googleplay", "giftcard", "phone", "carrier")
             val cards = if (byCard && need > 0.0) {
                 val denoms = TOPUP_DENOMS[m.currency.uppercase()] ?: listOf(10.0.pow(max(1, log10(max(10.0, need)).roundToInt())).toInt())
                 pickCards(need, denoms)
             } else emptyList()
-            val drain = linked.sumOf { monthlyCostFull(it, m.currency, fx, today, subs) }
-            out.add(TopUpItem(m, bal, need, deadline, minNeed, due, cards, drain))
+            out.add(TopUpItem(m, bal, need, deadline, minNeed, forecast.due, cards, runway.monthlyDrain))
         }
         return out.sortedBy { it.deadline ?: LocalDate.of(9999, 12, 31) }
     }
@@ -2520,12 +2504,53 @@ object BillingEngine {
         subs: List<SubscriptionDto>,
         fx: FxTableDto,
         today: LocalDate = LocalDate.now(),
-    ): WalletRunway? {
-        val bal = method.balance ?: return null
-        val linked = subs.filter { it.proxy == null && isActive(it, today) && (it.methodId == method.id || currentPhase(it, today).methodId == method.id) }
+        fxHistory: FxHistoryMap = emptyMap(),
+    ): WalletRunway? = walletForecast(method, subs, fx, today, fxHistory, 12)?.runway
+
+    private data class WalletForecast(
+        val runway: WalletRunway,
+        val need: Double,
+        val due: Double,
+        val firstDeficit: Double,
+        val hasUpcoming: Boolean,
+    )
+
+    private fun walletForecast(
+        method: PaymentMethodDto,
+        subs: List<SubscriptionDto>,
+        fx: FxTableDto,
+        today: LocalDate,
+        fxHistory: FxHistoryMap,
+        months: Int,
+    ): WalletForecast? {
+        val horizon = today.plusMonths(months.toLong())
+        val yearEnd = today.plusYears(1)
+        val calibrated = method.balance ?: return null
+        val asOf = parseDate(method.balanceAsOf)?.coerceAtMost(today) ?: today
+        val expiry = parseDate(method.balanceExpires)?.takeUnless { it < asOf }
+        val linked = subs.filter { it.proxy == null && isActive(it, today) && currentPhase(it, today).methodId == method.id }
         val drain = linked.sumOf { monthlyCostFull(it, method.currency, fx, today, subs) }
-        val upcoming = chargesBetween(linked, today.plusDays(1), today.plusYears(1), today)
-            .filter { it.amount > 0 && it.effectiveMethodId() == method.id }
+        // Include previous/future phases and individual payment overrides, even on inactive subscriptions.
+        val charges = chargesBetween(subs, asOf.plusDays(1), maxOf(yearEnd, horizon), today).mapNotNull { c ->
+            val share = c.sources().filter { it.first == method.id }.sumOf { it.second }
+            if (share <= 0.0) return@mapNotNull null
+            val amount = chargeBase(c, method.currency, fx, fxHistory) * share
+            if (amount == 0.0) null else c to amount
+        }
+        var bal = calibrated
+        var expired = false
+        fun afterExpiry(value: Double, day: LocalDate): Double {
+            if (!expired && expiry != null && day > expiry) {
+                expired = true
+                return minOf(value, 0.0)
+            }
+            return value
+        }
+        for ((c, amount) in charges) {
+            if (c.date > today) break
+            bal = afterExpiry(bal, c.date) - amount
+        }
+        bal = afterExpiry(bal, today)
         var remaining = bal
         var covered = 0
         var runsOutOn: LocalDate? = null
@@ -2533,30 +2558,34 @@ object BillingEngine {
         var shortfallAmount = 0.0
         var shortfallCurrency = method.currency
         var beforeShortfall = bal
-        var totalYearNeed = 0.0
-        for (c in upcoming) {
-            val amtInMethod = convert(c.amount, c.currency, method.currency, fx)
-            totalYearNeed += amtInMethod
-            if (runsOutOn == null) {
-                if (remaining >= amtInMethod - 0.005) {
-                    remaining -= amtInMethod
+        var topUp = max(0.0, -bal)
+        var need = topUp
+        var due = 0.0
+        var firstDeficit = 0.0
+        for ((c, amount) in charges) {
+            if (c.date <= today) continue
+            remaining = afterExpiry(remaining, c.date)
+            if (runsOutOn == null && amount > 0) {
+                if (remaining >= amount - 0.005) {
                     covered++
                 } else {
                     runsOutOn = c.date
                     shortfallSub = c.sub
-                    shortfallAmount = c.amount
+                    shortfallAmount = c.amount * c.sources().filter { it.first == method.id }.sumOf { it.second }
                     shortfallCurrency = c.currency
                     beforeShortfall = remaining
+                    firstDeficit = amount - remaining
                 }
             }
-        }
-        val expDate = parseDate(method.balanceExpires)
-        if (expDate != null && (runsOutOn == null || expDate.isBefore(runsOutOn)) && upcoming.any { it.date.isAfter(expDate) }) {
-            runsOutOn = expDate
+            remaining -= amount
+            if (c.date <= yearEnd) topUp = max(topUp, -remaining)
+            if (c.date <= horizon) {
+                need = max(need, -remaining)
+                due += amount
+            }
         }
         val daysLeft = runsOutOn?.let { daysUntil(it, today) }
-        val topUp = (totalYearNeed - bal).coerceAtLeast(0.0)
-        return WalletRunway(
+        val runway = WalletRunway(
             method = method,
             currentBalance = bal,
             monthlyDrain = drain,
@@ -2570,6 +2599,7 @@ object BillingEngine {
             shortfallCurrency = shortfallCurrency,
             beforeShortfall = beforeShortfall,
         )
+        return WalletForecast(runway, need, due, firstDeficit, charges.any { it.first.date > today })
     }
 
     // ---------- Full Insights / Checkup (matching all 8 Web rules in shared/metrics.ts) ----------
@@ -2737,7 +2767,7 @@ object BillingEngine {
 
         // 5. Low wallet balance within lowRunwayDays (default 30d)
         for (m in methods) {
-            val r = runwayFor(m, subs, fx, today) ?: continue
+            val r = runwayFor(m, subs, fx, today, fxHistory) ?: continue
             val days = r.daysLeft ?: continue
             if (days <= (m.lowRunwayDays ?: 30)) {
                 out.add(

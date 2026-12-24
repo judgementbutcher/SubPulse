@@ -187,10 +187,10 @@ class MainActivity : FragmentActivity() {
                             is SyncResult.Success -> {
                                 lastSyncedAtMs = app.secureStore.lastSyncedAtMs
                                 assistantConfigured = app.secureStore.assistantConfigured
-                                syncStatus = "已全量同步汇率与账本（更新 ${r.updatedCount} 项）"
+                                syncStatus = "已拉取服务器汇率与账本（更新 ${r.updatedCount} 项，冲突 ${r.rejectedCount} 项）"
                                 ReminderScheduler.rescheduleAll(this@MainActivity)
                                 WidgetUpdater.refreshAll(this@MainActivity)
-                                snackbar.showSnackbar("已刷新最新汇率与历史覆盖")
+                                snackbar.showSnackbar(syncStatus.orEmpty())
                             }
                             is SyncResult.Error -> {
                                 syncStatus = r.message
@@ -496,6 +496,7 @@ class MainActivity : FragmentActivity() {
                                             },
                                         )
                                         NavRoute.WALLET -> WalletScreen(
+                                            fxHistory = fxHistory,
                                             methods = methods,
                                             subs = subs,
                                             settings = settings,

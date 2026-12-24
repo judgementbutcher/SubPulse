@@ -52,6 +52,26 @@ class ReviewRepositoryTest {
         assertTrue(dao.getSubscription("fixture")!!.json.contains("futureField"))
     }
 
+    @Test fun largeHistoryReadsAcrossUtf8Boundaries() = runBlocking {
+        val large = "账本🙂".repeat(350000)
+        try {
+            repo.putKvRaw("large-test", large)
+            assertTrue(repo.getKvRaw("large-test") == large)
+        } finally {
+            repo.deleteKvRaw("large-test")
+        }
+    }
+
+    @Test fun walletEditPreservesTopUpsAndSyncsCalibrationDate() = runBlocking {
+        val page = repo.json.decodeFromString<SyncResponseDto>("""{"objects":[["method/a",{"id":"a","name":"Card","balance":10,"balanceAsOf":"2026-01-01","topUps":[{"amount":10}]}]]}""")
+        repo.applyResponsePage(page)
+        val m = repo.getAllMethods().single()
+        repo.saveMethodOffline(m, m.copy(balanceAsOf = "2026-02-01"))
+        val op = Json.parseToJsonElement(dao.pendingOutbox().single().opJson).jsonObject
+        assertEquals("2026-02-01", op["args"]!!.jsonObject["set"]!!.jsonObject["balanceAsOf"].toString().trim('"'))
+        assertTrue(dao.getAllMethods().single().json.contains("topUps"))
+    }
+
     @Test fun reconnectDoesNotReusePendingMutationIds() = runBlocking {
         repo.addSubscriptionOffline(SubscriptionDto("a", "A", start = "2026-01-01"))
         app.secureStore.clearSyncState()

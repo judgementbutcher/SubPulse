@@ -745,7 +745,7 @@ fun SettingsScreen(
                     )
                     GroupCell(
                         label = "历史汇率覆盖",
-                        subtitle = if (cov.storedDays > 0 || cov.needed > 0) earliestLabel else "暂无历史数据",
+                        subtitle = if (cov.storedDays > 0) earliestLabel else "暂无历史数据",
                         showDivider = showBackfill,
                         trailing = {
                             Text(
@@ -757,9 +757,9 @@ fun SettingsScreen(
                     )
                     if (showBackfill) {
                         GroupCell(
-                            label = "补齐缺失的汇率",
-                            subtitle = "还有 $missingDays 天历史汇率待从服务器重新拉取",
-                            valueText = if (syncing) "同步中…" else "立即补齐",
+                            label = "重新同步历史汇率",
+                            subtitle = "缺少 $missingDays 天。仅拉取已有数据，服务器缺失时请在 Web 端补齐。",
+                            valueText = if (syncing) "同步中…" else "重新同步",
                             valueColor = sp.accent,
                             showDivider = false,
                             onClick = if (!syncing) onForceSyncFx else null,

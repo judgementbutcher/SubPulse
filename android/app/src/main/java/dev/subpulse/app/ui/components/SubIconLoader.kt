@@ -541,7 +541,6 @@ object SubIconLoader {
         context: Context,
         pathOrUrl: String,
         serverUrl: String?,
-        syncToken: String?,
     ): ImageBitmap? {
         val trimmed = pathOrUrl.trim()
         if (trimmed.isEmpty()) return null
@@ -564,8 +563,8 @@ object SubIconLoader {
                     return@withContext img
                 }
             }
+            // Logos are public, potentially third-party assets. Never attach pairing credentials.
             val bmp = fetchAndDecode(fullUrl, null, sendAuth = false)
-                ?: if (!syncToken.isNullOrBlank()) fetchAndDecode(fullUrl, syncToken, sendAuth = true) else null
             if (bmp != null) {
                 failedAtMs.remove(key)
                 runCatching {
@@ -596,11 +595,10 @@ fun rememberAssetSvgBitmap(assetPath: String?, targetWidthPx: Int = 192): ImageB
 @Composable
 fun rememberServerAssetBitmap(pathOrUrl: String?, serverUrl: String?): ImageBitmap? {
     val context = LocalContext.current
-    val syncToken = LocalSyncToken.current
     var bitmap by remember(pathOrUrl, serverUrl) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(pathOrUrl, serverUrl, syncToken) {
+    LaunchedEffect(pathOrUrl, serverUrl) {
         bitmap = if (!pathOrUrl.isNullOrBlank()) {
-            SubIconLoader.loadServerAsset(context, pathOrUrl, serverUrl, syncToken)
+            SubIconLoader.loadServerAsset(context, pathOrUrl, serverUrl)
         } else {
             null
         }

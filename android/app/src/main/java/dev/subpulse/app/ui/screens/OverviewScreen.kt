@@ -148,8 +148,8 @@ fun OverviewScreen(
         dueSoon.sumOf { BillingEngine.chargeBase(it, base, fx, fxHistory) }
     }
 
-    val walletRunways = remember(methods, subs, fx, today) {
-        methods.mapNotNull { BillingEngine.runwayFor(it, subs, fx, today) }
+    val walletRunways = remember(fxHistory, methods, subs, fx, today) {
+        methods.mapNotNull { BillingEngine.runwayFor(it, subs, fx, today, fxHistory) }
     }
 
     Box(
