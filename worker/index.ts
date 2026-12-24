@@ -78,6 +78,7 @@ import type { LiveCapability, LiveHead } from '../shared/live-protocol.ts';
 import { authenticateSync, createSyncToken, listSyncTokens, revokeSyncToken, syncTokenView } from './sync-auth.ts';
 import { createPairCode, PairError, pairStatus, redeemPairCode } from './sync-pair.ts';
 import { proxyImage } from './img.ts';
+import { fetchSiteFavicon } from './favicon.ts';
 import { appStorePlans, searchAppStore } from './appstore.ts';
 import { searchGooglePlay } from './googleplay.ts';
 import { exportAll, parseBackup, restoreAll } from './backup.ts';
@@ -313,6 +314,10 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   // 图片中转：供导出画布同源加载，以及粘贴在线图标时由后端拉取一次后转存本地
   if (path === '/api/img' && method === 'GET') {
     return proxyImage(new URL(req.url).searchParams.get('u') ?? '', { signal: req.signal });
+  }
+  // 官网图标自动抓取：依次解析 HTML <link rel="icon"/apple-touch-icon>、manifest、/favicon.svg|ico 与第三方聚合源
+  if (path === '/api/favicon' && method === 'GET') {
+    return fetchSiteFavicon(new URL(req.url).searchParams.get('u') ?? '', req.signal);
   }
   // 已登录：运行方式与服务端版本，设置页据此给出升级方法或启用容器应用内更新
   const runtime = env.RUNTIME ?? 'cloudflare';

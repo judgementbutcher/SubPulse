@@ -130,10 +130,30 @@ export function shortLink(value: string, max = 32): string {
   }
 }
 
-/** 官网图标（Google favicon 服务） */
+/** 官网图标（Google favicon 服务，供外部通知渠道使用） */
 export function faviconOf(url?: string): string | undefined {
   const d = domainOf(url);
   return d ? `https://www.google.com/s2/favicons?domain=${d}&sz=128` : undefined;
+}
+
+/**
+ * 站内自动抓取的官网图标地址（/api/favicon）：
+ * 后端按 HTML <link rel="icon" / apple-touch-icon> → manifest → /favicon.svg & /favicon.ico →
+ * Google / DuckDuckGo / icon.horse 顺序解析并验证真实图片魔数，解决 SPA 与未收录小站拿不到图标的问题。
+ */
+export function siteFaviconOf(url?: string): string | undefined {
+  if (!url?.trim()) return undefined;
+  const raw = url.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return undefined;
+  }
+  const host = parsed.hostname.replace(/\.+$/, '');
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !host.includes('.')) return undefined;
+  parsed.protocol = 'https:';
+  return `/api/favicon?u=${encodeURIComponent(parsed.href)}`;
 }
 
 /**

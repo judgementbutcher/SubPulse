@@ -2,7 +2,7 @@ import { Plus } from '../../components/ui-icons.tsx';
 import { useState } from 'react';
 import type { EditorStatus } from './useEditorFields.ts';
 import { MemberSheet } from '../Members.tsx';
-import { faviconOf, isDataIcon, isImageIcon } from '../../../../shared/icon.ts';
+import { faviconOf, isDataIcon, isImageIcon, siteFaviconOf } from '../../../../shared/icon.ts';
 import { type useIconUpload } from './icon-upload.tsx';
 
 import { StopFields } from '../../components/StopPanel.tsx';
@@ -534,7 +534,7 @@ export function SharingFields({ context }: { context: ReturnType<typeof useEdito
 /** 订阅图标：上传本地图片（缩成 128px 内嵌进数据里），也可拖入、粘贴图片或图片链接；与钱包 Logo 一样行内输入 */
 function IconField({ f, up, pick }: { f: Subscription; up: (p: Partial<Subscription>) => void; pick: ReturnType<typeof useIconUpload> }) {
   const embedded = isDataIcon(f.icon);
-  const formatSrc = isImageIcon(f.icon) ? f.icon!.trim() : !f.icon?.trim() ? faviconOf(f.url) : undefined;
+  const formatSrc = isImageIcon(f.icon) ? f.icon!.trim() : !f.icon?.trim() ? (siteFaviconOf(f.url) ?? faviconOf(f.url)) : undefined;
   return (
     <div className="cell icon-field" onDragOver={pick.onDragOver} onDrop={pick.onDrop}>
       {/* 「是图片图标」写在标签下（可换行），长文案语言在窄屏也放得下 */}

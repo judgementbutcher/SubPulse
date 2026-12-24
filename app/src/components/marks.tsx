@@ -1,11 +1,11 @@
-import { isDataIcon, isImageIcon, registrarIcon } from '../../../shared/icon.ts';
+import { isDataIcon, isImageIcon, registrarIcon, siteFaviconOf } from '../../../shared/icon.ts';
 import './ui.css';
 import { base } from '../base.ts';
 import type { ReactNode as ComponentChildren } from 'react';
 import { useState } from 'react';
 import { FLAGS } from '../display.ts';
 import type { CardNetwork, PaymentMethod, Perk, Subscription } from '../../../shared/types.ts';
-import { bankOf, BRANDS, brandOf, catColor, catIcon, faviconOf, isDomainCat, KIND_BG, paletteColor, methodLogo, methodRegion, NETWORKS } from '../derive.ts';
+import { bankOf, BRANDS, brandOf, catColor, catIcon, isDomainCat, KIND_BG, paletteColor, methodLogo, methodRegion, NETWORKS } from '../derive.ts';
 import { CatGlyph } from './CatGlyph.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { Icon } from './icons.tsx';
@@ -57,7 +57,7 @@ function SubIconBase({ sub, size = 40, proxied }: { sub: IconSub; size?: number;
   }
   // 依次尝试：填写的图标 → 官网图标；都加载失败才用首字母
   const viaProxy = (u: string) => (isDataIcon(u) ? u : proxied && /^https?:/.test(u) ? base(`/api/img?u=${encodeURIComponent(u)}`) : base(u));
-  const raw = [icon, faviconOf(sub.url)].find((u): u is string => tried >= 0 && !!u && !failed.has(viaProxy(u)));
+  const raw = [icon, siteFaviconOf(sub.url)].find((u): u is string => tried >= 0 && !!u && !failed.has(viaProxy(u)));
   const src = raw && viaProxy(raw);
   if (src) {
     const fail = () => {
