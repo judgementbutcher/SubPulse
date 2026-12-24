@@ -5,7 +5,7 @@ dist
 .dev.vars
 *.local
 seed/
-local/
+/local/
 .preview/
 /build
 

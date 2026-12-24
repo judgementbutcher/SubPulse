@@ -1,0 +1,119 @@
+package dev.subpulse.app.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import java.util.UUID
+
+/**
+ * Hardware-backed encrypted storage for server URL, Sync Token, pairing metadata,
+ * privacy lock settings, and widget amount-masking preference.
+ */
+class SecureStore(context: Context) {
+    private val prefs: SharedPreferences by lazy {
+        val masterKey = MasterKey.Builder(context.applicationContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context.applicationContext,
+            "subpulse_secure_prefs",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+
+    var serverUrl: String?
+        get() = prefs.getString(KEY_SERVER_URL, null)
+        set(value) = prefs.edit().putString(KEY_SERVER_URL, value?.trimEnd('/')).apply()
+
+    var syncToken: String?
+        get() = prefs.getString(KEY_SYNC_TOKEN, null)
+        set(value) = prefs.edit().putString(KEY_SYNC_TOKEN, value).apply()
+
+    var installId: String
+        get() = prefs.getString(KEY_INSTALL_ID, null) ?: ("and_" + UUID.randomUUID().toString().replace("-", "").take(16))
+            .also { prefs.edit().putString(KEY_INSTALL_ID, it).apply() }
+        set(value) = prefs.edit().putString(KEY_INSTALL_ID, value).apply()
+
+    var ledgerId: String?
+        get() = prefs.getString(KEY_LEDGER_ID, null)
+        set(value) = prefs.edit().putString(KEY_LEDGER_ID, value).apply()
+
+    var drEpoch: String?
+        get() = prefs.getString(KEY_DR_EPOCH, null)
+        set(value) = prefs.edit().putString(KEY_DR_EPOCH, value).apply()
+
+    var cookieGen: String?
+        get() = prefs.getString(KEY_COOKIE_GEN, null)
+        set(value) = prefs.edit().putString(KEY_COOKIE_GEN, value).apply()
+
+    var cookieSeq: Long
+        get() = prefs.getLong(KEY_COOKIE_SEQ, 0L)
+        set(value) = prefs.edit().putLong(KEY_COOKIE_SEQ, value).apply()
+
+    var ackedMid: Long
+        get() = prefs.getLong(KEY_ACKED_MID, 0L)
+        set(value) = prefs.edit().putLong(KEY_ACKED_MID, value).apply()
+
+    var nextLocalMid: Long
+        get() = prefs.getLong(KEY_NEXT_MID, 1L)
+        set(value) = prefs.edit().putLong(KEY_NEXT_MID, value).apply()
+
+    var lastSyncedAtMs: Long
+        get() = prefs.getLong(KEY_LAST_SYNC_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SYNC_MS, value).apply()
+
+    var biometricLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK, value).apply()
+
+    var widgetHideAmounts: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_HIDE_AMOUNTS, false)
+        set(value) = prefs.edit().putBoolean(KEY_WIDGET_HIDE_AMOUNTS, value).apply()
+
+    val isPaired: Boolean
+        get() = !serverUrl.isNullOrBlank() && !syncToken.isNullOrBlank()
+
+    fun allocateMid(): Long {
+        val current = nextLocalMid
+        nextLocalMid = current + 1L
+        return current
+    }
+
+    fun clearSyncState() {
+        prefs.edit()
+            .remove(KEY_LEDGER_ID)
+            .remove(KEY_DR_EPOCH)
+            .remove(KEY_COOKIE_GEN)
+            .remove(KEY_COOKIE_SEQ)
+            .remove(KEY_ACKED_MID)
+            .putLong(KEY_NEXT_MID, 1L)
+            .remove(KEY_LAST_SYNC_MS)
+            .apply()
+    }
+
+    fun disconnect() {
+        prefs.edit()
+            .remove(KEY_SERVER_URL)
+            .remove(KEY_SYNC_TOKEN)
+            .apply()
+        clearSyncState()
+    }
+
+    companion object {
+        private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_SYNC_TOKEN = "sync_token"
+        private const val KEY_INSTALL_ID = "install_id"
+        private const val KEY_LEDGER_ID = "ledger_id"
+        private const val KEY_DR_EPOCH = "dr_epoch"
+        private const val KEY_COOKIE_GEN = "cookie_gen"
+        private const val KEY_COOKIE_SEQ = "cookie_seq"
+        private const val KEY_ACKED_MID = "acked_mid"
+        private const val KEY_NEXT_MID = "next_mid"
+        private const val KEY_LAST_SYNC_MS = "last_sync_ms"
+        private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
+        private const val KEY_WIDGET_HIDE_AMOUNTS = "widget_hide_amounts"
+    }
+}
