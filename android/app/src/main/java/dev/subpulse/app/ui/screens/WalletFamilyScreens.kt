@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -85,6 +87,7 @@ import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.EmptyStateCard
 import dev.subpulse.app.ui.components.GroupCell
 import dev.subpulse.app.ui.components.MethodMarkIcon
+import dev.subpulse.app.ui.components.MetricTile
 import dev.subpulse.app.ui.components.OptionPickerSheet
 import dev.subpulse.app.ui.components.PayCardFace
 import dev.subpulse.app.ui.components.PickerOption
