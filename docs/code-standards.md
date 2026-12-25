@@ -1,8 +1,8 @@
 # Code standards
 
-[Architecture](../ARCHITECTURE.md) · [Contributing](../CONTRIBUTING.md) · [Agent instructions](../AGENTS.md)
+[Architecture](../ARCHITECTURE.md) · [SubPulse review](review-v1.3.3.md) · [Release checks](RELEASE.md)
 
-These rules apply to human and AI-authored changes. They describe what an author should establish and what a reviewer should verify.
+References to removed Calends features such as plugins, public pages and external MCP are historical. These rules apply to human and AI-authored changes. They describe what an author should establish and what a reviewer should verify.
 
 ## Scope and behavior
 

@@ -1,5 +1,7 @@
 # AI access
 
+> Upstream reference. SubPulse retains the built-in assistant and internal tools. For active HTTP routes see [worker/index.ts](../index.ts). External MCP and OAuth endpoints were removed.
+
 Everything that lets an AI read or change the ledger lives here. The MCP server and the built-in assistant share one set of tools, so a capability added once works in Claude Code, Codex, Cursor and the in-app assistant alike.
 
 | File                    | Role                                                                                                                                                                                                                                                                                                                                               |

@@ -4,11 +4,11 @@ SubPulse 支持 **Cloudflare Workers + D1** 与 **Docker + 本地 SQLite** 两�
 
 ---
 
-## 方式一：Cloudflare Workers + D1 部署（推荐，零服务器成本）
+## 方式一：Cloudflare Workers + D1 部署
 
 1. **安装依赖与登录 Wrangler**：
    ```bash
-   npm install
+   npm ci
    npx wrangler login
    ```
 2. **首次部署与自动建库**：
@@ -56,27 +56,27 @@ docker compose logs subpulse
 
 ---
 
-## CF Workers ↔ Docker 100% 无损迁移
+## CF Workers ↔ Docker 账本迁移
 
 两套部署使用完全同构的 SQLite Schema 与统一 JSON 备份格式（`subpulse-backup` v4，同时兼容上游 `calends-backup`）：
 
 1. 在源实例打开 **「设置 → 数据 → 导出完整备份」**，下载 `.json` 备份文件。
    - 备份包含：全部订阅（含多年付/保活周期、两段价、机房、`planToDrop`、多节点提醒）、钱包/支付方式、拼车成员名册、分类、通知渠道设置、当前与历史汇率。
    - 不包含：登录会话、同步令牌（出于安全考虑，新实例需重新生成/扫码配对）。
-2. 在目标实例完成初始化登录，打开 **「设置 → 数据 → 从备份恢复」**，选择该 `.json` 文件并确认覆盖。
-3. （可选）如果启用了 Android 同步，在目标实例重新扫码配对手机客户端即可完成数据切换。
+2. 登录目标实例，如有旧数据先导出备份，打开 **「设置 → 数据 → 从备份恢复」**，选择该 `.json` 文件并确认覆盖。
+3. 核对订阅、钱包、成员数量、历史付款、当前余额、时区与下次提醒。订阅、钱包和名册整体替换，历史汇率按日期合并，同日以备份为准。旧实例可在核对完成后再停用，避免两套定时提醒长期并行。
+4. 登录凭据、设备同步令牌、对话、AI 配置、自动备份目的地和提醒发送记录不随账本迁移。按需重新配置，并在目标实例重新配对手机。
+
+> **迁移前先同步手机**。有未处理修改时，先在原账本完成同步。备份可能包含通知渠道密钥与私人日历令牌，请勿通过公开链接传递。用 WebDAV 或 S3 自动备份时另存解密口令。重复 ID 或损坏的名册会导致恢复被拒绝，请保留原文件并重新导出。
 
 ---
 
 ## Android 客户端构建与配对
 
-1. **下载或构建 APK**：
-   - 推送至 `main` 的 `android/` 变更会自动触发 [`.github/workflows/android.yml`](../.github/workflows/android.yml)，生成经 R8 压缩的 Release APK（约 **3.4 MB**）。
-   - 推送版本标签（如 `git tag v0.1.0 && git push origin v0.1.0`）会自动触发 [`.github/workflows/release.yml`](../.github/workflows/release.yml)，同时发布 multi-arch Docker 镜像（GHCR）与 Android APK 到 GitHub Release。
-   - 若需签名 APK，在仓库 Secrets 中配置：
-     `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
-2. **扫码配对**：
-   - 在 Web **「设置 → 设备连接」** 点击生成配对二维码（`subpulse://connect?server=...&code=...`，5 分钟有效、单次兑换）。
-   - 在 Android **「设置 → 扫码配对」** 扫码（或直接点击手机浏览器上的「在 App 中打开」按钮）即可完成绑定与首次全量同步。
-3. **防漏提醒权限建议**：
-   - 在 Android **「设置 → 本地精确提醒与保活」** 中授予 **精确闹钟权限** 并将 SubPulse 加入 **电池优化白名单**，确保国产 ROM 下 `AlarmManager` 定时提醒与开机自启恢复稳定触发。
+1. 在 [Releases](https://github.com/judgementbutcher/SubPulse/releases) 下载正式签名 APK。构建和发布说明见[维护指南](RELEASE.md)。
+2. Web 设置中生成一次性配对码，5 分钟内扫码。手机解锁后核对目标地址并确认。手机上的 localhost 指向手机自身，建议通过手机可访问的 HTTPS 域名打开 Web 生成配对码。
+3. 检查手机和 Web 中的账本记录。按需开启通知、精确闹钟及后台运行权限。设备遗失或弃用时，在 Web 撤销相应令牌。
+
+## 反向代理
+
+仅供本机代理访问时，将 Compose 的端口映射改为 `127.0.0.1:8787:8787`，并在代理终止 TLS。设置 `SITE_URL` 为实际访问地址，保留原始 Host，正确转发协议和客户端地址。启用子路径时应同时核对构建与运行时的 `BASE_PATH`。助手流式响应和实时变更通知需要关闭代理缓冲。

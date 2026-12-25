@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [English](self-hosting.md) · [完整部署与迁移指南](DEPLOY.md)
 
-SubPulse 完整的 Cloudflare Workers / Docker 部署、环境变量、双端无损迁移与 Android 扫码配对文档已统一维护在 [docs/DEPLOY.md](DEPLOY.md)。
+SubPulse 完整的 Cloudflare Workers / Docker 部署、环境变量、双端账本迁移与 Android 扫码配对文档已统一维护在 [docs/DEPLOY.md](DEPLOY.md)。
 
 ## 速查
 

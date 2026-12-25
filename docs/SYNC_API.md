@@ -1,32 +1,35 @@
 # SubPulse App Sync API v1 Specification
 
-> Status: **Finalized (M2)** — Contract for SubPulse Android Client (M3) and self-hosted backends (Cloudflare Workers D1 & Docker SQLite).
+> Current SubPulse contract for Android, Workers/D1 and Docker/SQLite.
 > Implementation: [shared/sync-check.ts](../shared/sync-check.ts), [worker/sync.ts](../worker/sync.ts), [worker/sync-ops.ts](../worker/sync-ops.ts), [worker/sync-store.ts](../worker/sync-store.ts).
 
 ---
 
 ## 1. Endpoints & Authentication
 
-| Method                    | Path                     | Auth                                                         | Purpose                                                                                                                                      |
-| :------------------------ | :----------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`                     | `/api/sync/v1/hello`     | Optional Bearer Sync Token                                   | Protocol version (`1`), supported op versions (`ops`), server capabilities. When authenticated, also returns `ledgerId` and entity `counts`. |
-| `POST`                    | `/api/sync/v1/sync`      | Required Bearer Sync Token (`Authorization: Bearer <token>`) | Device registration, atomic mutation push (exact-once by monotonic `mid`), and cursor-based incremental pull (`cookie` + `generation`).      |
-| `GET` / `POST` / `DELETE` | `/api/sync/tokens[/:id]` | Web Session Cookie                                           | Manage per-device sync tokens (stored hashed in `sync_tokens`).                                                                              |
+| Method                    | Path                                         | Auth                                                         | Purpose                                                                                                                                      |
+| :------------------------ | :------------------------------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`                     | `/api/sync/v1/hello`                         | Optional Bearer Sync Token                                   | Protocol version (`1`), supported op versions (`ops`), server capabilities. When authenticated, also returns `ledgerId` and entity `counts`. |
+| `POST`                    | `/api/sync/v1/sync`                          | Required Bearer Sync Token (`Authorization: Bearer <token>`) | Device registration, atomic mutation push (exact-once by monotonic `mid`), and cursor-based incremental pull (`cookie` + `generation`).      |
+| `GET` / `POST` / `DELETE` | `/api/sync/tokens[/:id]`                     | Web Session Cookie                                           | Manage per-device sync tokens (stored hashed in `sync_tokens`).                                                                              |
+| POST                      | `/api/sync/pair` and `/api/sync/pair/status` | Web session                                                  | Create a single-use code valid for five minutes, or poll the pairing status.                                                                 |
+| POST                      | `/api/sync/v1/pair/redeem`                   | One-time code                                                | Exchange the code for a device token.                                                                                                        |
 
-- Sync endpoints **only** accept dedicated Sync Tokens (not Web cookies or `DEV_BYPASS_AUTH`).
-- Both Cloudflare Workers (D1) and Docker (Node `node:sqlite`) expose the exact same routes and SQL schema.
+The sync POST requires a dedicated device token. A Web session alone cannot authorize a device. Authenticated clients also use the assistant and image routes in [the API router](../worker/index.ts).
+
+Workers (D1) and Docker (Node `node:sqlite`) use the same core routes and SQL schema. Only Docker advertises the optional live SSE route.
 
 ---
 
 ## 2. Synchronized Entities & Key Space
 
-| Key Pattern       | Value Type                                          | Notes                                                                                                                                                                                       |
-| :---------------- | :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sub/<id>`        | `Subscription` JSON (or `null` tombstone on delete) | Includes all M2 fields: `cycle` (`d90`/`d180`/`y3`/`y5`/`y10`/custom), `intro`, `datacenter`, `manageUrl`, `planToDrop`, `remindSchedule`, `renewal`, `nextDue`, `payments`, `phases`, etc. |
-| `method/<id>`     | `PaymentMethod` JSON (or `null` tombstone)          | Cards, wallets, balances, top-ups.                                                                                                                                                          |
-| `kv/settings`     | Projected `Settings` JSON                           | Whitelisted synced settings only (see §3). Server-private fields (notification channel credentials, auth, prefs) remain local to the server.                                                |
-| `kv/people`       | `Person[]` JSON                                     | Shared-plan member roster.                                                                                                                                                                  |
-| `fx/<YYYY-MM-DD>` | `{ rates, source }`                                 | Historical daily FX rates.                                                                                                                                                                  |
+| Key Pattern       | Value Type                                          | Notes                                                                                                                                                                                                |
+| :---------------- | :-------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sub/<id>`        | `Subscription` JSON (or `null` tombstone on delete) | Includes all M2 fields: `cycle` (for example `{ "unit": "day", "every": 90 }`), `intro`, `datacenter`, `manageUrl`, `planToDrop`, `remindSchedule`, `renewal`, `nextDue`, `payments`, `phases`, etc. |
+| `method/<id>`     | `PaymentMethod` JSON (or `null` tombstone)          | Cards, wallets, balances, top-ups.                                                                                                                                                                   |
+| `kv/settings`     | Projected `Settings` JSON                           | Whitelisted synced settings only (see §3). Server-private fields (notification channel credentials, auth, prefs) remain local to the server.                                                         |
+| `kv/people`       | `Person[]` JSON                                     | Shared-plan member roster.                                                                                                                                                                           |
+| `fx/<YYYY-MM-DD>` | `{ rates, source }`                                 | Historical daily FX rates.                                                                                                                                                                           |
 
 ---
 
@@ -71,13 +74,12 @@ All operations use `@1` suffix (`protocol: 1`). Maximum `300` mutations per `POS
 
 ---
 
-## 5. Offline-First & Quick-Renewal Workflow (Android M3)
+## 5. Android synchronization
 
-1. **Bootstrap**: Call `POST /api/sync/v1/sync` with `{ protocol: 1, installId, register: true }` to bind `ledgerId`, `drEpoch`, and initial `cookie`, then paginate `objects` until `hasMore === false`.
-2. **Offline Edits**: Queue mutations locally in Room with monotonically increasing `mid` (`1, 2, 3...`).
-   - Quick-confirm manual renewal / keep-alive from notification or widget: enqueue `change_plan@1` with `args: { subscription, action: "renew", at: "YYYY-MM-DD", renew: { price, currency, anchor: "due", renewal: "manual" } }` and all 13 `PLAN_KEYS` frozen in `expect`; for auto-renew subscriptions, enqueue `record_payment@1`.
-   - Toggle `planToDrop` or update `remindSchedule` / `datacenter`: enqueue `patch@1` with `{ from, to }` guard.
-3. **Reconnect Push & Pull**: Send queued `mutations` with `ackedMid` and current `cookie`.
-   - Server executes mutations atomically with optimistic CAS retry; already-applied `mid`s are skipped idempotently.
-   - Rejected mutations return in `rejections[]` (`target_deleted`, `field_changed`, `expect_failed`, `id_conflict`, `invalid`) without rolling back other valid mutations.
-   - Apply returned `objects` (and handle `generation` change / `drEpoch` rotation by full re-pull) to converge local Room DB with server state.
+1. Register with `protocol: 1`, a unique `reqId`, a stable `installId` and `register: true`. Registration carries no mutations. Keep `ledgerId` and `drEpoch`. If edits are pending, keep the local rows until the first push returns a valid page.
+2. Commit the local edit and its ordered mutations together. IDs start at one and stay consecutive for the installation. Manual renewal uses `change_plan@1` with the due date as anchor. Automatic renewal records a payment.
+3. Send the current cookie, acknowledged mutation ID and up to 300 pending mutations. The server skips processed IDs. A business rejection advances the ID and appears in `rejections`. A gap returns `expected` and stops that batch.
+4. Check request identity, ledger, epoch and progress. The first page or a new generation sets `full: true`. Commit the page, rejections and acknowledged outbox changes together before advancing the cursor. Continue until `more` is false and the queue is empty. The transaction boundary is one page.
+5. On `ledgerMismatch` or `gone`, keep pending work for reconciliation. Do not blindly replay it on a new ledger or installation. The app can register again automatically after expiration when no edits are pending.
+
+See [Android repository](../android/app/src/main/java/dev/subpulse/app/data/sync/SubPulseRepository.kt) and [server state machine](../worker/sync.ts).

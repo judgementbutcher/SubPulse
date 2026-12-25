@@ -1,6 +1,8 @@
 # Architecture
 
-[README](README.md) · [Contributing](CONTRIBUTING.md) · [Code standards](docs/code-standards.md) · [Self-hosting](docs/self-hosting.md)
+> 上游 Calends 架构快照，包含已裁剪模块。当前项目请从 [SubPulse 审查记录](docs/review-v1.3.3.md) 和 [Android 说明](android/README.md) 开始。
+
+[README](README.md) · [Code standards](docs/code-standards.md) · [Self-hosting](docs/self-hosting.md)
 
 Calends is a single-owner ledger with two web entry points and one Worker backend. React renders the interface; shared TypeScript calculates billing and financial metrics; D1 provides the persistence API. Docker runs the same Worker locally with SQLite, rather than a separate server implementation.
 

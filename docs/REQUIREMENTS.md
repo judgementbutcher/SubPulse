@@ -71,14 +71,14 @@
 5. **安卓端隐私保护**
    - 支持系统生物识别（指纹/面容）应用锁。
    - 桌面小组件支持**金额隐藏 / 打码模式**切换。
-6. **CF Workers ↔ Docker 服务器 100% 无缝迁移**
-   - D1 SQLite 与 Docker 本地 SQLite 保持完全同构 Schema；全量 JSON 备份/恢复覆盖订阅、钱包、拼车成员、权益、汇率历史与设置，支持跨部署环境一键无损迁移。
+6. **Cloudflare Workers ↔ Docker 账本迁移**
+   - D1 SQLite 与 Docker 本地 SQLite 保持完全同构 Schema；全量 JSON 备份/恢复覆盖订阅、钱包、拼车成员、权益、汇率历史与设置，迁移后需重新登录、配对和核对提醒，详见[部署指南](DEPLOY.md)。
 
 ---
 
 ## 4. Android 原生客户端规格（`android/`）
 
-- **技术栈**：Kotlin + Jetpack Compose + Material 3 + Jetpack Glance（桌面小组件）+ Room（本地 SQLite）+ WorkManager + AlarmManager + BiometricPrompt + Ktor/OkHttp。
+- **技术栈**：Kotlin + Jetpack Compose + Material 3 + Jetpack Glance（桌面小组件）+ Room（本地 SQLite）+ WorkManager + AlarmManager + BiometricPrompt + OkHttp。
 - **低占用原则**：纯原生无跨平台引擎或 WebView 运行时，目标发布包体精简紧凑、后台常驻内存低。
 - **核心能力**：
   1. **离线查看**：全量账本本地 Room 持久化，断网秒开概览、订阅列表、日历与钱包。

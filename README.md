@@ -5,9 +5,18 @@
 [![Android CI](https://img.shields.io/github/actions/workflow/status/judgementbutcher/SubPulse/android.yml?branch=main&style=flat-square&label=Android%20CI)](https://github.com/judgementbutcher/SubPulse/actions/workflows/android.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
-轻量、低占用的个人周期支出与续费管家（**Web + Cloudflare Workers / Docker + 原生 Android App** Monorepo），面向**手机卡月租/保号、VPS、域名及各类定期订阅**，聚焦月度/年度支出核算与防漏续费提醒。
+SubPulse 帮你管理每隔一段时间就要付的钱。可以把手机卡的 90 天保号、VPS 的首年折扣、域名的多年续费和家庭订阅放进同一本账，查看本月实际扣了多少、下一笔何时到期，以及哪些服务准备停用。
 
-> **开源归属说明**：本项目基于 [imetn/calends](https://github.com/imetn/calends)（`v1.104.0` / commit `20b3193`，MIT License）进行深度精简与二次开发，裁去重型与低频模块、强化个人基础设施周期与提醒能力，并新增功能对齐 Web 端的原生 Android 客户端。
+[部署服务端](#快速开始) · [下载 Android](https://github.com/judgementbutcher/SubPulse/releases) · [备份与迁移](docs/DEPLOY.md) · [阶段审查](docs/review-v1.3.3.md)
+
+| 想做的事             | 从哪里开始                                                                     |
+| -------------------- | ------------------------------------------------------------------------------ |
+| 用浏览器管理账本     | 选 Docker 或 Cloudflare Workers 部署一套服务，首次打开时设置管理员密码         |
+| 让手机与网页共用账本 | 先在 Web 生成配对码，再在 Android 核对服务器地址并确认。手机需要能访问这个地址 |
+| 外出时记一笔         | Android 支持离线编辑。换服务器或迁移账本前先联网同步，检查待处理和被拒绝的操作 |
+| 只想收到续费提醒     | 在 Web 设置推送渠道，或在手机授予通知与闹钟权限。两边都启用时可能收到两次提醒  |
+
+> **开源归属说明**：本项目基于 [imetn/calends](https://github.com/imetn/calends)（`v1.104.0` / commit `20b3193`，MIT License）进行深度精简与二次开发，裁去重型与低频模块、强化个人基础设施周期与提醒能力，并新增原生 Android 客户端。
 
 ---
 
@@ -18,9 +27,9 @@
 - **全周期覆盖**：支持按天 / 按周 / 按月 / 按年任意间隔，原生适配海外手机卡 **90/180 天保号**、VPS 季付/半年付/多年付、域名 **1–10 年付**。
 - **复杂计费口径**：支持**首期优惠价 → 续费原价**两阶段价格模型、多阶段调价历史（`phases`）、先付费 / 后付费、自动续费 / 手动续费、主子套餐关联、附带权益与闲置转卖回血净成本核算。
 - **快捷模板与「到期放生」**：内置 `常规订阅 / VPS 服务器 / 域名 / 手机卡保活` 四类预设模板，支持记录机房/地区、管理面板直达 URL 及**计划到期放生**标记（到期时提醒取消与备份数据，而非提示续费）。
-- **多币种与历史汇率**：支持实时与按扣款日追溯的历史汇率（FX）精准折算，列表支持原币优先展示与自定义本位币。
+- **多币种与历史汇率**：支持实时与按扣款日追溯的历史汇率（FX）折算，列表支持原币优先展示与自定义本位币。
 
-### 2. Web & Android 全维度统计对齐
+### 2. 账本、日历与报告
 
 - **概览（Overview）**：当月实付现金流与日均支出、按金额比例排布的气泡星图、可横向滚动刻度时间线、月/年支出柱状与河流图、底部智能洞察（提示 / 事实 / 警告）。
 - **日历（Calendar）**：月/年双视图、当日支出总额与订阅叠加图标、近 6 个月趋势预测、全月按日分组扣款清单，以及私有 `.ics` 日历订阅源。
@@ -41,14 +50,14 @@
 ### 5. 原生低占用 Android 客户端（`dev.subpulse.app`）
 
 - **纯原生实现**：Kotlin + Jetpack Compose + Material 3 + Room + Jetpack Glance，无跨平台引擎或 WebView，Release 启用 R8 混淆与资源压缩。
-- **离线优先与双向同步**：基于 [App Sync API v1](docs/SYNC_API.md)，支持扫码配对（CameraX + ZXing，无 Play Services 依赖）、离线读写队列与增量双向同步。
+- **离线优先与双向同步**：基于 [App Sync API v1](docs/SYNC_API.md)，支持扫码配对（Camera2 + ZXing，无 Play Services 依赖）、离线读写队列与增量双向同步。
 - **图标代理与格式兼容**：支持服务端鉴权图标代理、站点直连抓取、SVG 栅格化、纯 Kotlin `.ico` 解码及本地磁盘缓存，解决国内网络环境下图标缺失或陈旧问题。
 - **桌面小组件与隐私保护**：提供近期续费倒计时、月/年支出汇总两款 Glance 小组件（支持一键金额打码）；内置生物识别（指纹/面容）应用锁与切后台隐私遮罩。
 
-### 6. 双部署形态与 100% 无损迁移
+### 6. 双部署形态与账本备份迁移
 
 - **Cloudflare Workers + D1** 与 **Docker + 本地 SQLite** 共享同一套后端代码与同构 SQL Schema。
-- 支持全量 JSON 备份/恢复（并支持 WebDAV / S3 自动备份），可在 Cloudflare Workers 与 Docker 自托管之间一键无损迁移。
+- 支持全量 JSON 账本备份/恢复（并支持 WebDAV / S3 自动备份），可在 Cloudflare Workers 与 Docker 自托管之间迁移业务数据。登录会话和 Android 同步令牌不随备份迁移，目标实例需要重新登录并配对。
 
 ---
 
@@ -93,12 +102,12 @@ docker compose logs subpulse
 
 ---
 
-### 方式二：Cloudflare Workers + D1（零服务器成本）
+### 方式二：Cloudflare Workers + D1（托管部署）
 
 要求本地已安装 Node.js 24+ 并登录 Cloudflare 账号：
 
 ```bash
-npm install
+npm ci
 npx wrangler login
 
 # 构建前端、部署 Worker 并自动创建/迁移 subpulse D1 数据库
@@ -116,10 +125,10 @@ npx wrangler secret put SETUP_TOKEN
 
 1. 前往 [GitHub Releases](https://github.com/judgementbutcher/SubPulse/releases) 下载最新 `subpulse-android-v*.apk` 并安装（要求 Android 8.0 / API 26 及以上）。
 2. 在 Web 端进入 **「设置 → 设备连接」**，生成配对二维码（`subpulse://connect?...`，单次有效、5 分钟过期）。
-3. 在手机端进入 **「设置 → 扫码配对」**（或手动输入配对码）即可完成绑定与首次全量同步。
-4. 建议在 Android **「设置 → 通知与提醒」** 中开启**精确闹钟权限**并将应用加入**电池优化白名单**，保证后台到期提醒可靠触发。
+3. 在手机端进入 **「设置 → 扫码配对」**（或手动输入配对码），核对服务器地址并确认。也可使用 Web 生成的长期设备令牌进行手动连接。
+4. 建议在 Android **「设置 → 通知与提醒」** 中开启**精确闹钟权限**并将应用加入**电池优化白名单**，减少系统省电策略对提醒的影响。
 
-> 更多部署细节、反向代理配置及 Workers ↔ Docker 无损迁移步骤请参阅 [自托管部署与迁移指南](docs/DEPLOY.md)。
+> 更多部署细节、反向代理配置及 Workers ↔ Docker 迁移步骤请参阅 [自托管部署与迁移指南](docs/DEPLOY.md)。
 
 ---
 
@@ -128,13 +137,13 @@ npx wrangler secret put SETUP_TOKEN
 ### 环境要求
 
 - **Web / Worker / Docker**：Node.js `24+`、npm
-- **Android**：JDK `17`、Android SDK（API 35）、Gradle `8.11+`
+- **Android**：JDK `17`、Android SDK（API 35）、Gradle `8.11.1`（与 CI 一致）
 
 ### 常用命令
 
 ```bash
 # 安装依赖
-npm install
+npm ci
 
 # 本地同时启动 Web（Vite）与 Worker（Wrangler local D1）
 npm run dev
@@ -162,19 +171,13 @@ gradle testDebugUnitTest assembleRelease
 
 ---
 
-## 版本发布与更新检查机制
+## 版本与更新
 
-项目通过 [`.github/workflows/release.yml`](.github/workflows/release.yml) 实现自动化按需发布：
+- [GitHub Releases](https://github.com/judgementbutcher/SubPulse/releases) 同时收录双端版本和 Android 单独更新。Web 会跳过仅含 APK 的版本，因此网页与手机显示不同版本有时是正常的。
+- Docker 拉取镜像前请先导出备份。使用应用内升级时，保留升级包原名及配套签名清单。升级包沿用上游的 `calends-*.tar.gz` 命名。
+- Android 在交给系统安装器前检查下载来源、大小、摘要、应用标识、版本和签名。请选择相同签名的正式 APK 覆盖安装，卸载会清除本地数据。
 
-- **通用发版（推送 `v*` 标签，如 `v1.2.0`）**：
-  - 自动比对上一标签的改动范围：若 `app/`、`shared/`、`worker/`、`docker/`、`scripts/` 或 `wrangler.jsonc` 有变更，则构建并发布 **多架构 Docker 镜像（GHCR）**、**Web 升级包与 manifest**（Release 写入 `<!-- subpulse-web: yes -->`）及 **Android Release APK**。
-  - 若仅改动 `android/`，则跳过 Docker 与 Web 打包并写入 `<!-- subpulse-web: none -->`；Web 端更新检查会自动跳过此类发版，不会误报更新。
-- **纯 Android 发版（推送 `android-v*` 标签）**：仅构建并发布 Android APK，不触发 Web/Docker 构建与更新提示。
-- **可选签名 Secrets**：
-  - Android APK 签名：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`
-  - Web 自更新清单签名：`RELEASE_SIGNING_KEY`
-
----
+维护者可查看[发布流程与检查项](docs/RELEASE.md)。仓库中的版本号表示源码构建版本，实际可下载版本以 Releases 为准。
 
 ## Monorepo 目录结构
 
@@ -199,18 +202,19 @@ SubPulse/
 | **Web 前端**       | React 19、TypeScript、Vite 8、Tailwind CSS 4、HeroUI、Lucide Icons                                                                              |
 | **后端运行时**     | Cloudflare Workers + D1 / Node.js 24 (`node:sqlite`) + Docker                                                                                   |
 | **AI 助手**        | Vercel AI SDK (`@ai-sdk/deepseek`, `openai`, `anthropic`, `google`, `openai-compatible`)                                                        |
-| **Android 客户端** | Kotlin 2.0、Jetpack Compose (Material 3)、Room、WorkManager、Jetpack Glance、AlarmManager、BiometricPrompt、CameraX + ZXing、AndroidSVG、OkHttp |
+| **Android 客户端** | Kotlin 2.0、Jetpack Compose (Material 3)、Room、WorkManager、Jetpack Glance、AlarmManager、BiometricPrompt、Camera2 + ZXing、AndroidSVG、OkHttp |
 | **质量保障**       | Oxlint、Prettier、Node Test Runner（1600+ 用例）、JUnit、Android 模拟器 UI/锁屏集成测试                                                         |
 
 ---
 
 ## 文档索引
 
-- [自托管部署与迁移指南](docs/DEPLOY.md)：Cloudflare Workers / Docker 部署、环境变量、无损迁移与扫码配对
+- [自托管部署与迁移指南](docs/DEPLOY.md)：Cloudflare Workers / Docker 部署、环境变量、迁移核对与扫码配对
 - [Android 客户端说明](android/README.md)：Android 架构、核心页面、图标与同步机制、本地构建方式
 - [App Sync API v1 规格](docs/SYNC_API.md)：移动端双向同步协议、实体键空间与离线写队列约定
 - [需求规格说明书](docs/REQUIREMENTS.md)：功能保留/裁剪边界与核心增强设计
 - [开发路线图](docs/ROADMAP.md)：M0–M4 里程碑与验收记录
+- [v1.3.3 审查与优化记录](docs/review-v1.3.3.md)：Web、Worker、Docker、Android 与工作流的维护审查
 - [架构说明（上游基线）](ARCHITECTURE.md) · [安全说明](SECURITY.md)
 
 ---
