@@ -105,6 +105,9 @@ interface SubPulseDao {
     @Query("SELECT * FROM sync_outbox ORDER BY mid ASC")
     fun observeOutbox(): Flow<List<OutboxEntity>>
 
+    @Query("SELECT * FROM sync_outbox ORDER BY mid ASC")
+    suspend fun allOutbox(): List<OutboxEntity>
+
     @Query("SELECT * FROM sync_outbox WHERE status = 'pending' ORDER BY mid ASC LIMIT :limit")
     suspend fun pendingOutbox(limit: Int = 300): List<OutboxEntity>
 

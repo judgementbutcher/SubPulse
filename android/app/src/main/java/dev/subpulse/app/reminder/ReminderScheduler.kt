@@ -4,8 +4,13 @@ import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import android.os.Build
 import dev.subpulse.app.R
 import dev.subpulse.app.SubPulseApp
@@ -43,6 +48,44 @@ object ReminderScheduler {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         return alarm.canScheduleExactAlarms()
+    }
+
+    data class NotificationState(val allowed: Boolean, val channel: Boolean) {
+        val ready get() = allowed && channel
+    }
+
+    fun notificationState(context: Context): NotificationState {
+        ensureChannel(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val allowed = (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val importance = manager.getNotificationChannel(CHANNEL_ID)?.importance
+        return NotificationState(allowed, importance != null && importance != NotificationManager.IMPORTANCE_NONE)
+    }
+
+    fun postTestNotification(context: Context): Boolean {
+        val state = notificationState(context)
+        if (!state.ready) return false
+        val openApp = PendingIntent.getActivity(
+            context,
+            0x5350,
+            Intent(context, dev.subpulse.app.MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        NotificationManagerCompat.from(context).notify(
+            "reminder-test", 0x5350,
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_subpulse)
+                .setContentTitle("SubPulse 提醒测试")
+                .setContentText("设备通知通道可达。定时闹钟仍受系统权限和省电策略影响。")
+                .setContentIntent(openApp)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build(),
+        )
+        return true
     }
 
     suspend fun rescheduleAll(context: Context) {

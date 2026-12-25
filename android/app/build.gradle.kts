@@ -23,6 +23,8 @@ android {
         }
     }
 
+    sourceSets.getByName("test").resources.srcDir("../../shared/fixtures")
+
     buildTypes {
         release {
             isMinifyEnabled = true

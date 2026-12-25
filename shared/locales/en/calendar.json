@@ -27,5 +27,12 @@
   "pickDay": "Click a date to view its charges",
   "nextCharge": "Next charge\n{date}",
   "expandReport": "Expand full report",
-  "nextBill": "Next bill\n{date}"
+  "nextBill": "Next bill\n{date}",
+  "fundingRisk": "Next 30 days funding check",
+  "fundingWindow": "Projected charges from {from} through {until}",
+  "fundingClear": "No tracked balance is projected to run short in this window.",
+  "fundingShortfall": "{method} may fall short on {date}",
+  "fundingUnknownFx": "{method} cannot be assessed on {date} because its conversion rate is missing",
+  "fundingFxNote": "The total includes unconverted amounts: {amount}",
+  "fundingUntracked": "{count} projected charge(s) have no matching balance to check."
 }

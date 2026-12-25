@@ -8,6 +8,7 @@ import dev.subpulse.app.data.sync.SyncResponseDto
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
@@ -43,6 +44,35 @@ class ReviewRepositoryTest {
         } finally {
             db.execSQL("DROP TRIGGER IF EXISTS fail_second")
         }
+    }
+
+    @Test fun exportRetainsLedgerAndQueueWithoutCredentials() = runBlocking {
+        repo.connectWithToken("https://example.org", "private-token")
+        app.secureStore.recordSync("original", "epoch", 0L, "g", 3L)
+        repo.addSubscriptionOffline(SubscriptionDto("fixture", "Original", start = "2026-01-01"))
+        repo.addSubscriptionOffline(SubscriptionDto("second", "Second", start = "2026-01-01"))
+        dao.markOutboxRejected(1L, "conflict", "changed")
+        val before = dao.allOutbox()
+        val json = repo.exportOfflineChangesJson()
+        assertFalse(json.contains("private-token"))
+        assertFalse(json.contains("example.org"))
+        repo.disconnect()
+        val doc = Json.parseToJsonElement(repo.exportOfflineChangesJson()).jsonObject
+        assertEquals(setOf("currentLedgerId", "version", "format", "exportedAt", "changes"), doc.keys)
+        assertEquals("\"original\"", doc["currentLedgerId"].toString())
+        val changes = doc.getValue("changes").jsonArray
+        assertEquals(2, changes.size)
+        assertEquals(setOf("mid", "status", "createdAt", "op", "rejectCode", "rejectDetail"), changes.first().jsonObject.keys)
+        assertEquals("\"pending\"", changes.last().jsonObject["status"].toString())
+        assertEquals(before, dao.allOutbox())
+    }
+
+    @Test fun malformedOperationCannotProduceAPartialExportOrClearTheQueue() = runBlocking {
+        repo.addSubscriptionOffline(SubscriptionDto("fixture", "Original", start = "2026-01-01"))
+        dao.insertOutbox(dev.subpulse.app.data.local.OutboxEntity(2L, "{", 1L))
+        val before = dao.allOutbox()
+        assertTrue(runCatching { repo.exportOfflineChangesJson() }.isFailure)
+        assertEquals(before, dao.allOutbox())
     }
 
     @Test fun staleEditorCannotOverwriteNewerSubscription() = runBlocking {

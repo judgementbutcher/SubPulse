@@ -352,9 +352,9 @@ object BillingEngine {
 
     // ---------- Dates & Timezone ----------
 
-    fun todayIn(timezone: String?): LocalDate {
-        if (timezone.isNullOrBlank()) return LocalDate.now()
-        return runCatching { LocalDate.now(ZoneId.of(timezone)) }.getOrDefault(LocalDate.now())
+    fun todayIn(timezone: String?, now: java.time.Instant = java.time.Instant.now()): LocalDate {
+        val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.systemDefault())
+        return now.atZone(zone).toLocalDate()
     }
 
     fun parseDate(raw: String?): LocalDate? {

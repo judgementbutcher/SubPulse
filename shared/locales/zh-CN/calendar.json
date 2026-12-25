@@ -21,5 +21,12 @@
   "pickDay": "点日期查看当天扣款",
   "nextCharge": "下次扣款\n{date}",
   "expandReport": "展开完整报告",
-  "nextBill": "下张账单\n{date}"
+  "nextBill": "下张账单\n{date}",
+  "fundingRisk": "未来 30 天资金检查",
+  "fundingWindow": "{from} 至 {until} 的预计扣款",
+  "fundingClear": "这段时间内，已记录余额均可覆盖预计扣款。",
+  "fundingShortfall": "「{method}」可能在 {date} 出现余额不足",
+  "fundingUnknownFx": "「{method}」在 {date} 缺少汇率，无法判断余额是否足够",
+  "fundingFxNote": "合计含未折算金额：{amount}",
+  "fundingUntracked": "有 {count} 笔预计扣款没有对应余额，无法核对。"
 }

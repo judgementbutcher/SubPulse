@@ -44,6 +44,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.LocalDate
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -128,6 +129,30 @@ class SubPulseRepository(
         }
 
     val outboxFlow: Flow<List<OutboxEntity>> = dao.observeOutbox()
+
+    suspend fun exportOfflineChangesJson(): String = withContext(Dispatchers.IO) {
+        val (ledger, rows) = database.withTransaction {
+            (dao.getKv("sync_ledger") ?: secureStore.ledgerId) to dao.allOutbox()
+        }
+        check(rows.isNotEmpty()) { "没有待导出修改" }
+        val changes = rows.map { item ->
+            buildJsonObject {
+                put("mid", item.mid)
+                put("status", item.status)
+                put("createdAt", Instant.ofEpochMilli(item.createdAtMs).toString())
+                put("op", json.parseToJsonElement(item.opJson))
+                item.rejectCode?.let { put("rejectCode", it) }
+                item.rejectDetail?.let { put("rejectDetail", it) }
+            }
+        }
+        buildJsonObject {
+            put("format", "subpulse-offline-changes")
+            put("version", 1)
+            put("exportedAt", Instant.now().toString())
+            ledger?.let { put("currentLedgerId", it) }
+            put("changes", buildJsonArray { changes.forEach(::add) })
+        }.toString()
+    }
 
     suspend fun getAllSubscriptions(): List<SubscriptionDto> =
         dao.getAllSubscriptions().mapNotNull { runCatching { json.decodeFromString<SubscriptionDto>(it.json) }.getOrNull() }

@@ -83,3 +83,7 @@ All operations use `@1` suffix (`protocol: 1`). Maximum `300` mutations per `POS
 5. On `ledgerMismatch` or `gone`, keep pending work for reconciliation. Do not blindly replay it on a new ledger or installation. The app can register again automatically after expiration when no edits are pending.
 
 See [Android repository](../android/app/src/main/java/dev/subpulse/app/data/sync/SubPulseRepository.kt) and [server state machine](../worker/sync.ts).
+
+## Android offline review export
+
+The local JSON file uses format `subpulse-offline-changes`, version 1. It contains `exportedAt`, optional `currentLedgerId` (last known sync target) and `changes`. Each row includes `mid`, `status`, `createdAt`, `op` and optional `rejectCode` / `rejectDetail`. Archived rejections can predate the current ledger. The export omits connection credentials but contains sensitive operation data. Use it for manual review only. Exporting leaves acknowledgments and queue state unchanged. Sync v1 has no import endpoint for this file.

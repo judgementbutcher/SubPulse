@@ -1,0 +1,295 @@
+[
+  {
+    "name": "month-end anchor stays at month end",
+    "today": "2026-02-01",
+    "from": "2026-02-01",
+    "to": "2026-03-31",
+    "subscription": {
+      "id": "month-end",
+      "name": "Month end",
+      "category": "Tools",
+      "tags": [],
+      "price": 12,
+      "currency": "USD",
+      "cycle": {
+        "unit": "month",
+        "every": 1
+      },
+      "start": "2026-01-31",
+      "status": "active"
+    },
+    "nextDue": "2026-02-28",
+    "charges": [
+      {
+        "date": "2026-02-28",
+        "amount": 12,
+        "currency": "USD"
+      },
+      {
+        "date": "2026-03-31",
+        "amount": 12,
+        "currency": "USD"
+      }
+    ],
+    "incomplete": false
+  },
+  {
+    "name": "leap day annual anchor",
+    "today": "2024-03-01",
+    "from": "2024-03-01",
+    "to": "2025-03-01",
+    "subscription": {
+      "id": "leap",
+      "name": "Leap",
+      "category": "Tools",
+      "tags": [],
+      "price": 30,
+      "currency": "EUR",
+      "cycle": {
+        "unit": "year",
+        "every": 1
+      },
+      "start": "2024-02-29",
+      "status": "active"
+    },
+    "nextDue": "2025-02-28",
+    "charges": [
+      {
+        "date": "2025-02-28",
+        "amount": 30,
+        "currency": "EUR"
+      }
+    ],
+    "incomplete": false
+  },
+  {
+    "name": "ninety day mobile retention",
+    "today": "2026-01-15",
+    "from": "2026-01-15",
+    "to": "2026-04-02",
+    "subscription": {
+      "id": "sim",
+      "name": "SIM retention",
+      "category": "Mobile",
+      "tags": [],
+      "price": 9,
+      "currency": "GBP",
+      "cycle": {
+        "unit": "day",
+        "every": 90
+      },
+      "start": "2026-01-01",
+      "status": "active"
+    },
+    "nextDue": "2026-04-01",
+    "charges": [
+      {
+        "date": "2026-04-01",
+        "amount": 9,
+        "currency": "GBP"
+      }
+    ],
+    "incomplete": false
+  },
+  {
+    "name": "multi-year domain",
+    "today": "2025-01-01",
+    "from": "2025-01-01",
+    "to": "2027-03-01",
+    "subscription": {
+      "id": "domain",
+      "name": "Domain",
+      "category": "Domain",
+      "tags": [],
+      "price": 44,
+      "currency": "USD",
+      "cycle": {
+        "unit": "year",
+        "every": 2
+      },
+      "start": "2023-02-28",
+      "status": "active"
+    },
+    "nextDue": "2025-02-28",
+    "charges": [
+      {
+        "date": "2025-02-28",
+        "amount": 44,
+        "currency": "USD"
+      },
+      {
+        "date": "2027-02-28",
+        "amount": 44,
+        "currency": "USD"
+      }
+    ],
+    "incomplete": false
+  },
+  {
+    "name": "paused subscription has no due date",
+    "today": "2026-04-01",
+    "from": "2026-04-01",
+    "to": "2026-06-30",
+    "subscription": {
+      "id": "paused",
+      "name": "Paused",
+      "category": "Tools",
+      "tags": [],
+      "price": 7,
+      "currency": "USD",
+      "cycle": {
+        "unit": "month",
+        "every": 1
+      },
+      "start": "2026-01-01",
+      "status": "paused",
+      "pausedAt": "2026-03-10"
+    },
+    "nextDue": null,
+    "charges": [],
+    "incomplete": false
+  },
+  {
+    "name": "timezone",
+    "today": "2026-02-01",
+    "from": "2026-02-01",
+    "to": "2026-02-28",
+    "subscription": {
+      "id": "timezone",
+      "name": "Month end",
+      "category": "Tools",
+      "tags": [],
+      "price": 12,
+      "currency": "USD",
+      "cycle": {
+        "unit": "month",
+        "every": 1
+      },
+      "start": "2026-02-01",
+      "status": "active"
+    },
+    "nextDue": "2026-02-01",
+    "charges": [
+      {
+        "date": "2026-02-01",
+        "amount": 12,
+        "currency": "USD"
+      }
+    ],
+    "incomplete": false,
+    "instant": "2026-01-31T16:05:00Z",
+    "zone": "Asia/Shanghai"
+  },
+  {
+    "name": "intro",
+    "today": "2026-02-01",
+    "from": "2026-02-01",
+    "to": "2026-03-01",
+    "subscription": {
+      "id": "intro",
+      "name": "Month end",
+      "category": "Tools",
+      "tags": [],
+      "price": 12,
+      "currency": "USD",
+      "cycle": {
+        "unit": "month",
+        "every": 1
+      },
+      "start": "2026-02-01",
+      "status": "active",
+      "intro": {
+        "price": 3,
+        "until": "2026-03-01"
+      }
+    },
+    "nextDue": "2026-02-01",
+    "charges": [
+      {
+        "date": "2026-02-01",
+        "amount": 3,
+        "currency": "USD"
+      },
+      {
+        "date": "2026-03-01",
+        "amount": 12,
+        "currency": "USD"
+      }
+    ],
+    "incomplete": false
+  },
+  {
+    "name": "refund",
+    "today": "2026-02-06",
+    "from": "2026-02-01",
+    "to": "2026-02-28",
+    "subscription": {
+      "id": "refund",
+      "name": "Month end",
+      "category": "Tools",
+      "tags": [],
+      "price": 12,
+      "currency": "USD",
+      "cycle": {
+        "unit": "month",
+        "every": 1
+      },
+      "start": "2026-02-01",
+      "status": "active",
+      "payments": [
+        {
+          "date": "2026-02-01",
+          "amount": 12
+        },
+        {
+          "date": "2026-02-05",
+          "amount": -4,
+          "kind": "refund"
+        }
+      ]
+    },
+    "nextDue": "2026-03-01",
+    "charges": [
+      {
+        "date": "2026-02-01",
+        "amount": 12,
+        "currency": "USD"
+      },
+      {
+        "date": "2026-02-05",
+        "amount": -4,
+        "currency": "USD"
+      }
+    ],
+    "incomplete": false
+  },
+  {
+    "name": "missing",
+    "today": "2026-02-01",
+    "from": "2026-02-01",
+    "to": "2026-02-28",
+    "subscription": {
+      "id": "missing",
+      "name": "Month end",
+      "category": "Tools",
+      "tags": [],
+      "price": 12,
+      "currency": "XYZ",
+      "cycle": {
+        "unit": "month",
+        "every": 1
+      },
+      "start": "2026-02-01",
+      "status": "active"
+    },
+    "nextDue": "2026-02-01",
+    "charges": [
+      {
+        "date": "2026-02-01",
+        "amount": 12,
+        "currency": "XYZ"
+      }
+    ],
+    "incomplete": true
+  }
+]

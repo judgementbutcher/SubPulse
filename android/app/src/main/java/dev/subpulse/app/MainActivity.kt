@@ -2,6 +2,7 @@ package dev.subpulse.app
 
 import android.Manifest
 import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
@@ -156,6 +157,22 @@ class MainActivity : FragmentActivity() {
 
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             val snackbar = remember { SnackbarHostState() }
+            val exportOutbox = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                scope.launch {
+                    if (uri == null) {
+                        snackbar.showSnackbar("已取消导出。")
+                        return@launch
+                    }
+                    val result = runCatching {
+                        val text = app.repository.exportOfflineChangesJson()
+                        withContext(Dispatchers.IO) {
+                            val output = contentResolver.openOutputStream(uri) ?: error("无法创建导出文件")
+                            output.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
+                        }
+                    }
+                    snackbar.showSnackbar(if (result.isSuccess) "待处理修改已导出。文件包含账本修改内容，请妥善保管。" else "导出失败，请检查目标位置是否可写。")
+                }
+            }
             val pendingCount = outbox.count { it.status == "pending" }
             val missingCurrencies = remember(subs, fx, settings.baseCurrency) { BillingEngine.missingCurrencies(subs, settings.baseCurrency, fx) }
             val detailSub = detailSubId?.let { id -> subs.find { it.id == id } }
@@ -581,6 +598,19 @@ class MainActivity : FragmentActivity() {
                                             syncStatus = syncStatus,
                                             syncing = syncing,
                                             pendingOutboxCount = pendingCount,
+                                            outbox = outbox,
+                                            onExportOfflineChanges = { runCatching { exportOutbox.launch("subpulse-offline-changes.json") }
+                                                .onFailure { scope.launch { snackbar.showSnackbar("无法打开文件选择器。") } } },
+                                            onTestReminder = {
+                                                if (runCatching { ReminderScheduler.postTestNotification(this@MainActivity) }.getOrDefault(false)) {
+                                                    scope.launch { snackbar.showSnackbar("已发出测试提醒，请检查通知栏。") }
+                                                } else {
+                                                    runCatching {
+                                                        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                                                    }
+                                                    scope.launch { snackbar.showSnackbar("系统通知未就绪，请检查通知权限和提醒渠道。") }
+                                                }
+                                            },
                                             checkingUpdate = checkingUpdate,
                                             availableUpdate = availableUpdate,
                                             updateCheckedUpToDate = updateCheckedUpToDate,

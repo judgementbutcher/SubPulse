@@ -1,4 +1,5 @@
-import { chargesTotal, formatTotal, sumTotals, type FxTotal } from '../../../shared/fx-total.ts';
+import { chargesTotal, formatTotal, formatUnconverted, sumTotals, type FxTotal } from '../../../shared/fx-total.ts';
+import { fundingRisk30Days } from '../../../shared/funding-risk.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
 import { canUseSingleKey } from '../keyboard.ts';
 import { copyParts } from '../components/copy.tsx';
@@ -82,6 +83,7 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
   const [sel, setSel] = useState<string | null>(jump && !today.startsWith(jump.month) ? null : today);
   const [reportMode, setReportMode] = usePref<'mini' | 'full'>('cal-report-mode', 'mini', (v): v is 'mini' | 'full' => v === 'mini' || v === 'full');
   const report = useMemo(() => (mode === 'month' ? monthReport(state, month, today) : null), [state, month, today, mode]);
+  const fundingRisk = useMemo(() => fundingRisk30Days(state, today), [state, today]);
   const base = state.settings.baseCurrency;
 
   const year = month.slice(0, 4);
@@ -181,6 +183,33 @@ export function Calendar({ state, today, onOpen, onIcs }: { state: AppState; tod
         )}
       </Toolbar>
       <div className="page fade-in">
+        {mode === 'month' && (
+          <section className="card" style={{ padding: '14px 16px', marginBottom: 14 }} aria-label={t('calendar.fundingRisk')}>
+            <CardTitle>{t('calendar.fundingRisk')}</CardTitle>
+            <p className="muted" style={{ margin: '8px 0 4px' }}>
+              {t('calendar.fundingWindow', { from: cnDateAuto(fundingRisk.from, today), until: cnDateAuto(fundingRisk.until, today) })}
+            </p>
+            <strong>{formatTotal(fundingRisk.projected, base, { direction: -1 })}</strong>
+            {Object.keys(fundingRisk.projected.unconverted).length > 0 && (
+              <p className="muted">{t('calendar.fundingFxNote', { amount: formatUnconverted(fundingRisk.projected, { direction: -1 }) })}</p>
+            )}
+            {fundingRisk.shortfalls.length === 0 && fundingRisk.unknownFx.length === 0 && fundingRisk.untrackedCharges === 0 ? (
+              <p className="muted" style={{ marginBottom: 0 }}>
+                {t('calendar.fundingClear')}
+              </p>
+            ) : (
+              <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+                {fundingRisk.shortfalls.map(({ method, shortfall }) => (
+                  <li key={'short-' + method.id}>{t('calendar.fundingShortfall', { method: method.name, date: cnDateAuto(shortfall!.date, today) })}</li>
+                ))}
+                {fundingRisk.unknownFx.map(({ method, unknown }) => (
+                  <li key={'fx-' + method.id}>{t('calendar.fundingUnknownFx', { method: method.name, date: cnDateAuto(unknown!.date, today) })}</li>
+                ))}
+                {fundingRisk.untrackedCharges > 0 && <li>{t('calendar.fundingUntracked', { count: fundingRisk.untrackedCharges })}</li>}
+              </ul>
+            )}
+          </section>
+        )}
         {mode === 'year' ? (
           <YearHeat
             weekStart={weekStart}

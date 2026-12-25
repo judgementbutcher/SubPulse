@@ -67,6 +67,7 @@ import dev.subpulse.app.BuildConfig
 import dev.subpulse.app.data.model.FxHistoryMap
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentMethodDto
+import dev.subpulse.app.data.local.OutboxEntity
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
@@ -138,6 +139,9 @@ fun SettingsScreen(
     syncStatus: String?,
     syncing: Boolean,
     pendingOutboxCount: Int,
+    outbox: List<OutboxEntity> = emptyList(),
+    onExportOfflineChanges: () -> Unit = {},
+    onTestReminder: () -> Unit = {},
     checkingUpdate: Boolean,
     availableUpdate: AppUpdateInfo?,
     updateCheckedUpToDate: Boolean,
@@ -186,7 +190,12 @@ fun SettingsScreen(
     var activePicker by remember { mutableStateOf<String?>(null) }
     var showMultiNodeSheet by remember { mutableStateOf(false) }
 
-    val exactOk = ReminderScheduler.canScheduleExactAlarms(context)
+    var notificationState by remember { mutableStateOf(ReminderScheduler.notificationState(context)) }
+    var exactOk by remember { mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context)) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        notificationState = ReminderScheduler.notificationState(context)
+        exactOk = ReminderScheduler.canScheduleExactAlarms(context)
+    }
     val lastSyncLabel = if (lastSyncedAtMs > 0L) {
         DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(lastSyncedAtMs))
     } else "从未"
@@ -250,10 +259,23 @@ fun SettingsScreen(
                             }
                         }
 
-                        if (isPaired) {
-                            if (pendingOutboxCount > 0) {
-                                Text("待同步离线更改：$pendingOutboxCount 条", style = MaterialTheme.typography.labelSmall, color = sp.orange)
+                        if (pendingOutboxCount > 0) {
+                            Text("待同步离线更改：$pendingOutboxCount 条", style = MaterialTheme.typography.labelSmall, color = sp.orange)
+                        }
+                        val rejected = outbox.filter { it.status == "rejected" }
+                        if (rejected.isNotEmpty()) {
+                            Text("有 ${rejected.size} 条修改被服务器拒绝，原始操作仍保存在本机。请核对说明后再处理。", style = MaterialTheme.typography.bodySmall, color = sp.orange)
+                            rejected.forEach { item ->
+                                Text("#${item.mid} · ${item.rejectCode ?: "冲突"} · ${item.rejectDetail.orEmpty().ifBlank { "服务器未提供说明" }}", style = MaterialTheme.typography.labelSmall, color = sp.label2)
                             }
+                        }
+                        if (outbox.isNotEmpty()) {
+                            Text("文件含账本修改和拒绝原因，请妥善保管。导出不会清除队列。", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = onExportOfflineChanges, shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                                Text("导出待处理修改（JSON）")
+                            }
+                        }
+                        if (isPaired) {
                             syncStatus?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = sp.accent)
                             }
@@ -565,8 +587,14 @@ fun SettingsScreen(
                 }
                 SectionGroup(
                     title = "提醒与通知",
-                    footer = "多节点提醒与 Web 端同步，通过系统精确闹钟触发，离线或重启手机后仍可靠送达。",
+                    footer = "测试仅检查本机通知。定时提醒还受闹钟权限和省电策略影响。",
                 ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("通知权限：${if (notificationState.allowed) "已开启" else "未开启"} · 提醒渠道：${if (notificationState.channel) "已开启" else "未开启"}", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = onTestReminder, modifier = Modifier.fillMaxWidth()) {
+                            Text("发送测试提醒")
+                        }
+                    }
                     GroupCell(
                         label = "默认提前天数",
                         trailing = {

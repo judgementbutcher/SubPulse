@@ -1,3 +1,4 @@
+import { fundingRisk30Days } from './funding-risk.ts';
 import * as fxTotals from './fx-total.ts';
 import { shouldGroupYears } from '../app/src/components/year-ledger.ts';
 import { readUiSource } from '../scripts/ui-test-source.ts';
@@ -122,6 +123,7 @@ function harness(file: string, names: string, prefs: Record<string, string> = {}
     ...format,
     ...fx,
     ...fxTotals,
+    fundingRisk30Days,
     ...reports,
     ...carpool,
     statusOf: carpool.memberStatus,
