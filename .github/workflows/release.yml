@@ -8,8 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
   scope:
@@ -17,7 +16,6 @@ jobs:
     outputs:
       web_changed: ${{ steps.detect.outputs.web_changed }}
       android_changed: ${{ steps.detect.outputs.android_changed }}
-      version: ${{ steps.detect.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,30 +24,19 @@ jobs:
       - name: Detect changed components since previous tag
         id: detect
         run: |
-          TAG="${GITHUB_REF_NAME:-}"
-          VER="${TAG#android-}"
-          VER="${VER#v}"
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-
-          if [[ "$TAG" == android-v* ]]; then
-            echo "web_changed=false" >> "$GITHUB_OUTPUT"
-            echo "android_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          WEB=false
+          TAG="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            TAG=preview
+            WEB=true
+          elif [[ "$TAG" != android-v* ]]; then
+            PREV_TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null || true)"
+            if [[ -z "$PREV_TAG" ]] || ! git diff --quiet "$PREV_TAG" HEAD -- app shared worker docker scripts package.json package-lock.json wrangler.jsonc .github/workflows/release.yml; then
+              WEB=true
+            fi
           fi
-
-          PREV_TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null || true)"
-          if [ -z "$PREV_TAG" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            echo "web_changed=true" >> "$GITHUB_OUTPUT"
-            echo "android_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          CHANGED="$(git diff --name-only "$PREV_TAG..HEAD" -- app shared worker docker scripts package.json package-lock.json wrangler.jsonc .github/workflows/release.yml)"
-          if [ -n "$CHANGED" ]; then
-            echo "web_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "web_changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          node scripts/release-version.mjs "$TAG" "$WEB"
+          echo "web_changed=$WEB" >> "$GITHUB_OUTPUT"
           echo "android_changed=true" >> "$GITHUB_OUTPUT"
 
   web_tarball:
@@ -65,8 +52,6 @@ jobs:
           cache: 'npm'
 
       - name: Build Web tarball & release manifest
-        env:
-          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           npm ci --no-audit --no-fund
           npm run package:tarball
@@ -76,6 +61,12 @@ jobs:
             --tarball "$TARBALL" \
             --version "$VER" \
             --out build/release/release-manifest.json
+
+      - name: Sign and verify the manifest
+        if: github.event_name == 'push'
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
           test -n "$RELEASE_SIGNING_KEY" || { echo 'Missing release signing key'; exit 1; }
           node scripts/release-manifest.mjs sign \
             --manifest build/release/release-manifest.json \
@@ -88,9 +79,12 @@ jobs:
           path: build/release/*
 
   docker:
-    needs: scope
-    if: needs.scope.outputs.web_changed == 'true'
+    needs: [scope, web_tarball, android]
+    if: github.event_name == 'push' && needs.scope.outputs.web_changed == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -151,6 +145,7 @@ jobs:
           gradle assembleRelease --no-daemon
 
       - name: Package release APK
+        if: github.event_name == 'push'
         id: apk
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -159,38 +154,37 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           APK_IN="app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ -n "$KEYSTORE_B64" ]; then
-            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > release.keystore
-            KEYSTORE_PASS="$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')"
-            KEY_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
-            KEY_PASS="$(printf '%s' "$KEY_PASS" | tr -d '\r\n')"
-            BUILD_TOOLS=$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n1)
-            OUT_APK="subpulse-android-${GITHUB_REF_NAME:-release}.apk"
-            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -f 4 "$APK_IN" app-aligned.apk
-            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
-              --ks release.keystore \
-              --ks-pass "pass:$KEYSTORE_PASS" \
-              --ks-key-alias "$KEY_ALIAS" \
-              --key-pass "pass:$KEY_PASS" \
-              --out "$OUT_APK" \
-              app-aligned.apk
-            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$OUT_APK"
-            rm -f release.keystore app-aligned.apk
-            echo "file=android/$OUT_APK" >> "$GITHUB_OUTPUT"
-          else
-            cp "$APK_IN" "subpulse-android-${GITHUB_REF_NAME:-release}-unsigned.apk"
-            echo "file=android/subpulse-android-${GITHUB_REF_NAME:-release}-unsigned.apk" >> "$GITHUB_OUTPUT"
-          fi
+          test -n "$KEYSTORE_B64" || { echo 'Missing Android signing key'; exit 1; }
+          trap 'rm -f release.keystore app-aligned.apk' EXIT
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > release.keystore
+          KEYSTORE_PASS="$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')"
+          KEY_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
+          KEY_PASS="$(printf '%s' "$KEY_PASS" | tr -d '\r\n')"
+          BUILD_TOOLS=$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n1)
+          OUT_APK="subpulse-android-${GITHUB_REF_NAME:-release}.apk"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -f 4 "$APK_IN" app-aligned.apk
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
+            --ks release.keystore \
+            --ks-pass "pass:$KEYSTORE_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASS" \
+            --out "$OUT_APK" \
+            app-aligned.apk
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$OUT_APK"
+          echo "file=android/$OUT_APK" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
           name: subpulse-android-release
-          path: ${{ steps.apk.outputs.file }}
+          path: ${{ steps.apk.outputs.file || 'android/app/build/outputs/apk/release/app-release-unsigned.apk' }}
+          if-no-files-found: error
 
   release:
     needs: [scope, web_tarball, docker, android]
-    if: always() && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v')) && needs.scope.result == 'success' && (needs.web_tarball.result == 'success' || needs.web_tarball.result == 'skipped') && (needs.docker.result == 'success' || needs.docker.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped')
+    if: always() && github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v')) && needs.scope.result == 'success' && (needs.web_tarball.result == 'success' || needs.web_tarball.result == 'skipped') && (needs.docker.result == 'success' || needs.docker.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download Android artifact
         if: needs.android.result == 'success'

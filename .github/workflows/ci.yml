@@ -5,14 +5,13 @@ on:
     branches: [main]
     paths-ignore:
       - 'android/**'
-      - 'docs/**'
-      - '**.md'
   pull_request:
     paths-ignore:
       - 'android/**'
-      - 'docs/**'
-      - '**.md'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -32,6 +31,7 @@ jobs:
         run: |
           npm run typecheck
           npm run lint
+          npm run format:check
           npm run i18n:check
 
       - name: Build Web & Docker bundles
