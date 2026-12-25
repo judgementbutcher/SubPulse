@@ -20,7 +20,6 @@ import dev.subpulse.app.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -141,7 +140,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     ACTION_MARK_RENEWED -> {
                         val app = context.applicationContext as SubPulseApp
-                        app.repository.markRenewedOffline(subId, LocalDate.now())
+                        app.repository.markRenewedOffline(subId)
                         ReminderScheduler.rescheduleAll(context)
                         WidgetUpdater.refreshAll(context)
                         SyncWorker.enqueueImmediate(context)

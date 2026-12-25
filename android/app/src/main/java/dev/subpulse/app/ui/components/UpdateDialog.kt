@@ -159,7 +159,7 @@ fun UpdateDialog(
                             errorMsg = null
                             progress = 0f
                             scope.launch {
-                                val res = AppUpdater.downloadApk(context, update.apkUrl) { done, total ->
+                                val res = AppUpdater.downloadApk(context, update) { done, total ->
                                     if (total > 0) {
                                         progress = done.toFloat() / total.toFloat()
                                         progressLabel = String.format(
@@ -177,8 +177,8 @@ fun UpdateDialog(
                                 res.onSuccess { file ->
                                     downloadedApk = file
                                     startInstall(file)
-                                }.onFailure { err ->
-                                    errorMsg = err.localizedMessage ?: "下载失败，可尝试浏览器下载"
+                                }.onFailure {
+                                    errorMsg = "下载或安装包校验失败，请重试"
                                 }
                             }
                         },

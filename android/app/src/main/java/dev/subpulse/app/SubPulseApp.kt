@@ -19,7 +19,7 @@ class SubPulseApp : Application() {
         super.onCreate()
         database = SubPulseDatabase.get(this)
         secureStore = SecureStore(this)
-        repository = SubPulseRepository(database.dao(), secureStore)
+        repository = SubPulseRepository(database, secureStore)
         ReminderScheduler.ensureChannel(this)
         if (secureStore.isPaired) {
             SyncWorker.schedulePeriodic(this)

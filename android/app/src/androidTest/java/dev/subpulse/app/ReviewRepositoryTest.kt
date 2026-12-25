@@ -24,9 +24,66 @@ class ReviewRepositoryTest {
         dao.clearSubscriptions()
         dao.clearMethods()
         dao.clearOutbox()
+        dao.deleteKv("sync_ledger")
+        dao.deleteKv("sync_ack")
         dao.deleteKv("people")
     }
     @After fun cleanup() = reset()
+
+    @Test fun secondOutboxFailureRollsBackPausedSubscriptionAndFirstMid() = runBlocking {
+        val db = app.database.openHelper.writableDatabase
+        db.execSQL("CREATE TRIGGER fail_second BEFORE INSERT ON sync_outbox WHEN NEW.mid = 2 BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+        try {
+            val sub = SubscriptionDto("fixture", "Paused", start = "2026-01-01", status = "paused")
+            assertTrue(runCatching { repo.addSubscriptionOffline(sub) }.isFailure)
+            assertNull(dao.getSubscription(sub.id))
+            assertTrue(dao.pendingOutbox().isEmpty())
+            repo.addSubscriptionOffline(sub.copy(status = "active"))
+            assertEquals(1L, dao.pendingOutbox().single().mid)
+        } finally {
+            db.execSQL("DROP TRIGGER IF EXISTS fail_second")
+        }
+    }
+
+    @Test fun staleEditorCannotOverwriteNewerSubscription() = runBlocking {
+        val sub = SubscriptionDto("fixture", "Original", start = "2026-01-01")
+        repo.addSubscriptionOffline(sub)
+        assertTrue(repo.updateSubscriptionOffline(sub, sub.copy(name = "New")))
+        assertFalse(repo.updateSubscriptionOffline(sub, sub.copy(name = "Old")))
+        assertEquals("New", repo.getSubscriptionById(sub.id)?.name)
+        assertEquals(2, dao.pendingOutbox().size)
+    }
+
+    @Test fun invalidPageCannotAcknowledgeEditsOrSendThemToAnotherLedger() = runBlocking {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                val ledger = if (body["register"].toString() == "true") "other" else "original"
+                return okhttp3.mockwebserver.MockResponse().setBody(
+                    """{"reqId":${body["reqId"]},"ledgerId":"$ledger","drEpoch":"epoch","lastMutationId":1,"full":true,"more":false,"rejections":[],"cookie":{"gen":"new","seq":4},"objects":[["sub/bad"]]}"""
+                )
+            }
+        }
+        server.start()
+        try {
+            val base = server.url("/").toString()
+            repo.connectWithToken(base, "fixture")
+            app.secureStore.recordSync("original", "epoch", 0L, "g", 3L)
+            repo.addSubscriptionOffline(SubscriptionDto("fixture", "Original", start = "2026-01-01"))
+            assertTrue(repo.syncNow() is dev.subpulse.app.data.sync.SyncResult.Error)
+            assertEquals(0L, app.secureStore.ackedMid)
+            assertEquals(3L, app.secureStore.cookieSeq)
+            repo.disconnect()
+            repo.connectWithToken(base, "new")
+            assertTrue(repo.syncNow() is dev.subpulse.app.data.sync.SyncResult.Error)
+            assertEquals(2, server.requestCount)
+            assertEquals(1L, dao.pendingOutbox().single().mid)
+            assertEquals("Original", repo.getSubscriptionById("fixture")?.name)
+        } finally {
+            server.shutdown()
+        }
+    }
 
     @Test fun malformedFullPagePreservesExistingDataAndValidFullPageClearsStalePeople() = runBlocking {
         repo.addSubscriptionOffline(SubscriptionDto("fixture", "Existing", start = "2026-01-01"))

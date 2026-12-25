@@ -70,6 +70,23 @@ data class SyncResponseDto(
     val fx: FxTableDto? = null,
 )
 
+/** Check the response against the actual request before touching the local ledger or outbox. */
+internal fun SyncResponseDto.validateFor(request: SyncRequestDto) {
+    require(reqId == request.reqId)
+    if (gone != null || ledgerMismatch) return
+    require(!ledgerId.isNullOrBlank() && !drEpoch.isNullOrBlank())
+    if (!request.register) require(ledgerId == request.ledgerId && drEpoch == request.drEpoch)
+    val next = requireNotNull(cookie)
+    require(next.gen.isNotBlank() && next.seq >= 0L)
+    val prior = request.cookie
+    require(full == (prior == null || next.gen != prior.gen))
+    val start = if (full) 0L else requireNotNull(prior).seq
+    require(next.seq >= start && (!more || next.seq > start))
+    require(expected == null && lastMutationId >= request.ackedMid)
+    if (request.mutations.isNotEmpty()) require(lastMutationId in request.mutations.first().mid..request.mutations.last().mid)
+    require(rejections.all { it.mid > request.ackedMid && it.mid <= lastMutationId })
+}
+
 @Serializable
 data class AssistantHelloDto(
     val configured: Boolean = false,

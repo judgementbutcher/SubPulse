@@ -16,6 +16,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.concurrent.TimeUnit
 
 @Serializable
@@ -24,6 +27,7 @@ data class GitHubAssetDto(
     val size: Long = 0L,
     @SerialName("browser_download_url")
     val downloadUrl: String = "",
+    val digest: String? = null,
 )
 
 @Serializable
@@ -47,6 +51,7 @@ data class AppUpdateInfo(
     val apkUrl: String?,
     val apkName: String?,
     val apkSizeBytes: Long,
+    val apkDigest: String,
 )
 
 object AppUpdater {
@@ -59,7 +64,7 @@ object AppUpdater {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
-        .followSslRedirects(true)
+        .followSslRedirects(false)
         .build()
 
     private fun extractVersion(tag: String): String {
@@ -84,20 +89,25 @@ object AppUpdater {
         return 0
     }
 
-    private fun toUpdateInfo(rel: GitHubReleaseDto, currentVersion: String): AppUpdateInfo? {
+    internal fun toUpdateInfo(rel: GitHubReleaseDto, currentVersion: String): AppUpdateInfo? {
         if (rel.draft || rel.prerelease || rel.tagName.isBlank()) return null
         val version = extractVersion(rel.tagName)
         if (version.isBlank() || compareVersions(version, currentVersion) <= 0) return null
-        val apk = rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("unsigned", ignoreCase = true) }
-            ?: rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-            ?: return null
+        if (!Regex("""(?:android-)?v[0-9]+\.[0-9]+\.[0-9]+""").matches(rel.tagName)) return null
+        val name = "subpulse-android-${rel.tagName}.apk"
+        val url = "https://github.com/judgementbutcher/SubPulse/releases/download/${rel.tagName}/$name"
+        val apk = rel.assets.firstOrNull {
+            it.name == name && it.downloadUrl == url && it.size in 100_000L..134_217_728L &&
+                Regex("sha256:[a-f0-9]{64}").matches(it.digest.orEmpty())
+        } ?: return null
         val cleanNotes = rel.body.replace(Regex("<!--[\\s\\S]*?-->"), "").trim()
         return AppUpdateInfo(
             version = version,
             tagName = rel.tagName,
             notes = cleanNotes,
             htmlUrl = rel.htmlUrl,
-            apkUrl = apk.downloadUrl.takeIf { it.startsWith("http") },
+            apkUrl = url,
+            apkDigest = requireNotNull(apk.digest),
             apkName = apk.name,
             apkSizeBytes = apk.size,
         )
@@ -138,42 +148,62 @@ object AppUpdater {
     /** Download APK into app cache/updates/ with live progress callback (0f..1f). */
     suspend fun downloadApk(
         context: Context,
-        url: String,
+        update: AppUpdateInfo,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            dir.listFiles()?.forEach { runCatching { it.delete() } }
-            val outFile = File(dir, "subpulse-update.apk")
-
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", "SubPulse-Android/${BuildConfig.VERSION_NAME}")
-                .build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("下载失败 (HTTP ${resp.code})")
-                val body = resp.body ?: error("空响应体")
-                val total = body.contentLength()
-                var downloaded = 0L
-                val buf = ByteArray(16 * 1024)
-                body.byteStream().use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            output.write(buf, 0, read)
-                            downloaded += read
-                            onProgress(downloaded, total)
+            dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000L }?.forEach { it.delete() }
+            val outFile = File.createTempFile("subpulse-", ".apk", dir)
+            val hash = MessageDigest.getInstance("SHA-256")
+            try {
+                val req = Request.Builder()
+                    .url(requireNotNull(update.apkUrl))
+                    .header("User-Agent", "SubPulse-Android/${BuildConfig.VERSION_NAME}")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("下载失败 (HTTP ${resp.code})")
+                    val body = resp.body ?: error("空响应体")
+                    val total = update.apkSizeBytes
+                    var downloaded = 0L
+                    val buf = ByteArray(16 * 1024)
+                    body.byteStream().use { input ->
+                        FileOutputStream(outFile).use { output ->
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                check(downloaded + read <= total)
+                                hash.update(buf, 0, read)
+                                output.write(buf, 0, read)
+                                downloaded += read
+                                onProgress(downloaded, total)
+                            }
+                            output.flush()
                         }
-                        output.flush()
                     }
                 }
+                check(outFile.length() == update.apkSizeBytes)
+                check("sha256:" + hash.digest().joinToString("") { "%02x".format(it) } == update.apkDigest)
+                verifyPackage(context, outFile, update.version)
+                outFile
+            } catch (error: Throwable) {
+                outFile.delete()
+                throw error
             }
-            if (!outFile.exists() || outFile.length() < 100_000L) {
-                error("安装包不完整，请重试")
-            }
-            outFile
         }
+    }
+
+    // Compare the original signing identities on all supported APIs, including API 26.
+    @Suppress("DEPRECATION")
+    private fun verifyPackage(context: Context, file: File, version: String) {
+        val pm = context.packageManager
+        val flags = android.content.pm.PackageManager.GET_SIGNATURES
+        val apk = checkNotNull(pm.getPackageArchiveInfo(file.absolutePath, flags))
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        check(apk.packageName == installed.packageName && apk.versionName == version && apk.versionCode > installed.versionCode)
+        val signers = checkNotNull(installed.signatures).toSet()
+        check(signers.isNotEmpty() && signers == apk.signatures?.toSet())
     }
 
     fun canInstallPackages(context: Context): Boolean =

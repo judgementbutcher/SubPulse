@@ -5,7 +5,8 @@ import dev.subpulse.app.data.local.KvEntity
 import dev.subpulse.app.data.local.MethodEntity
 import dev.subpulse.app.data.local.OutboxEntity
 import dev.subpulse.app.data.local.SecureStore
-import dev.subpulse.app.data.local.SubPulseDao
+import androidx.room.withTransaction
+import dev.subpulse.app.data.local.SubPulseDatabase
 import dev.subpulse.app.data.local.SubscriptionEntity
 import dev.subpulse.app.data.model.FxHistoryMap
 import dev.subpulse.app.data.model.FxTableDto
@@ -68,11 +69,16 @@ sealed class SyncResult {
  * and synchronized via SubPulse App Sync API v1 (subs, methods, settings, people, fx & fxHistory).
  */
 class SubPulseRepository(
-    private val dao: SubPulseDao,
+    private val database: SubPulseDatabase,
     private val secureStore: SecureStore,
 ) {
     private val syncMutex = Mutex()
-    private val mutationMutex = Mutex()
+    private val dao = database.dao()
+
+    // Serialize with pulls. A failed multi-op edit must roll back both the row and all its mids.
+    private suspend fun <T> edit(block: suspend () -> T): T =
+        syncMutex.withLock { database.withTransaction(block) }
+
     val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -200,14 +206,22 @@ class SubPulseRepository(
     }
 
     suspend fun disconnect() {
-        syncMutex.withLock { secureStore.disconnect() }
+        syncMutex.withLock {
+            if (dao.getKv("sync_ledger") == null) secureStore.ledgerId?.let { ledger ->
+                database.withTransaction {
+                    dao.putKv(KvEntity("sync_ledger", ledger))
+                    dao.putKv(KvEntity("sync_ack", secureStore.ackedMid.toString()))
+                }
+            }
+            secureStore.disconnect()
+        }
     }
 
     /**
      * Save a new subscription locally (instant offline feedback) and enqueue
      * `create_subscription@1` (plus optional `set_status@1` if initially paused) for the next sync.
      */
-    suspend fun addSubscriptionOffline(sub: SubscriptionDto) {
+    suspend fun addSubscriptionOffline(sub: SubscriptionDto): Unit = edit {
         val today = BillingEngine.todayIn(getSettings().timezone)
         val todayStr = BillingEngine.formatDate(today)
         dao.upsertSubscription(sub.toEntity())
@@ -289,7 +303,8 @@ class SubPulseRepository(
      * Edit an existing subscription offline with guarded sync ops (`update_subscription@1`,
      * `change_price@1` / `change_plan@1`, and `set_status@1` if status changed).
      */
-    suspend fun updateSubscriptionOffline(previous: SubscriptionDto, updated: SubscriptionDto) {
+    suspend fun updateSubscriptionOffline(previous: SubscriptionDto, updated: SubscriptionDto): Boolean = edit {
+        if (previous.id != updated.id || getSubscriptionById(previous.id) != previous) return@edit false
         val today = BillingEngine.todayIn(getSettings().timezone)
         val todayStr = BillingEngine.formatDate(today)
         val current = BillingEngine.currentPhase(previous, today)
@@ -522,11 +537,12 @@ class SubPulseRepository(
                 )
             }
         }
+        true
     }
 
     /** Change status offline (`pause`, `reactivate`, `cancel`, `terminate`) via `set_status@1`. */
-    suspend fun setSubscriptionStatusOffline(subId: String, action: String) {
-        val current = getSubscriptionById(subId) ?: return
+    suspend fun setSubscriptionStatusOffline(subId: String, action: String): Unit = edit {
+        val current = getSubscriptionById(subId) ?: return@edit
         val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
         val nextStatus = when (action) {
             "pause" -> "paused"
@@ -557,8 +573,8 @@ class SubPulseRepository(
     }
 
     /** Toggle M2 `planToDrop` flag offline via guarded `patch@1`. */
-    suspend fun togglePlanToDropOffline(subId: String, nextValue: Boolean) {
-        val current = getSubscriptionById(subId) ?: return
+    suspend fun togglePlanToDropOffline(subId: String, nextValue: Boolean): Unit = edit {
+        val current = getSubscriptionById(subId) ?: return@edit
         val fromVal = current.planToDrop ?: false
         val updated = current.copy(planToDrop = if (nextValue) true else null)
         saveSubscriptionLocal(updated)
@@ -579,10 +595,11 @@ class SubPulseRepository(
     /**
      * Quick-confirm renewal from notification action or Detail screen.
      */
-    suspend fun markRenewedOffline(subId: String, today: LocalDate = LocalDate.now()): SubscriptionDto? {
-        val row = dao.getSubscription(subId) ?: return null
-        val rawObj = runCatching { json.parseToJsonElement(row.json).jsonObject }.getOrNull() ?: return null
-        val current = runCatching { json.decodeFromString<SubscriptionDto>(row.json) }.getOrNull() ?: return null
+    suspend fun markRenewedOffline(subId: String, date: LocalDate? = null): SubscriptionDto? = edit {
+        val today = date ?: BillingEngine.todayIn(getSettings().timezone)
+        val row = dao.getSubscription(subId) ?: return@edit null
+        val rawObj = runCatching { json.parseToJsonElement(row.json).jsonObject }.getOrNull() ?: return@edit null
+        val current = runCatching { json.decodeFromString<SubscriptionDto>(row.json) }.getOrNull() ?: return@edit null
         val curPhase = BillingEngine.currentPhase(current, today)
         val todayStr = BillingEngine.formatDate(today)
         val payDate = BillingEngine.nextDueDate(current, today) ?: today
@@ -648,10 +665,10 @@ class SubPulseRepository(
             }
         }
         saveSubscriptionLocal(updated)
-        return updated
+        updated
     }
 
-    suspend fun deleteSubscriptionOffline(subId: String) {
+    suspend fun deleteSubscriptionOffline(subId: String): Unit = edit {
         dao.deleteSubscription(subId)
         val op = buildJsonObject {
             put("name", "delete@1")
@@ -837,7 +854,7 @@ class SubPulseRepository(
     /**
      * Patch synced business settings offline (all fields whitelisted in shared/sync-check.ts SYNC_SETTINGS).
      */
-    suspend fun updateSettingsOffline(transform: (SyncedSettingsDto) -> SyncedSettingsDto) {
+    suspend fun updateSettingsOffline(transform: (SyncedSettingsDto) -> SyncedSettingsDto): Unit = edit {
         val prevRaw = dao.getKv(KV_SETTINGS)?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
         val prev = getSettings()
         val next = transform(prev)
@@ -916,13 +933,11 @@ class SubPulseRepository(
     private suspend fun enqueueOp(op: JsonObject) = enqueueOp(null, null, op)
 
     private suspend fun enqueueOp(walletId: String?, wallet: MethodEntity?, op: JsonObject) {
-        mutationMutex.withLock {
-            val mid = maxOf(secureStore.nextLocalMid, dao.maxOutboxMid() + 1L, secureStore.ackedMid + 1L)
-            val mutation = OutboxEntity(mid = mid, opJson = op.toString(), createdAtMs = System.currentTimeMillis())
-            if (walletId == null) dao.insertOutbox(mutation)
-            else dao.commitWalletMutation(walletId, wallet, mutation)
-            secureStore.nextLocalMid = mid + 1L
-        }
+        val lastAck = dao.getKv("sync_ack")?.toLongOrNull() ?: secureStore.ackedMid
+        val mid = maxOf(dao.maxOutboxMid(), lastAck) + 1L
+        val mutation = OutboxEntity(mid = mid, opJson = op.toString(), createdAtMs = System.currentTimeMillis())
+        if (walletId == null) dao.insertOutbox(mutation)
+        else dao.commitWalletMutation(walletId, wallet, mutation)
     }
 
     /** Read FX with a separate cursor. Never advance the ledger cursor or submit queued edits. */
@@ -990,22 +1005,29 @@ class SubPulseRepository(
 
         return runCatching {
             val upgrading = secureStore.cookieGen != null
-            if (secureStore.ledgerId == null) {
+            val hasPending = dao.pendingOutbox(1).isNotEmpty()
+            val pendingLedger = dao.getKv("sync_ledger") ?: secureStore.ledgerId
+            var ledger = secureStore.ledgerId
+            var epoch = secureStore.drEpoch
+            if (ledger == null) {
                 val reg = postSync(
                     base, token,
-                    SyncRequestDto(
-                        reqId = UUID.randomUUID().toString(),
-                        installId = secureStore.installId,
-                        register = true,
-                    ),
+                    SyncRequestDto(reqId = UUID.randomUUID().toString(), installId = secureStore.installId, register = true),
                 )
-                applyResponsePage(reg)
-                secureStore.ledgerId = reg.ledgerId
-                secureStore.drEpoch = reg.drEpoch
-                reg.cookie?.let {
-                    secureStore.cookieGen = it.gen
-                    secureStore.cookieSeq = it.seq
-                }
+                if (reg.gone != null) return@runCatching expiredInstall()
+                check(!reg.ledgerMismatch)
+                ledger = requireNotNull(reg.ledgerId)
+                epoch = requireNotNull(reg.drEpoch)
+                // With pending changes, pull from zero together with the first push. A
+                // failed network request must not clear the only local copy of the edit.
+                if (!hasPending) commitPage(reg)
+            }
+            if (pendingLedger != null && pendingLedger != ledger && hasPending) {
+                return@runCatching SyncResult.Error("存在其他账本的待同步修改，请先连接原账本。")
+            }
+            // Keep the first target even if the response to the first push is lost.
+            if (pendingLedger == null && hasPending) {
+                dao.putKv(KvEntity("sync_ledger", requireNotNull(ledger)))
             }
 
             var updated = 0
@@ -1015,8 +1037,8 @@ class SubPulseRepository(
             while (loopGuard < 20) {
                 loopGuard++
                 val pending = dao.pendingOutbox(300)
-                val mutations = pending.mapNotNull { row ->
-                    runCatching { SyncMutationDto(mid = row.mid, op = json.parseToJsonElement(row.opJson).jsonObject) }.getOrNull()
+                val mutations = pending.map { row ->
+                    SyncMutationDto(mid = row.mid, op = json.parseToJsonElement(row.opJson).jsonObject)
                 }
                 val cookie = secureStore.cookieGen?.let { SyncCookieDto(gen = it, seq = secureStore.cookieSeq) }
                 val resp = postSync(
@@ -1024,40 +1046,18 @@ class SubPulseRepository(
                     SyncRequestDto(
                         reqId = UUID.randomUUID().toString(),
                         installId = secureStore.installId,
-                        ledgerId = secureStore.ledgerId,
-                        drEpoch = secureStore.drEpoch,
+                        ledgerId = ledger,
+                        drEpoch = epoch,
                         cookie = cookie,
                         ackedMid = secureStore.ackedMid,
                         mutations = mutations,
                     ),
                 )
 
-                if (resp.ledgerMismatch) {
-                    secureStore.clearSyncState()
-                    return@runCatching SyncResult.Error("服务器账本已变更，请重新同步。")
-                }
-                if (resp.gone != null) {
-                    secureStore.clearSyncState()
-                    return@runCatching SyncResult.Error("设备注册已过期，请重新配对。")
-                }
-
-                resp.ledgerId?.let { secureStore.ledgerId = it }
-                resp.drEpoch?.let { secureStore.drEpoch = it }
-
-                for (rej in resp.rejections) {
-                    dao.markOutboxRejected(rej.mid, rej.code, rej.detail)
-                    rejected++
-                }
-                if (resp.lastMutationId > secureStore.ackedMid) {
-                    secureStore.ackedMid = resp.lastMutationId
-                    dao.deleteAckedOutbox(resp.lastMutationId)
-                }
-
-                updated += applyResponsePage(resp)
-                resp.cookie?.let {
-                    secureStore.cookieGen = it.gen
-                    secureStore.cookieSeq = it.seq
-                }
+                if (resp.ledgerMismatch) return@runCatching SyncResult.Error("服务器账本已变更，请核对原账本。")
+                if (resp.gone != null) return@runCatching expiredInstall()
+                updated += commitPage(resp)
+                rejected += resp.rejections.size
                 if (!resp.more && dao.pendingOutbox(1).isEmpty()) {
                     complete = true
                     break
@@ -1080,6 +1080,38 @@ class SubPulseRepository(
         }
     }
 
+    private suspend fun expiredInstall(): SyncResult.Error {
+        if (dao.pendingOutbox(1).isNotEmpty()) {
+            return SyncResult.Error("设备注册已过期，已暂停上传以保留待同步修改。")
+        }
+        database.withTransaction {
+            dao.archiveRejections()
+            dao.putKv(KvEntity("sync_ack", "0"))
+        }
+        secureStore.resetInstallation()
+        return SyncResult.Error("设备注册已过期，请重新同步。")
+    }
+
+    private suspend fun commitPage(resp: SyncResponseDto): Int {
+        val ledger = requireNotNull(resp.ledgerId)
+        val epoch = requireNotNull(resp.drEpoch)
+        val cookie = requireNotNull(resp.cookie)
+        val count = database.withTransaction {
+            if (resp.lastMutationId < dao.maxOutboxMid() && dao.pendingOutbox(1).isEmpty()) {
+                dao.archiveRejections()
+            }
+            val applied = applyResponsePage(resp)
+            for (rej in resp.rejections) dao.markOutboxRejected(rej.mid, rej.code, rej.detail)
+            dao.deleteAckedOutbox(resp.lastMutationId)
+            dao.putKv(KvEntity("sync_ack", resp.lastMutationId.toString()))
+            dao.putKv(KvEntity("sync_ledger", ledger))
+            applied
+        }
+        // A crash before this checkpoint can replay a committed page, never skip one.
+        secureStore.recordSync(ledger, epoch, resp.lastMutationId, cookie.gen, cookie.seq)
+        return count
+    }
+
     internal suspend fun applyResponsePage(resp: SyncResponseDto): Int {
         var count = 0
         val subscriptions = mutableListOf<SubscriptionEntity>()
@@ -1099,11 +1131,11 @@ class SubPulseRepository(
             kv.add(KvEntity(KV_FX, json.encodeToString(fx)))
         }
         for (pair in resp.objects) {
-            if (pair.size < 2) continue
+            require(pair.size == 2)
             val key = pair[0].jsonPrimitive.content
             val doc = pair[1]
             val slash = key.indexOf('/')
-            if (slash <= 0) continue
+            require(slash > 0 && slash < key.lastIndex)
             val kind = key.substring(0, slash)
             val id = key.substring(slash + 1)
             when (kind) {
@@ -1111,6 +1143,7 @@ class SubPulseRepository(
                     if (doc is JsonNull) deletedSubscriptions.add(id)
                     else {
                         val dto = json.decodeFromJsonElement(SubscriptionDto.serializer(), doc)
+                        require(dto.id == id)
                         subscriptions.add(dto.toEntity().copy(json = doc.toString()))
                         count++
                     }
@@ -1119,6 +1152,7 @@ class SubPulseRepository(
                     if (doc is JsonNull) deletedMethods.add(id)
                     else {
                         val dto = json.decodeFromJsonElement(PaymentMethodDto.serializer(), doc)
+                        require(dto.id == id)
                         methods.add(dto.toEntity().copy(json = doc.toString()))
                         count++
                     }
@@ -1127,11 +1161,17 @@ class SubPulseRepository(
                     when (id) {
                         "settings" -> {
                             if (doc is JsonNull) deletedKv.add(KV_SETTINGS)
-                            else kv.add(KvEntity(KV_SETTINGS, doc.toString()))
+                            else {
+                                require(doc is JsonObject)
+                                kv.add(KvEntity(KV_SETTINGS, doc.toString()))
+                            }
                         }
                         "people" -> {
                             if (doc is JsonNull) deletedKv.add(KV_PEOPLE)
-                            else kv.add(KvEntity(KV_PEOPLE, doc.toString()))
+                            else {
+                                json.decodeFromJsonElement(peopleSerializer, doc)
+                                kv.add(KvEntity(KV_PEOPLE, doc.toString()))
+                            }
                         }
                     }
                 }
@@ -1171,7 +1211,13 @@ class SubPulseRepository(
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw SyncHttpFailure(resp.code)
             val text = resp.body?.string().orEmpty()
-            return json.decodeFromString(text)
+            val document = json.parseToJsonElement(text).jsonObject
+            val page = json.decodeFromJsonElement(SyncResponseDto.serializer(), document)
+            page.validateFor(reqDto)
+            if (!page.ledgerMismatch && page.gone == null) {
+                require(document.keys.containsAll(listOf("objects", "more", "full", "lastMutationId", "rejections")))
+            }
+            return page
         }
     }
 

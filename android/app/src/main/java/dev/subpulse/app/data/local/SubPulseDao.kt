@@ -120,6 +120,16 @@ interface SubPulseDao {
     @Query("UPDATE sync_outbox SET status = 'rejected', rejectCode = :code, rejectDetail = :detail WHERE mid = :mid")
     suspend fun markOutboxRejected(mid: Long, code: String, detail: String)
 
+    // Retain old rejections without reserving the new installation's positive ids.
+    @Query("UPDATE sync_outbox SET mid = :floor - mid WHERE status = 'rejected' AND mid > 0")
+    suspend fun moveRejections(floor: Long)
+
+    @Query("SELECT COALESCE(MIN(mid), 0) FROM sync_outbox")
+    suspend fun minOutboxMid(): Long
+
+    @Transaction
+    suspend fun archiveRejections() = moveRejections(minOf(0L, minOutboxMid()))
+
     @Query("DELETE FROM sync_outbox")
     suspend fun clearOutbox()
 }

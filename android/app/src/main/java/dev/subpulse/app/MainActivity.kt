@@ -720,7 +720,10 @@ class MainActivity : FragmentActivity() {
                                     editorIsNewDraft = false
                                     scope.launch {
                                         if (treatAsCreate) app.repository.addSubscriptionOffline(updated)
-                                        else app.repository.updateSubscriptionOffline(prev!!, updated)
+                                        else if (!app.repository.updateSubscriptionOffline(prev!!, updated)) {
+                                            snackbar.showSnackbar("订阅已变更，请重新打开后编辑")
+                                            return@launch
+                                        }
                                         ReminderScheduler.rescheduleAll(this@MainActivity)
                                         WidgetUpdater.refreshAll(this@MainActivity)
                                         if (app.secureStore.isPaired) SyncWorker.enqueueImmediate(this@MainActivity)

@@ -55,10 +55,6 @@ class SecureStore(context: Context) {
         get() = prefs.getLong(KEY_ACKED_MID, 0L)
         set(value) = prefs.edit().putLong(KEY_ACKED_MID, value).apply()
 
-    var nextLocalMid: Long
-        get() = prefs.getLong(KEY_NEXT_MID, 1L)
-        set(value) = prefs.edit().putLong(KEY_NEXT_MID, value).apply()
-
     var lastSyncedAtMs: Long
         get() = prefs.getLong(KEY_LAST_SYNC_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_SYNC_MS, value).apply()
@@ -136,10 +132,14 @@ class SecureStore(context: Context) {
     val isPaired: Boolean
         get() = !serverUrl.isNullOrBlank() && !syncToken.isNullOrBlank()
 
-    fun allocateMid(): Long {
-        val current = nextLocalMid
-        nextLocalMid = current + 1L
-        return current
+    fun recordSync(ledger: String, epoch: String, ack: Long, generation: String, seq: Long) {
+        prefs.edit()
+            .putString(KEY_LEDGER_ID, ledger)
+            .putString(KEY_DR_EPOCH, epoch)
+            .putLong(KEY_ACKED_MID, ack)
+            .putString(KEY_COOKIE_GEN, generation)
+            .putLong(KEY_COOKIE_SEQ, seq)
+            .apply()
     }
 
     @Synchronized
@@ -153,6 +153,8 @@ class SecureStore(context: Context) {
             .apply()
     }
 
+    fun resetInstallation() = prefs.edit().remove(KEY_INSTALL_ID).resetSyncMetadata().apply()
+
     fun clearSyncState() = prefs.edit().resetSyncMetadata().apply()
 
     private fun SharedPreferences.Editor.resetSyncMetadata() =
@@ -162,7 +164,7 @@ class SecureStore(context: Context) {
             .remove(KEY_COOKIE_GEN)
             .remove(KEY_COOKIE_SEQ)
             .remove(KEY_ACKED_MID)
-            .putLong(KEY_NEXT_MID, 1L)
+            .remove(KEY_NEXT_MID)
             .remove(KEY_LAST_SYNC_MS)
 
     @Synchronized
