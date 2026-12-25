@@ -347,7 +347,7 @@ private fun MonthGridCard(
     val headers = if (startSunday) listOf("日", "一", "二", "三", "四", "五", "六") else listOf("一", "二", "三", "四", "五", "六", "日")
 
     SubPulseCard(cornerRadius = 18.dp) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                 headers.forEach { h ->
                     Text(
@@ -377,7 +377,7 @@ private fun MonthGridCard(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(68.dp)
+                                .height(70.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     when {
@@ -392,7 +392,7 @@ private fun MonthGridCard(
                                     shape = RoundedCornerShape(10.dp),
                                 )
                                 .clickable { onSelectDate(date) }
-                                .padding(horizontal = 3.dp, vertical = 4.dp)
+                                .padding(horizontal = 2.dp, vertical = 4.dp)
                                 .alpha(if (inMonth) 1f else 0.36f),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -423,15 +423,9 @@ private fun MonthGridCard(
                                 }
 
                                 if (events.isNotEmpty() && abs(dayTotal) > 0.005) {
-                                    Text(
+                                    AutoFitCalendarAmount(
                                         text = BillingEngine.formatSignedCompactExpense(dayTotal, base, signedAmounts, hideAmounts),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 8.5.sp,
-                                            fontFeatureSettings = "tnum",
-                                        ),
                                         color = sp.label2,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Clip,
                                     )
                                 }
                             }
@@ -473,6 +467,33 @@ private fun MonthGridCard(
             }
         }
     }
+}
+
+@Composable
+private fun AutoFitCalendarAmount(
+    text: String,
+    color: Color,
+) {
+    var fontSizeSp by remember(text) { mutableStateOf(8.8f) }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp + 2f).sp,
+            letterSpacing = (-0.3).sp,
+            fontFeatureSettings = "tnum",
+        ),
+        color = color,
+        softWrap = false,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+        onTextLayout = { result ->
+            if (result.hasVisualOverflow && fontSizeSp > 6.0f) {
+                fontSizeSp = (fontSizeSp - 0.5f).coerceAtLeast(6.0f)
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

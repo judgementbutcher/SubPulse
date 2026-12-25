@@ -1,5 +1,7 @@
 package dev.subpulse.app.ui.screens
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -55,6 +57,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +87,7 @@ import dev.subpulse.app.domain.YearOutlookData
 import dev.subpulse.app.ui.components.CircleActionButton
 import dev.subpulse.app.ui.components.CompactSegmentedToggle
 import dev.subpulse.app.ui.components.EmptyStateCard
+import dev.subpulse.app.ui.components.MethodMarkIcon
 import dev.subpulse.app.ui.components.MetricTile
 import dev.subpulse.app.ui.components.OptionPickerSheet
 import dev.subpulse.app.ui.components.PickerOption
@@ -1253,7 +1258,9 @@ private fun DailyHeatmapCard(
 }
 
 /**
- * 3-Layer Sankey Flow Diagram ("资金流向"): Payment Method → Category → Top Subscriptions.
+ * Mobile-first Cash Flow Breakdown ("资金流向"): Payment Method → Category → Subscriptions.
+ * Replaces tangled narrow-screen Sankey ribbons with a clear proportion bar, method filter chips,
+ * and structured flow cards linking each payment method to its categories and subscriptions.
  */
 @Composable
 private fun SankeyFlowCard(
@@ -1266,39 +1273,56 @@ private fun SankeyFlowCard(
 ) {
     val sp = LocalSubPulseColors.current
     var showPct by remember { mutableStateOf(false) }
-    var highlightKey by remember { mutableStateOf<String?>(null) }
+    var selectedMethodKey by remember { mutableStateOf<String?>(null) }
 
     val total = pieces.sumOf { it.amount }.coerceAtLeast(0.01)
-    val leftNodes = remember(pieces, methodMap) {
-        pieces.groupBy { p -> p.methodId.takeIf { it.isNotBlank() }?.let { methodMap[it]?.name } ?: "未指定" }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries.sortedByDescending { it.value }.take(6)
-    }
-    val midNodes = remember(pieces) {
-        pieces.groupBy { it.sub.category }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries.sortedByDescending { it.value }.take(6)
-    }
-    val rightNodes = remember(pieces) {
-        pieces.groupBy { it.sub }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries.sortedByDescending { it.value }.take(6)
+
+    val methodGroups = remember(pieces, methodMap) {
+        pieces
+            .groupBy { p -> p.methodId.takeIf { it.isNotBlank() } ?: "" }
+            .entries
+            .map { (mid, list) ->
+                val dto = mid.takeIf { it.isNotEmpty() }?.let { methodMap[it] }
+                val label = dto?.name ?: "未指定支付方式"
+                val sum = list.sumOf { it.amount }
+                val byCat = list
+                    .groupBy { it.sub.category }
+                    .entries
+                    .map { (cat, catPieces) ->
+                        val catSum = catPieces.sumOf { it.amount }
+                        val bySub = catPieces
+                            .groupBy { it.sub }
+                            .entries
+                            .map { (sub, subPieces) -> sub to subPieces.sumOf { it.amount } }
+                            .sortedByDescending { it.second }
+                        Triple(cat, catSum, bySub)
+                    }
+                    .sortedByDescending { it.second }
+                Triple(mid to (dto to label), sum, byCat)
+            }
+            .sortedByDescending { it.second }
     }
 
-    val leftToMid = remember(pieces, methodMap) {
-        pieces.groupBy { p ->
-            (p.methodId.takeIf { it.isNotBlank() }?.let { methodMap[it]?.name } ?: "未指定") to p.sub.category
-        }.mapValues { (_, list) -> list.sumOf { it.amount } }
+    val visibleMethods = remember(methodGroups, selectedMethodKey) {
+        if (selectedMethodKey == null) methodGroups
+        else methodGroups.filter { it.first.first == selectedMethodKey }
     }
-    val midToRight = remember(pieces) {
-        pieces.groupBy { p -> p.sub.category to p.sub.id }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-    }
+
+    fun fmtVal(amt: Double, signed: Boolean = signedAmounts): String =
+        if (showPct) "${((amt / total) * 100.0).roundToInt()}%"
+        else BillingEngine.formatSignedCompactExpense(amt, base, signed, hideAmounts)
 
     SubPulseCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("资金流向", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("资金流向", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                    Text("支付方式 → 分类 → 订阅", style = MaterialTheme.typography.labelSmall, color = sp.label3)
+                }
                 CompactSegmentedToggle(
                     options = listOf(false to "金额", true to "占比"),
                     selected = showPct,
@@ -1306,150 +1330,245 @@ private fun SankeyFlowCard(
                 )
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("支付方式", style = MaterialTheme.typography.labelSmall, color = sp.label3)
-                Text("分类", style = MaterialTheme.typography.labelSmall, color = sp.label3)
-                Text("订阅", style = MaterialTheme.typography.labelSmall, color = sp.label3)
-            }
-
-            val chartH = 190.dp
-            Box(modifier = Modifier.fillMaxWidth().height(chartH)) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val nodeW = 8.dp.toPx()
-                    val gap = 6.dp.toPx()
-                    val x0 = 0f
-                    val x1 = (w - nodeW) / 2f
-                    val x2 = w - nodeW
-
-                    fun layoutCol(values: List<Double>): List<Pair<Float, Float>> {
-                        val sumV = values.sum().coerceAtLeast(0.01)
-                        val availH = (h - gap * (values.size - 1).coerceAtLeast(0)).coerceAtLeast(10f)
-                        var y = 0f
-                        return values.map { v ->
-                            val nh = (v / sumV).toFloat() * availH
-                            val top = y
-                            y += nh + gap
-                            top to nh
-                        }
-                    }
-
-                    val lPos = layoutCol(leftNodes.map { it.value })
-                    val mPos = layoutCol(midNodes.map { it.value })
-                    val rPos = layoutCol(rightNodes.map { it.value })
-
-                    val lIdxMap = leftNodes.mapIndexed { i, e -> e.key to i }.toMap()
-                    val mIdxMap = midNodes.mapIndexed { i, e -> e.key to i }.toMap()
-                    val rIdxMap = rightNodes.mapIndexed { i, e -> e.key.id to i }.toMap()
-
-                    val lUsed = FloatArray(leftNodes.size)
-                    val mInUsed = FloatArray(midNodes.size)
-                    val mOutUsed = FloatArray(midNodes.size)
-                    val rUsed = FloatArray(rightNodes.size)
-
-                    // Draw Left -> Mid curved ribbons
-                    leftToMid.forEach { (pair, amt) ->
-                        val li = lIdxMap[pair.first] ?: return@forEach
-                        val mi = mIdxMap[pair.second] ?: return@forEach
-                        val lh = (amt / leftNodes[li].value.coerceAtLeast(0.01)).toFloat() * lPos[li].second
-                        val mh = (amt / midNodes[mi].value.coerceAtLeast(0.01)).toFloat() * mPos[mi].second
-                        val ly0 = lPos[li].first + lUsed[li]
-                        val my0 = mPos[mi].first + mInUsed[mi]
-                        lUsed[li] += lh
-                        mInUsed[mi] += mh
-                        val active = highlightKey == null || highlightKey == pair.first || highlightKey == pair.second
-                        val col = categoryColor(pair.second).copy(alpha = if (active) 0.34f else 0.08f)
-                        val cx = (x0 + nodeW + x1) / 2f
-                        val path = Path().apply {
-                            moveTo(x0 + nodeW, ly0)
-                            cubicTo(cx, ly0, cx, my0, x1, my0)
-                            lineTo(x1, my0 + mh)
-                            cubicTo(cx, my0 + mh, cx, ly0 + lh, x0 + nodeW, ly0 + lh)
-                            close()
-                        }
-                        drawPath(path, col)
-                    }
-
-                    // Draw Mid -> Right curved ribbons
-                    midToRight.forEach { (pair, amt) ->
-                        val mi = mIdxMap[pair.first] ?: return@forEach
-                        val ri = rIdxMap[pair.second] ?: return@forEach
-                        val mh = (amt / midNodes[mi].value.coerceAtLeast(0.01)).toFloat() * mPos[mi].second
-                        val rh = (amt / rightNodes[ri].value.coerceAtLeast(0.01)).toFloat() * rPos[ri].second
-                        val my0 = mPos[mi].first + mOutUsed[mi]
-                        val ry0 = rPos[ri].first + rUsed[ri]
-                        mOutUsed[mi] += mh
-                        rUsed[ri] += rh
-                        val active = highlightKey == null || highlightKey == pair.first || highlightKey == pair.second
-                        val col = categoryColor(pair.first).copy(alpha = if (active) 0.38f else 0.08f)
-                        val cx = (x1 + nodeW + x2) / 2f
-                        val path = Path().apply {
-                            moveTo(x1 + nodeW, my0)
-                            cubicTo(cx, my0, cx, ry0, x2, ry0)
-                            lineTo(x2, ry0 + rh)
-                            cubicTo(cx, ry0 + rh, cx, my0 + mh, x1 + nodeW, my0 + mh)
-                            close()
-                        }
-                        drawPath(path, col)
-                    }
-
-                    // Draw Node Bars
-                    lPos.forEachIndexed { i, (y, nh) ->
-                        drawRoundRect(CategoryPalette[i % CategoryPalette.size], Offset(x0, y), Size(nodeW, nh.coerceAtLeast(3f)), CornerRadius(3f, 3f))
-                    }
-                    mPos.forEachIndexed { i, (y, nh) ->
-                        drawRoundRect(categoryColor(midNodes[i].key), Offset(x1, y), Size(nodeW, nh.coerceAtLeast(3f)), CornerRadius(3f, 3f))
-                    }
-                    rPos.forEachIndexed { i, (y, nh) ->
-                        drawRoundRect(categoryColor(rightNodes[i].key.category), Offset(x2, y), Size(nodeW, nh.coerceAtLeast(3f)), CornerRadius(3f, 3f))
+            // Segmented horizontal distribution bar across payment methods
+            if (methodGroups.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    methodGroups.forEachIndexed { idx, (keyPair, amt, _) ->
+                        val weight = (amt / total).toFloat().coerceAtLeast(0.02f)
+                        val active = selectedMethodKey == null || selectedMethodKey == keyPair.first
+                        Box(
+                            modifier = Modifier
+                                .weight(weight)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(CategoryPalette[idx % CategoryPalette.size].copy(alpha = if (active) 1f else 0.28f))
+                                .clickable {
+                                    selectedMethodKey = if (selectedMethodKey == keyPair.first) null else keyPair.first
+                                },
+                        )
                     }
                 }
             }
 
-            // Interactive legend rows for the 3 layers
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    leftNodes.take(4).forEachIndexed { i, (name, amt) ->
-                        val picked = highlightKey == name
-                        Row(
+            // Filter chips for payment methods
+            if (methodGroups.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val allSelected = selectedMethodKey == null
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (allSelected) sp.accentSoft else sp.card2,
+                        border = BorderStroke(0.7.dp, if (allSelected) sp.accent.copy(alpha = 0.55f) else sp.border),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { selectedMethodKey = null },
+                    ) {
+                        Text(
+                            text = "全部 (${methodGroups.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (allSelected) sp.accent else sp.label2,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                    methodGroups.forEachIndexed { idx, (keyPair, amt, _) ->
+                        val picked = selectedMethodKey == keyPair.first
+                        val dotColor = CategoryPalette[idx % CategoryPalette.size]
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (picked) sp.accentSoft else sp.card2,
+                            border = BorderStroke(0.7.dp, if (picked) sp.accent.copy(alpha = 0.55f) else sp.border),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (picked) sp.accentSoft else Color.Transparent)
-                                .clickable { highlightKey = if (picked) null else name }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { selectedMethodKey = if (picked) null else keyPair.first },
                         ) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(CategoryPalette[i % CategoryPalette.size]))
-                            Text(name, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text(
-                                if (showPct) "${((amt / total) * 100).roundToInt()}%" else BillingEngine.formatCompactMoney(amt, base, hideAmounts),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontFeatureSettings = "tnum"),
-                                color = sp.label3,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                                Text(
+                                    text = keyPair.second.second,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (picked) sp.accent else sp.label,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = if (showPct) "${((amt / total) * 100.0).roundToInt()}%" else BillingEngine.formatCompactMoney(amt, base, hideAmounts),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = sp.label3,
+                                )
+                            }
                         }
                     }
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    rightNodes.take(4).forEach { (sub, amt) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onOpenDetail(sub) }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            }
+
+            // Structured flow cards: Payment Method -> Category -> Subscriptions
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                visibleMethods.forEach { (keyPair, methodAmt, catGroups) ->
+                    val methodIdx = methodGroups.indexOfFirst { it.first.first == keyPair.first }.coerceAtLeast(0)
+                    val methodColor = CategoryPalette[methodIdx % CategoryPalette.size]
+                    val methodDto = keyPair.second.first
+                    val methodName = keyPair.second.second
+                    val methodShare = (methodAmt / total).toFloat().coerceIn(0f, 1f)
+                    val totalSubsInMethod = catGroups.sumOf { it.third.size }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = sp.card2,
+                        border = BorderStroke(0.6.dp, sp.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SubAvatar(sub = sub, size = 14.dp, whiteTile = true)
-                            Text(sub.name, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text(
-                                if (showPct) "${((amt / total) * 100).roundToInt()}%" else BillingEngine.formatSignedCompactExpense(amt, base, signedAmounts, hideAmounts),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontFeatureSettings = "tnum"),
-                                color = sp.label3,
-                            )
+                            // Layer 1: Payment Method Header
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (methodDto != null) {
+                                        MethodMarkIcon(method = methodDto, size = 24.dp)
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(methodColor.copy(alpha = 0.2f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Box(Modifier.size(8.dp).clip(CircleShape).background(methodColor))
+                                        }
+                                    }
+                                    Text(
+                                        text = methodName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = sp.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "${totalSubsInMethod} 项",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = sp.label3,
+                                    )
+                                    Text(
+                                        text = fmtVal(methodAmt),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = sp.label,
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { methodShare },
+                                    color = methodColor,
+                                    trackColor = sp.card,
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)),
+                                )
+                            }
+
+                            // Layer 2 & 3: Categories -> Subscriptions
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                catGroups.forEach { (cat, catAmt, subItems) ->
+                                    val catCol = categoryColor(cat)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(sp.card)
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height(13.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(catCol),
+                                            )
+                                            Text(
+                                                text = cat,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = sp.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = fmtVal(catAmt),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Medium,
+                                                color = sp.label2,
+                                            )
+                                        }
+
+                                        // Subscriptions under this category
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            subItems.forEach { (sub, subAmt) ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable { onOpenDetail(sub) }
+                                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    SubAvatar(sub = sub, size = 20.dp, whiteTile = true)
+                                                    Text(
+                                                        text = sub.name,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = sp.label,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Text(
+                                                        text = fmtVal(subAmt),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = sp.label2,
+                                                    )
+                                                    Icon(
+                                                        Icons.Rounded.ChevronRight,
+                                                        contentDescription = null,
+                                                        tint = sp.label3,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1459,7 +1578,9 @@ private fun SankeyFlowCard(
 }
 
 /**
- * Spider / Radar Chart comparing category spend structure against previous period ("支出结构").
+ * Mobile-friendly Spending Structure ("支出结构"):
+ * - Top: Full-width spider/radar chart with explicit vertex labels & percentages (when >= 3 categories)
+ * - Bottom: Full-width category breakdown list with zero label truncation and share bars
  */
 @Composable
 private fun RadarProfileCard(
@@ -1491,7 +1612,7 @@ private fun RadarProfileCard(
     }
 
     SubPulseCard {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("支出结构", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1508,13 +1629,17 @@ private fun RadarProfileCard(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Canvas(modifier = Modifier.size(168.dp)) {
+            // Full-width labeled radar chart (vertical layout so labels never crowd or clip)
+            if (axes.size >= 3) {
+                val labelArgb = sp.label.toArgb()
+                val subLabelArgb = sp.label2.toArgb()
+                val bgArgb = sp.card.toArgb()
+
+                Canvas(modifier = Modifier.fillMaxWidth().height(238.dp)) {
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val rMax = size.minDimension * 0.42f
+                    val rMax = minOf(size.width * 0.27f, size.height * 0.34f)
                     val n = axes.size
-                    if (n < 3) return@Canvas
 
                     fun pt(i: Int, frac: Float): Offset {
                         val ang = -PI / 2.0 + 2.0 * PI * i / n
@@ -1539,7 +1664,7 @@ private fun RadarProfileCard(
                     if (hasPrev) {
                         val pPrev = Path()
                         axes.forEachIndexed { i, cat ->
-                            val frac = (((prevByCat[cat] ?: 0.0) / prevTotal) / maxShare).toFloat().coerceIn(0.05f, 1f)
+                            val frac = (((prevByCat[cat] ?: 0.0) / prevTotal) / maxShare).toFloat().coerceIn(0.06f, 1f)
                             val o = pt(i, frac)
                             if (i == 0) pPrev.moveTo(o.x, o.y) else pPrev.lineTo(o.x, o.y)
                         }
@@ -1547,32 +1672,124 @@ private fun RadarProfileCard(
                         drawPath(pPrev, sp.label3, style = Stroke(width = 1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)))
                     }
 
-                    // Current period filled polygon
+                    // Current period filled & stroked polygon
+                    val curPts = axes.mapIndexed { i, cat ->
+                        val frac = (((curByCat[cat] ?: 0.0) / curTotal) / maxShare).toFloat().coerceIn(0.06f, 1f)
+                        pt(i, frac)
+                    }
                     val pCur = Path()
-                    axes.forEachIndexed { i, cat ->
-                        val frac = (((curByCat[cat] ?: 0.0) / curTotal) / maxShare).toFloat().coerceIn(0.05f, 1f)
-                        val o = pt(i, frac)
+                    curPts.forEachIndexed { i, o ->
                         if (i == 0) pCur.moveTo(o.x, o.y) else pCur.lineTo(o.x, o.y)
                     }
                     pCur.close()
-                    drawPath(pCur, sp.accent.copy(alpha = 0.28f))
+                    drawPath(pCur, sp.accent.copy(alpha = 0.24f))
                     drawPath(pCur, sp.accent, style = Stroke(width = 2.dp.toPx()))
+
+                    // Colored data vertices & outer axis indicator dots
+                    curPts.forEachIndexed { i, o ->
+                        val col = categoryColor(axes[i])
+                        drawCircle(Color(bgArgb), radius = 4.5.dp.toPx(), center = o)
+                        drawCircle(col, radius = 3.dp.toPx(), center = o)
+                    }
+                    axes.forEachIndexed { i, cat ->
+                        val outer = pt(i, 1f)
+                        drawCircle(categoryColor(cat), radius = 2.6.dp.toPx(), center = outer)
+                    }
+
+                    // Explicit outer vertex labels (category name + %)
+                    val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = labelArgb
+                        textSize = 11.5.sp.toPx()
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    }
+                    val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = subLabelArgb
+                        textSize = 10.sp.toPx()
+                    }
+                    val labelDist = rMax + 14.dp.toPx()
+                    val lineGap = 13.dp.toPx()
+
+                    axes.forEachIndexed { i, cat ->
+                        val ang = -PI / 2.0 + 2.0 * PI * i / n
+                        val cosA = cos(ang)
+                        val sinA = sin(ang)
+                        val lx = cx + (labelDist * cosA).toFloat()
+                        val ly = cy + (labelDist * sinA).toFloat()
+
+                        val align = when {
+                            abs(cosA) < 0.22 -> Paint.Align.CENTER
+                            cosA > 0 -> Paint.Align.LEFT
+                            else -> Paint.Align.RIGHT
+                        }
+                        namePaint.textAlign = align
+                        pctPaint.textAlign = align
+
+                        val pct = (((curByCat[cat] ?: 0.0) / curTotal) * 100.0).roundToInt()
+                        val nameY = when {
+                            sinA < -0.65 -> ly - 6.dp.toPx()
+                            sinA > 0.65 -> ly + 10.dp.toPx()
+                            else -> ly
+                        }
+                        val shortCat = if (cat.length > 6) cat.take(6) + "…" else cat
+                        drawContext.canvas.nativeCanvas.drawText(shortCat, lx, nameY, namePaint)
+                        drawContext.canvas.nativeCanvas.drawText("$pct%", lx, nameY + lineGap, pctPaint)
+                    }
                 }
 
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    axes.forEach { cat ->
-                        val amt = curByCat[cat] ?: 0.0
-                        val pct = ((amt / curTotal) * 100.0).roundToInt()
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(cat)))
-                            Text(cat, style = MaterialTheme.typography.labelSmall, color = sp.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+            }
+
+            // Full-width category breakdown list (zero truncation on mobile)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                axes.forEach { cat ->
+                    val amt = curByCat[cat] ?: 0.0
+                    val share = (amt / curTotal).toFloat().coerceIn(0f, 1f)
+                    val pct = (share * 100.0).roundToInt()
+                    val catCol = categoryColor(cat)
+                    val prevPct = if (hasPrev) (((prevByCat[cat] ?: 0.0) / prevTotal) * 100.0).roundToInt() else null
+                    val deltaPct = prevPct?.let { pct - it }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(catCol))
                             Text(
-                                "$pct%  ${BillingEngine.formatSignedCompactExpense(amt, base, signedAmounts, hideAmounts)}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                text = cat,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = sp.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (deltaPct != null && deltaPct != 0) {
+                                Text(
+                                    text = if (deltaPct > 0) "+${deltaPct}%" else "${deltaPct}%",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = sp.label3,
+                                )
+                            }
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = sp.label2,
                             )
+                            Text(
+                                text = BillingEngine.formatSignedCompactExpense(amt, base, signedAmounts, hideAmounts),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = sp.label,
+                            )
                         }
+                        LinearProgressIndicator(
+                            progress = { share },
+                            color = catCol,
+                            trackColor = sp.card2,
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                        )
                     }
                 }
             }

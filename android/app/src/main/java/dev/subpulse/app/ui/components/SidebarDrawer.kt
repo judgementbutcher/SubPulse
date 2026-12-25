@@ -26,19 +26,13 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.CurrencyExchange
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,16 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.subpulse.app.data.model.FxTableDto
-import dev.subpulse.app.data.model.SubscriptionDto
-import dev.subpulse.app.data.model.SyncedSettingsDto
-import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.update.AppUpdateInfo
-import java.time.LocalDate
 
 enum class NavRoute(val label: String, val icon: ImageVector) {
     OVERVIEW("概览", Icons.Rounded.Dashboard),
@@ -75,55 +63,26 @@ enum class NavRoute(val label: String, val icon: ImageVector) {
 }
 
 /**
- * Fuller, Claude-inspired mobile collapsible Sidebar Drawer:
- * - Wide mobile proportion (~84% screen width) with generous editorial typography
- * - Large, comfortable thumb-sized navigation rows
- * - Rich "即将扣款" list (matching Claude's "最近使用") filling the middle space
- * - Compact 3-pill quick bar (Currency, Theme, Privacy Mask)
- * - Iconic Claude bottom dock: Circular Settings (left) + Search + Circular White Compose CTA (right)
+ * Clean, spacious mobile Sidebar Drawer:
+ * - Brand header + offline/pending sync pill + optional update banner
+ * - Comfortable thumb-sized navigation rows with customizable order & visibility
+ * - Bottom dock: Circular Settings (left) + Search + High-contrast Circular Compose CTA (right)
  */
 @Composable
 fun SubPulseSidebarContent(
     currentRoute: NavRoute,
-    subs: List<SubscriptionDto>,
-    settings: SyncedSettingsDto,
-    fx: FxTableDto,
     isPaired: Boolean,
     pendingOutboxCount: Int,
     availableUpdate: AppUpdateInfo?,
-    themeMode: String,
-    showOriginalCurrency: Boolean,
-    hideAmounts: Boolean,
     hiddenNavIds: Set<String> = emptySet(),
     navOrderIds: List<String> = emptyList(),
-    showSidebarUpcoming: Boolean = true,
-    upcomingDaysOverride: Int? = null,
     onSelectRoute: (NavRoute) -> Unit,
     onAddSubscription: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenDetail: (SubscriptionDto) -> Unit,
     onOpenUpdate: () -> Unit,
-    onToggleCurrencyMode: () -> Unit,
-    onCycleTheme: () -> Unit,
-    onToggleMask: () -> Unit,
     onCloseDrawer: () -> Unit,
 ) {
     val sp = LocalSubPulseColors.current
-    val today = BillingEngine.todayIn(settings.timezone)
-    val base = settings.baseCurrency
-    val mrr = BillingEngine.totalMonthly(subs, base, fx, today)
-    val horizonDays = (upcomingDaysOverride ?: settings.upcomingDays).coerceIn(7, 180)
-    val upcoming = if (showSidebarUpcoming) {
-        subs
-            .filter { BillingEngine.isActive(it, today) }
-            .mapNotNull { sub ->
-                val due = BillingEngine.nextDueDate(sub, today, subs) ?: return@mapNotNull null
-                val days = BillingEngine.daysUntil(due, today)
-                if (days <= horizonDays) Triple(sub, due, days) else null
-            }
-            .sortedBy { it.second }
-            .take(8)
-    } else emptyList()
 
     val defaultNavOrder = listOf(
         NavRoute.OVERVIEW,
@@ -155,7 +114,7 @@ fun SubPulseSidebarContent(
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
-            // Editorial Brand Header (matching Claude Screenshot 5)
+            // Editorial Brand Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -179,7 +138,7 @@ fun SubPulseSidebarContent(
 
             // Update Banner inside Sidebar when a newer GitHub release is detected
             if (availableUpdate != null) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -207,10 +166,16 @@ fun SubPulseSidebarContent(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
-            // Generous, fuller Navigation List (matching Claude & Web sidebar preferences)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Primary Navigation List filling the drawer cleanly without clutter
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 orderedNavRoutes.forEach { route ->
                     SidebarNavItem(
                         icon = route.icon,
@@ -224,165 +189,10 @@ fun SubPulseSidebarContent(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
             HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
-
-            // Scrollable Upcoming / Recent section filling middle space like Claude's "最近使用"
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = 14.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = if (upcoming.isNotEmpty()) "即将扣款" else "账本状态",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = sp.label3,
-                    )
-                    if (subs.isNotEmpty()) {
-                        Text(
-                            text = "月均 ${BillingEngine.formatCompactMoney(mrr, base, hideAmounts)}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = sp.label2,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                if (upcoming.isNotEmpty()) {
-                    upcoming.forEach { (sub, due, days) ->
-                        val urgent = days <= 3 || sub.planToDrop == true
-                        val price = BillingEngine.priceAt(sub, due)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onCloseDrawer()
-                                    onOpenDetail(sub)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SubAvatar(sub = sub, size = 26.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = sub.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = sp.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = BillingEngine.formatCompactMoney(price, sub.currency, hideAmounts),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = sp.label2,
-                                )
-                                Text(
-                                    text = BillingEngine.relativeDueLabel(days),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (urgent) sp.loss else sp.label3,
-                                    fontWeight = if (urgent) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                onSelectRoute(NavRoute.LIST)
-                                onCloseDrawer()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("查看全部订阅", style = MaterialTheme.typography.bodyMedium, color = sp.label2)
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = sp.label3, modifier = Modifier.size(18.dp))
-                    }
-                } else {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                onSelectRoute(if (isPaired) NavRoute.LIST else NavRoute.SETTINGS)
-                                onCloseDrawer()
-                            },
-                        shape = RoundedCornerShape(16.dp),
-                        color = sp.card,
-                        border = BorderStroke(0.6.dp, sp.border),
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = if (isPaired) "暂无近期扣款" else "扫码连接你的 SubPulse 账本",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = sp.label,
-                            )
-                            Text(
-                                text = if (isPaired) "点击右下角新建订阅或查看全部" else "前往设置扫码配对，实时同步所有订阅、钱包与提醒。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = sp.label2,
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // 3-Pill Quick Toggles (Currency / Theme / Privacy Mask)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                QuickDrawerPill(
-                    icon = Icons.Rounded.CurrencyExchange,
-                    label = if (showOriginalCurrency) "原币" else base,
-                    onClick = onToggleCurrencyMode,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickDrawerPill(
-                    icon = when (themeMode) {
-                        "light" -> Icons.Rounded.LightMode
-                        "dark" -> Icons.Rounded.DarkMode
-                        else -> Icons.Rounded.SettingsBrightness
-                    },
-                    label = when (themeMode) {
-                        "light" -> "亮色"
-                        "dark" -> "暗色"
-                        else -> "自动"
-                    },
-                    onClick = onCycleTheme,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickDrawerPill(
-                    icon = if (hideAmounts) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    label = if (hideAmounts) "打码" else "明文",
-                    onClick = onToggleMask,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
             Spacer(Modifier.height(14.dp))
 
-            // Claude-style Bottom Dock: Circular Settings (left), Search (middle), White Circular Compose (right)
+            // Bottom Dock: Circular Settings (left), Search (middle), High-contrast Compose (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -446,7 +256,7 @@ fun SubPulseSidebarContent(
                     }
                 }
 
-                // High-contrast circular Compose button (matching Claude bottom-right icon!)
+                // High-contrast circular Compose button
                 Surface(
                     modifier = Modifier
                         .size(50.dp)
@@ -504,39 +314,5 @@ private fun SidebarNavItem(
             color = if (active) sp.label else sp.label.copy(alpha = 0.85f),
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-@Composable
-private fun QuickDrawerPill(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val sp = LocalSubPulseColors.current
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = sp.card,
-        border = BorderStroke(0.6.dp, sp.border),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = sp.label2, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = sp.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }

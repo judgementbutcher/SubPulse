@@ -78,6 +78,11 @@ fun SubscriptionsScreen(
     fx: FxTableDto,
     hideAmounts: Boolean,
     showOriginalCurrency: Boolean,
+    gridMode: Boolean = false,
+    sortKey: String = SubSort.NEXT.name,
+    sortAscending: Boolean = true,
+    onChangeGridMode: (Boolean) -> Unit = {},
+    onChangeSort: (String, Boolean) -> Unit = { _, _ -> },
     onOpenDrawer: () -> Unit,
     onAddSubscription: () -> Unit,
     onOpenDetail: (SubscriptionDto) -> Unit,
@@ -90,9 +95,8 @@ fun SubscriptionsScreen(
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("all") }
     var categoryFilter by remember { mutableStateOf("all") }
-    var sort by remember { mutableStateOf(SubSort.NEXT) }
-    var ascending by remember { mutableStateOf(true) }
-    var gridMode by remember { mutableStateOf(false) }
+    val sort = remember(sortKey) { SubSort.entries.firstOrNull { it.name == sortKey } ?: SubSort.NEXT }
+    val ascending = sortAscending
     var showSortMenu by remember { mutableStateOf(false) }
 
     val mine = remember(subs) { subs.filter { it.proxy == null } }
@@ -161,10 +165,11 @@ fun SubscriptionsScreen(
                                         )
                                     },
                                     onClick = {
-                                        if (sort == option) ascending = !ascending
-                                        else {
-                                            sort = option
-                                            ascending = option == SubSort.NEXT || option == SubSort.NAME
+                                        if (sort == option) {
+                                            onChangeSort(option.name, !ascending)
+                                        } else {
+                                            val defaultAsc = option == SubSort.NEXT || option == SubSort.NAME
+                                            onChangeSort(option.name, defaultAsc)
                                         }
                                         showSortMenu = false
                                     },
@@ -172,7 +177,7 @@ fun SubscriptionsScreen(
                             }
                         }
                     }
-                    CircleActionButton(onClick = { gridMode = !gridMode }) {
+                    CircleActionButton(onClick = { onChangeGridMode(!gridMode) }) {
                         Icon(
                             if (gridMode) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
                             contentDescription = "切换视图",
@@ -304,7 +309,7 @@ fun SubscriptionsScreen(
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                item { Spacer(Modifier.height(16.dp)) }
+                item { Spacer(Modifier.height(80.dp)) }
             }
         } else {
             LazyColumn(

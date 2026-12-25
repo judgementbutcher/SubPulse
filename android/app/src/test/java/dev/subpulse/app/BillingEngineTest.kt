@@ -13,6 +13,7 @@ import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.data.sync.SubPulseRepository
 import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.ui.components.WalletBrandCatalog
+import dev.subpulse.app.ui.components.maskServerEndpoint
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -323,5 +324,20 @@ class BillingEngineTest {
         assertEquals("PayPal", BillingEngine.methodKindLabelZh("paypal"))
         assertEquals("加密卡", BillingEngine.methodKindLabelZh("crypto"))
         assertEquals("App Store 余额", BillingEngine.methodKindLabelZh("appstore"))
+    }
+
+    @Test
+    fun maskServerEndpointRedactsDomainCompletely() {
+        val maskedHttps = maskServerEndpoint("https://subpulse.example-private.dev")
+        assertTrue(maskedHttps.contains("HTTPS"))
+        assertTrue(!maskedHttps.contains("example-private", ignoreCase = true))
+        assertTrue(!maskedHttps.contains(".dev", ignoreCase = true))
+
+        val maskedHttp = maskServerEndpoint("http://192.168.1.50:8787")
+        assertTrue(maskedHttp.contains("HTTP"))
+        assertTrue(!maskedHttp.contains("192.168"))
+
+        assertEquals("未绑定服务器", maskServerEndpoint(null))
+        assertEquals("未绑定服务器", maskServerEndpoint("   "))
     }
 }

@@ -82,6 +82,7 @@ import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubIconLoader
 import dev.subpulse.app.ui.components.SubPulseLogoMark
 import dev.subpulse.app.ui.components.SubPulseTopBar
+import dev.subpulse.app.ui.components.maskServerEndpoint
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.update.AppUpdateInfo
 import java.time.Instant
@@ -243,7 +244,7 @@ fun SettingsScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (isPaired) "$serverUrl · $lastSyncLabel" else "未绑定服务器，扫码即可实时双向同步",
+                                    text = if (isPaired) "${maskServerEndpoint(serverUrl)} · $lastSyncLabel" else "未绑定服务器，扫码即可实时双向同步",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = sp.label2,
                                 )
@@ -507,6 +508,7 @@ fun SettingsScreen(
                         val enabled = pinned || route.name !in hiddenNavIds
                         GroupCell(
                             label = route.label,
+                            showDivider = idx < orderedRoutes.lastIndex,
                             leading = {
                                 Icon(Icons.Rounded.DragIndicator, contentDescription = null, tint = sp.label3, modifier = Modifier.size(18.dp))
                             },
@@ -550,19 +552,6 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    GroupCell(
-                        label = "即将扣款",
-                        trailing = {
-                            Switch(checked = sidebarUpcoming, onCheckedChange = onToggleSidebarUpcoming)
-                        },
-                    )
-                    GroupCell(
-                        label = "往后看",
-                        showDivider = false,
-                        trailing = {
-                            PickerPill(text = "$upcomingDays 天", onClick = { activePicker = "upcomingDays" })
-                        },
-                    )
                 }
             }
 
@@ -778,7 +767,7 @@ fun SettingsScreen(
                     )
                     GroupCell(
                         label = "金额打码（含桌面小组件）",
-                        subtitle = "侧边栏与桌面小组件均可一键切换",
+                        subtitle = "开启后应用内与桌面小组件金额均以星号隐藏",
                         showDivider = false,
                         trailing = { Switch(checked = widgetHideAmounts, onCheckedChange = onToggleWidgetHide) },
                     )

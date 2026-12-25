@@ -127,6 +127,7 @@ import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubPulseCard
 import dev.subpulse.app.ui.components.SubPulseLogoMark
 import dev.subpulse.app.ui.components.imageSampleSize
+import dev.subpulse.app.ui.components.maskServerEndpoint
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1075,7 +1076,7 @@ fun AssistantScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!serverUrl.isNullOrBlank()) {
                             Text("服务器", style = MaterialTheme.typography.labelSmall, color = sp.label3)
-                            Text(serverUrl, style = MaterialTheme.typography.bodySmall, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(maskServerEndpoint(serverUrl), style = MaterialTheme.typography.bodySmall, color = sp.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (isConfigured) {
                             Spacer(Modifier.height(2.dp))

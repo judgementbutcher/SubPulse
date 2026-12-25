@@ -82,6 +82,18 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean(KEY_ORIG_CURRENCY, false)
         set(value) = prefs.edit().putBoolean(KEY_ORIG_CURRENCY, value).apply()
 
+    var subsGridMode: Boolean
+        get() = prefs.getBoolean(KEY_SUBS_GRID_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_SUBS_GRID_MODE, value).apply()
+
+    var subsSortKey: String
+        get() = prefs.getString(KEY_SUBS_SORT_KEY, "NEXT") ?: "NEXT"
+        set(value) = prefs.edit().putString(KEY_SUBS_SORT_KEY, value).apply()
+
+    var subsSortAscending: Boolean
+        get() = prefs.getBoolean(KEY_SUBS_SORT_ASC, true)
+        set(value) = prefs.edit().putBoolean(KEY_SUBS_SORT_ASC, value).apply()
+
     /** Default landing route id ("OVERVIEW", "SUBSCRIPTIONS", "CALENDAR", "REPORT", "WALLET", "FAMILY", "ASSISTANT") */
     var startPage: String
         get() = prefs.getString(KEY_START_PAGE, "OVERVIEW") ?: "OVERVIEW"
@@ -172,6 +184,9 @@ class SecureStore(context: Context) {
         private const val KEY_WIDGET_HIDE_AMOUNTS = "widget_hide_amounts"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_ORIG_CURRENCY = "orig_currency"
+        private const val KEY_SUBS_GRID_MODE = "subs_grid_mode"
+        private const val KEY_SUBS_SORT_KEY = "subs_sort_key"
+        private const val KEY_SUBS_SORT_ASC = "subs_sort_asc"
         private const val KEY_START_PAGE = "start_page"
         private const val KEY_SIDEBAR_UPCOMING = "sidebar_upcoming"
         private const val KEY_UPCOMING_DAYS = "upcoming_days"

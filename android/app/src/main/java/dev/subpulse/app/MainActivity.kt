@@ -112,6 +112,9 @@ class MainActivity : FragmentActivity() {
 
             var themeMode by remember { mutableStateOf(app.secureStore.themeMode) }
             var showOriginalCurrency by remember { mutableStateOf(app.secureStore.showOriginalCurrency) }
+            var subsGridMode by remember { mutableStateOf(app.secureStore.subsGridMode) }
+            var subsSortKey by remember { mutableStateOf(app.secureStore.subsSortKey) }
+            var subsSortAsc by remember { mutableStateOf(app.secureStore.subsSortAscending) }
             var hideAmounts by remember { mutableStateOf(app.secureStore.widgetHideAmounts) }
             var biometricEnabled by remember { mutableStateOf(app.secureStore.biometricLockEnabled) }
             var startPage by remember { mutableStateOf(app.secureStore.startPage) }
@@ -369,19 +372,11 @@ class MainActivity : FragmentActivity() {
                             drawerContent = {
                                 SubPulseSidebarContent(
                                     currentRoute = currentRoute,
-                                    subs = subs,
-                                    settings = settings,
-                                    fx = fx,
                                     isPaired = isPaired,
                                     pendingOutboxCount = pendingCount,
                                     availableUpdate = availableUpdate,
-                                    themeMode = themeMode,
-                                    showOriginalCurrency = showOriginalCurrency,
-                                    hideAmounts = hideAmounts,
                                     hiddenNavIds = hiddenNavIds,
                                     navOrderIds = navOrderIds,
-                                    showSidebarUpcoming = sidebarUpcoming,
-                                    upcomingDaysOverride = upcomingDays,
                                     onSelectRoute = { currentRoute = it },
                                     onAddSubscription = {
                                         editingSub = null
@@ -389,26 +384,7 @@ class MainActivity : FragmentActivity() {
                                         showEditor = true
                                     },
                                     onOpenSearch = { showSearch = true },
-                                    onOpenDetail = { detailSubId = it.id },
                                     onOpenUpdate = { showUpdateDialog = true },
-                                    onToggleCurrencyMode = {
-                                        showOriginalCurrency = !showOriginalCurrency
-                                        app.secureStore.showOriginalCurrency = showOriginalCurrency
-                                    },
-                                    onCycleTheme = {
-                                        val next = when (themeMode) {
-                                            "system" -> "light"
-                                            "light" -> "dark"
-                                            else -> "system"
-                                        }
-                                        themeMode = next
-                                        app.secureStore.themeMode = next
-                                    },
-                                    onToggleMask = {
-                                        hideAmounts = !hideAmounts
-                                        app.secureStore.widgetHideAmounts = hideAmounts
-                                        scope.launch { WidgetUpdater.refreshAll(this@MainActivity) }
-                                    },
                                     onCloseDrawer = { scope.launch { drawerState.close() } },
                                 )
                             },
@@ -460,6 +436,19 @@ class MainActivity : FragmentActivity() {
                                             fx = fx,
                                             hideAmounts = hideAmounts,
                                             showOriginalCurrency = showOriginalCurrency,
+                                            gridMode = subsGridMode,
+                                            sortKey = subsSortKey,
+                                            sortAscending = subsSortAsc,
+                                            onChangeGridMode = { next ->
+                                                subsGridMode = next
+                                                app.secureStore.subsGridMode = next
+                                            },
+                                            onChangeSort = { key, asc ->
+                                                subsSortKey = key
+                                                subsSortAsc = asc
+                                                app.secureStore.subsSortKey = key
+                                                app.secureStore.subsSortAscending = asc
+                                            },
                                             onOpenDrawer = openDrawer,
                                             onAddSubscription = openNewSub,
                                             onOpenDetail = { detailSubId = it.id },

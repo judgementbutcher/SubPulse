@@ -77,6 +77,20 @@ val LocalServerUrl = compositionLocalOf<String?> { null }
 /** Current paired sync bearer token for authenticated favicon/img proxy & assistant API calls. */
 val LocalSyncToken = compositionLocalOf<String?> { null }
 
+/**
+ * Redacts the user's private server domain/URL for on-screen display while keeping
+ * transport security context (HTTPS/HTTP).
+ */
+fun maskServerEndpoint(url: String?): String {
+    val trimmed = url?.trim().orEmpty()
+    if (trimmed.isEmpty()) return "未绑定服务器"
+    return when {
+        trimmed.startsWith("https://", ignoreCase = true) -> "私有服务器（HTTPS · 已脱敏）"
+        trimmed.startsWith("http://", ignoreCase = true) -> "私有服务器（HTTP · 已脱敏）"
+        else -> "私有服务器（已脱敏）"
+    }
+}
+
 /** Exact vector render of app/public/icons/logo.svg */
 @Composable
 fun SubPulseLogoMark(
