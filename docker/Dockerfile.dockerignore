@@ -13,3 +13,7 @@ marketing
 docs
 .github
 *.md
+android
+*.jks
+*.keystore
+*.apk

@@ -157,10 +157,44 @@ test('W-5 破坏性工具只认 id 或完整名称；成员查找重名时报错
   assert.equal((await f.call('save_share_member', { subscription: 'c1', member: 'alex', note: 'x', dry_run: true })).isError, true);
 });
 
+test('restore rejects duplicate ids, malformed collections and invalid versions before replacing any data', async () => {
+  const f = fixture();
+  await upsert(f.env, 'subscriptions', 'keep', sub('keep', 'Original'));
+  const item = sub('dup', 'Duplicate');
+  const method = { id: 'card', name: 'Card', currency: 'USD', kind: 'credit' };
+  const person = { id: 'person', name: 'Person' };
+  for (const invalid of [
+    { subscriptions: [item, item] },
+    { methods: [method, method] },
+    { methods: [null] },
+    { people: [person, person] },
+    { people: [person, {}] },
+    { people: {} },
+    { settings: [] },
+    { fxDaily: [{ date: '2026-01-01', rates: { USD: 1 } }] },
+    { fx: { rates: { USD: -1 } } },
+    { version: 'bad' },
+    {
+      fxDaily: [
+        { date: '2026-01-01', rates: { USD: 1 }, source: 'fixture' },
+        { date: '2026-01-01', rates: { USD: 2 }, source: 'fixture' },
+      ],
+    },
+  ]) {
+    const response = await f.request('/api/backup', { method: 'POST', body: JSON.stringify({ subscriptions: [], ...invalid }) });
+    assert.equal(response.status, 400, JSON.stringify(invalid));
+    assert.deepEqual(
+      (await loadState(f.env, false)).subscriptions.map((s) => s.id),
+      ['keep'],
+    );
+  }
+});
+
 test('W-6 备份恢复在一个事务里：中途失败时原账本保持不变', async () => {
   const f = fixture();
   await putKv(f.env, 'settings', { ...DEFAULT_SETTINGS, displayName: 'Original ledger' });
   await upsert(f.env, 'subscriptions', 'keep', sub('keep', 'Fictional keep'));
+  f.db.exec("CREATE TRIGGER fail_restore BEFORE INSERT ON fx_daily BEGIN SELECT RAISE(ABORT, 'fixture'); END");
   const r = await f.request('/api/backup', {
     method: 'POST',
     body: JSON.stringify({
@@ -170,8 +204,7 @@ test('W-6 备份恢复在一个事务里：中途失败时原账本保持不变'
       methods: [],
       people: [],
       settings: { ...DEFAULT_SETTINGS, displayName: 'Replaced' },
-      // 缺 source：写入这一行会失败
-      fxDaily: [{ date: '2026-01-01', rates: { USD: 1 } }],
+      fxDaily: [{ date: '2026-01-01', rates: { USD: 1 }, source: 'fixture' }],
     }),
   });
   assert.equal(r.status, 500);

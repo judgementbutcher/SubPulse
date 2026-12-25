@@ -10,6 +10,7 @@ import { readImportFile } from '../import-file.ts';
 import { ImportSheet } from './ImportSheet.tsx';
 import { AutoBackupCell, UnlockSheet } from './AutoBackup.tsx';
 import { isEncryptedBackup, type EncryptedBackup } from '../../../shared/backup-crypto.ts';
+import { hasBackupShape } from '../../../shared/backup-shape.ts';
 import { avatarOf, REMIND_DAYS, REMIND_SCHEDULE_NODES, type AppState } from '../../../shared/types.ts';
 import { normalizeRemindSchedule, REMIND_SCHEDULE_PRESETS } from '../../../shared/reminders.ts';
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
@@ -241,7 +242,7 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
       const raw = JSON.parse(text) as unknown;
       if (isEncryptedBackup(raw)) return setLocked(raw);
       const j = raw as { subscriptions?: unknown[]; methods?: unknown[]; exportedAt?: string; version?: number };
-      if (!Array.isArray(j.subscriptions)) throw new Error();
+      if (!hasBackupShape(raw) || !Array.isArray(j.subscriptions)) throw new Error();
       setRestoring({
         raw: j,
         subs: j.subscriptions.length,
