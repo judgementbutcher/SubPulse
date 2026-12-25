@@ -21,4 +21,20 @@ class PairingParserTest {
         assertNull(PairingParser.parse("subpulse://connect?server=ftp://a.test&code=1234"))
         assertNull(PairingParser.parse("subpulse://connect?server=https://a.test"))
     }
+
+    @Test fun validatesManualAndScannedServerAddresses() {
+        assertEquals("https://example.org/proxy", PairingParser.serverBase(" HTTPS://Example.org:443/proxy/ "))
+        assertEquals("http://[::1]:8080", PairingParser.serverBase("http://[::1]:8080"))
+        for (bad in listOf("http:", "http:///foo", "https://user@host", "https://host?key=a", "https://host#fragment", "https://a b")) {
+            assertNull(PairingParser.serverBase(bad))
+            val encoded = java.net.URLEncoder.encode(bad, "UTF-8")
+            assertNull(PairingParser.parse("subpulse://connect?server=$encoded&code=123456"))
+        }
+    }
+
+    @Test fun legacyChatErrorsNeverDisplayNetworkDetails() {
+        val safe = dev.subpulse.app.ui.screens.safeAssistantError("请求失败 (HTTP 401) private.example")
+        assertEquals("助手请求失败，请检查服务配置", safe)
+        assertEquals("请求失败 (HTTP 401)", dev.subpulse.app.ui.screens.safeAssistantError("请求失败 (HTTP 401)"))
+    }
 }

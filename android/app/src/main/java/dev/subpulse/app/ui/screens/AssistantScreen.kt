@@ -487,8 +487,8 @@ fun AssistantScreen(
                     persistCurrentThread(threadId)
                     onAfterApply()
                 },
-                onFailure = { err ->
-                    updateProposal { it.copy(state = "error", error = err.message ?: "保存失败") }
+                onFailure = { _ ->
+                    updateProposal { it.copy(state = "error", error = "保存结果未知，请先同步账本核对") }
                 },
             )
         }
@@ -534,9 +534,9 @@ fun AssistantScreen(
                         }
                         apiHistory = apiHistory + """{"role":"user","content":"[note] The user confirmed ${p.tool} (${p.id})."}"""
                     },
-                    onFailure = { err ->
+                    onFailure = { _ ->
                         messages = messages.map { m ->
-                            if (m.id != msgId) m else m.copy(proposals = m.proposals.map { if (it.id == p.id) it.copy(state = "error", error = err.message) else it })
+                            if (m.id != msgId) m else m.copy(proposals = m.proposals.map { if (it.id == p.id) it.copy(state = "error", error = "保存结果未知，请先同步账本核对") else it })
                         }
                     },
                 )
@@ -1403,7 +1403,7 @@ private fun AssistantBubble(
                                 )
                                 Text(AssistantClient.toolLabelZh(t.name), style = MaterialTheme.typography.labelSmall, color = sp.label)
                                 if (!t.error.isNullOrBlank()) {
-                                    Text(t.error, style = MaterialTheme.typography.labelSmall, color = sp.loss, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("工具调用失败", style = MaterialTheme.typography.labelSmall, color = sp.loss, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1490,7 +1490,7 @@ private fun AssistantBubble(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = sp.loss, modifier = Modifier.size(18.dp))
-                    Text(msg.error, style = MaterialTheme.typography.bodySmall, color = sp.loss)
+                    Text(safeAssistantError(msg.error), style = MaterialTheme.typography.bodySmall, color = sp.loss)
                 }
             }
         }
@@ -1539,7 +1539,7 @@ private fun ProposalCard(
                 }
             }
             if (!proposal.error.isNullOrBlank()) {
-                Text(proposal.error, style = MaterialTheme.typography.labelSmall, color = sp.loss)
+                Text(if (proposal.state == "applied") "服务端已执行，请同步后核实结果" else "保存结果未知，请先同步账本核对", style = MaterialTheme.typography.labelSmall, color = sp.loss)
             }
             if (proposal.state == "pending" || proposal.state == "error") {
                 HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
@@ -1652,3 +1652,10 @@ private fun decodeDataUrlThumb(dataUrl: String): ImageBitmap? = runCatching {
         inSampleSize = sample
     })?.asImageBitmap()
 }.getOrNull()
+
+// Old chat history can contain raw network exceptions and server responses.
+internal fun safeAssistantError(message: String): String = when {
+    message in setOf("空响应流", "连接中断，回复未完成", "连接中断，请检查网络和服务器配置") -> message
+    Regex("""请求失败 \(HTTP [0-9]{3}\)""").matches(message) -> message
+    else -> "助手请求失败，请检查服务配置"
+}

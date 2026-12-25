@@ -1153,7 +1153,7 @@ private fun DailyHeatmapCard(
 ) {
     val sp = LocalSubPulseColors.current
     var viewMode by remember { mutableStateOf("flat") } // "flat" | "bars"
-    var selectedDay by remember { mutableStateOf<DayCash?>(null) }
+    var selectedDay by remember(days) { mutableStateOf<DayCash?>(null) }
 
     val maxAmt = remember(days) { (days.maxOfOrNull { it.total } ?: 1.0).coerceAtLeast(1.0) }
     val activeDayCount = remember(days) { days.count { it.total > 0.005 } }
@@ -1273,7 +1273,7 @@ private fun SankeyFlowCard(
 ) {
     val sp = LocalSubPulseColors.current
     var showPct by remember { mutableStateOf(false) }
-    var selectedMethodKey by remember { mutableStateOf<String?>(null) }
+    var selectedMethodKey by remember(pieces) { mutableStateOf<String?>(null) }
 
     val total = pieces.sumOf { it.amount }.coerceAtLeast(0.01)
 
@@ -1406,7 +1406,7 @@ private fun SankeyFlowCard(
                                     maxLines = 1,
                                 )
                                 Text(
-                                    text = if (showPct) "${((amt / total) * 100.0).roundToInt()}%" else BillingEngine.formatCompactMoney(amt, base, hideAmounts),
+                                    text = fmtVal(amt),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = sp.label3,
                                 )

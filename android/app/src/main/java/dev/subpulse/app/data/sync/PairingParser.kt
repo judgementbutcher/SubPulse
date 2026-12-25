@@ -1,5 +1,6 @@
 package dev.subpulse.app.data.sync
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -14,6 +15,17 @@ data class PairingPayload(
  * produced by Web Settings → Devices QR pairing.
  */
 object PairingParser {
+    fun serverBase(raw: String): String? {
+        val value = raw.trim()
+        if (!value.startsWith("https://", true) && !value.startsWith("http://", true)) return null
+        if (value.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
+        val authority = value.substringAfter("://").substringBefore('/')
+        if (authority.isEmpty() || '@' in authority) return null
+        val url = value.toHttpUrlOrNull() ?: return null
+        if (url.query != null || url.fragment != null) return null
+        return url.toString().trimEnd('/')
+    }
+
     fun parse(rawUri: String?): PairingPayload? {
         if (rawUri.isNullOrBlank()) return null
         val trimmed = rawUri.trim()
@@ -22,10 +34,9 @@ object PairingParser {
             if (!uri.scheme.equals("subpulse", ignoreCase = true)) return null
             if (!uri.host.equals("connect", ignoreCase = true)) return null
             val params = parseQuery(uri.rawQuery ?: return null)
-            val server = params["server"]?.trim()?.trimEnd('/') ?: return null
+            val server = params["server"]?.let(::serverBase) ?: return null
             val code = params["code"]?.trim() ?: return null
-            if (server.isEmpty() || code.isEmpty()) return null
-            if (!server.startsWith("http://") && !server.startsWith("https://")) return null
+            if (code.isEmpty()) return null
             PairingPayload(serverUrl = server, code = code)
         }.getOrNull()
     }

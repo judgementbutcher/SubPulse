@@ -24,13 +24,11 @@ class SecureStore(context: Context) {
         )
     }
 
-    var serverUrl: String?
+    val serverUrl: String?
         get() = prefs.getString(KEY_SERVER_URL, null)
-        set(value) = prefs.edit().putString(KEY_SERVER_URL, value?.trimEnd('/')).apply()
 
-    var syncToken: String?
+    val syncToken: String?
         get() = prefs.getString(KEY_SYNC_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_SYNC_TOKEN, value).apply()
 
     var installId: String
         get() = prefs.getString(KEY_INSTALL_ID, null) ?: ("and_" + UUID.randomUUID().toString().replace("-", "").take(16))
@@ -99,14 +97,6 @@ class SecureStore(context: Context) {
         get() = prefs.getString(KEY_START_PAGE, "OVERVIEW") ?: "OVERVIEW"
         set(value) = prefs.edit().putString(KEY_START_PAGE, value).apply()
 
-    var sidebarUpcoming: Boolean
-        get() = prefs.getBoolean(KEY_SIDEBAR_UPCOMING, true)
-        set(value) = prefs.edit().putBoolean(KEY_SIDEBAR_UPCOMING, value).apply()
-
-    var upcomingDays: Int
-        get() = prefs.getInt(KEY_UPCOMING_DAYS, 45)
-        set(value) = prefs.edit().putInt(KEY_UPCOMING_DAYS, value).apply()
-
     var hiddenNavIds: Set<String>
         get() = prefs.getString(KEY_HIDDEN_NAV, "").orEmpty()
             .split(",")
@@ -147,8 +137,21 @@ class SecureStore(context: Context) {
         return current
     }
 
-    fun clearSyncState() {
+    @Synchronized
+    fun bind(base: String, token: String) {
+        check(!isPaired)
+        require(token.isNotBlank() && token.all { it.code in 33..126 })
         prefs.edit()
+            .putString(KEY_SERVER_URL, base)
+            .putString(KEY_SYNC_TOKEN, token)
+            .resetSyncMetadata()
+            .apply()
+    }
+
+    fun clearSyncState() = prefs.edit().resetSyncMetadata().apply()
+
+    private fun SharedPreferences.Editor.resetSyncMetadata() =
+        this
             .remove(KEY_LEDGER_ID)
             .remove(KEY_DR_EPOCH)
             .remove(KEY_COOKIE_GEN)
@@ -156,17 +159,16 @@ class SecureStore(context: Context) {
             .remove(KEY_ACKED_MID)
             .putLong(KEY_NEXT_MID, 1L)
             .remove(KEY_LAST_SYNC_MS)
-            .apply()
-    }
 
+    @Synchronized
     fun disconnect() {
         prefs.edit()
             .remove(KEY_SERVER_URL)
             .remove(KEY_SYNC_TOKEN)
             .remove(KEY_ASSISTANT_CONFIGURED)
             .remove(KEY_ASSISTANT_MODEL)
+            .resetSyncMetadata()
             .apply()
-        clearSyncState()
     }
 
     companion object {
@@ -188,8 +190,6 @@ class SecureStore(context: Context) {
         private const val KEY_SUBS_SORT_KEY = "subs_sort_key"
         private const val KEY_SUBS_SORT_ASC = "subs_sort_asc"
         private const val KEY_START_PAGE = "start_page"
-        private const val KEY_SIDEBAR_UPCOMING = "sidebar_upcoming"
-        private const val KEY_UPCOMING_DAYS = "upcoming_days"
         private const val KEY_HIDDEN_NAV = "hidden_nav"
         private const val KEY_NAV_ORDER = "nav_order"
         private const val KEY_ASSISTANT_CONFIGURED = "assistant_configured"

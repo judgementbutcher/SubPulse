@@ -97,6 +97,26 @@ class ReviewRepositoryTest {
         dao.deleteKv("fx_history")
     }
 
+    @Test fun pairedServerCannotBeReplacedAndSyncErrorsHideResponseBody() = runBlocking {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(403).setBody("private.example SECRET"))
+        server.start()
+        try {
+            val base = server.url("/").toString().trimEnd('/')
+            repo.connectWithToken(base, "original")
+            assertTrue(repo.pair(base, "unused").isFailure)
+            assertTrue(runCatching { repo.connectWithToken("$base/other", "replacement") }.isFailure)
+            assertEquals("original", app.secureStore.syncToken)
+            assertEquals(base, app.secureStore.serverUrl)
+            val result = repo.syncNow() as dev.subpulse.app.data.sync.SyncResult.Error
+            assertFalse(result.message.contains("private.example"))
+            assertFalse(result.message.contains("SECRET"))
+            assertEquals(1, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun publicWalletLogoNeverRetriesWithCredentials() = runBlocking {
         val server = okhttp3.mockwebserver.MockWebServer()
         repeat(2) { server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(401)) }

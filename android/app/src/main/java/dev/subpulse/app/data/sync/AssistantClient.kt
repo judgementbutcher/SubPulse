@@ -196,7 +196,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
                 if (call.isCanceled()) trySend(AssistantStreamEvent.Done(emptyList(), aborted = true))
-                else trySend(AssistantStreamEvent.Error(error.message ?: "连接中断"))
+                else trySend(AssistantStreamEvent.Error("连接中断，请检查网络和服务器配置"))
                 close()
             }
 
@@ -204,11 +204,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                 try {
                     response.use { resp ->
                 if (!resp.isSuccessful) {
-                    val errText = resp.body?.string().orEmpty().take(240)
-                    val msg = runCatching {
-                        json.parseToJsonElement(errText).jsonObject["error"]?.jsonPrimitive?.contentOrNull
-                    }.getOrNull() ?: "请求失败 (HTTP ${resp.code})"
-                    publish(AssistantStreamEvent.Error(msg))
+                    publish(AssistantStreamEvent.Error("请求失败 (HTTP ${resp.code})"))
                     return
                 }
                 val body = resp.body ?: run {
@@ -242,7 +238,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                                     id = ev["id"]?.jsonPrimitive?.contentOrNull ?: UUID.randomUUID().toString(),
                                     name = ev["name"]?.jsonPrimitive?.contentOrNull ?: "",
                                     status = ev["status"]?.jsonPrimitive?.contentOrNull ?: "running",
-                                    error = ev["error"]?.jsonPrimitive?.contentOrNull,
+                                    error = ev["error"]?.jsonPrimitive?.contentOrNull?.let { "工具调用失败" },
                                 ),
                             )
                         }
@@ -260,7 +256,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                             completed = true
                             publish(
                                 AssistantStreamEvent.Error(
-                                    message = ev["message"]?.jsonPrimitive?.contentOrNull ?: "助手出错",
+                                    message = "助手请求失败，请检查服务配置",
                                     kind = ev["kind"]?.jsonPrimitive?.contentOrNull,
                                 ),
                             )
@@ -280,7 +276,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                     }
                 } catch (error: Exception) {
                     if (call.isCanceled()) trySend(AssistantStreamEvent.Done(emptyList(), aborted = true))
-                    else trySend(AssistantStreamEvent.Error(error.message ?: "连接中断"))
+                    else trySend(AssistantStreamEvent.Error("连接中断，请检查网络和服务器配置"))
                 } finally {
                     close()
                 }
@@ -314,12 +310,8 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                 .post(reqBody.toString().toRequestBody(jsonMedia))
                 .build()
             http.newCall(req).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    val err = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-                    error(err ?: "保存失败 (HTTP ${resp.code})")
-                }
-                text
+                if (!resp.isSuccessful) error("保存失败 (HTTP ${resp.code})")
+                resp.body?.string().orEmpty()
             }
         }
     }

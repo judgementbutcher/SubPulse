@@ -23,6 +23,27 @@ class ScannerActivityTest {
     @get:Rule(order = 0) val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun externalPairingRequiresConfirmationBeforeNetworkAccess() {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.start()
+        try {
+            val uri = android.net.Uri.parse("subpulse://connect").buildUpon()
+                .appendQueryParameter("server", server.url("/").toString())
+                .appendQueryParameter("code", "123456").build()
+            compose.runOnIdle {
+                compose.activity.startActivity(android.content.Intent(compose.activity, MainActivity::class.java).setData(uri))
+            }
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithText("确认配对服务器？").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("取消").performClick()
+            compose.waitForIdle()
+            assertEquals(0, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun pairingButtonOpensScannerAndBackReturnsToSettings() {
         compose.onNodeWithText("去连接服务器").performClick()
         compose.onNodeWithText("扫码配对").performClick()

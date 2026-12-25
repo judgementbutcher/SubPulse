@@ -78,11 +78,11 @@ fun SubscriptionsScreen(
     fx: FxTableDto,
     hideAmounts: Boolean,
     showOriginalCurrency: Boolean,
-    gridMode: Boolean = false,
-    sortKey: String = SubSort.NEXT.name,
-    sortAscending: Boolean = true,
-    onChangeGridMode: (Boolean) -> Unit = {},
-    onChangeSort: (String, Boolean) -> Unit = { _, _ -> },
+    gridMode: Boolean,
+    sortKey: String,
+    sortAscending: Boolean,
+    onChangeGridMode: (Boolean) -> Unit,
+    onChangeSort: (String, Boolean) -> Unit,
     onOpenDrawer: () -> Unit,
     onAddSubscription: () -> Unit,
     onOpenDetail: (SubscriptionDto) -> Unit,
@@ -104,7 +104,7 @@ fun SubscriptionsScreen(
         mine.groupBy { it.category }.entries.sortedByDescending { it.value.size }
     }
 
-    val filtered = remember(mine, query, statusFilter, categoryFilter, sort, ascending, base, fx) {
+    val filtered = remember(mine, methodMap, today, query, statusFilter, categoryFilter, sort, ascending, base, fx) {
         val list = mine.filter { sub ->
             val qOk = query.isBlank() || listOfNotNull(
                 sub.name, sub.category, sub.datacenter, sub.region, sub.notes,
@@ -138,7 +138,7 @@ fun SubscriptionsScreen(
         sorted.sortedBy { if (BillingEngine.isStopped(it)) 1 else 0 }
     }
 
-    val filteredMrr = remember(filtered, base, fx) { BillingEngine.totalMonthly(filtered, base, fx, today) }
+    val filteredMrr = remember(filtered, base, fx, today) { BillingEngine.totalMonthly(filtered, base, fx, today) }
 
     Box(
         modifier = Modifier

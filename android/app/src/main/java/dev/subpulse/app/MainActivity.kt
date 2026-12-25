@@ -31,7 +31,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import dev.subpulse.app.data.sync.PairingPayload
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,7 +100,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         val app = application as SubPulseApp
         appLock = AppLockState(locked = app.secureStore.biometricLockEnabled)
-        pendingDeepLink = intent?.dataString
+        if (savedInstanceState == null) pendingDeepLink = intent?.dataString
         pendingSubId = intent?.getStringExtra(ReminderScheduler.EXTRA_SUB_ID)
 
         setContent {
@@ -118,8 +120,6 @@ class MainActivity : FragmentActivity() {
             var hideAmounts by remember { mutableStateOf(app.secureStore.widgetHideAmounts) }
             var biometricEnabled by remember { mutableStateOf(app.secureStore.biometricLockEnabled) }
             var startPage by remember { mutableStateOf(app.secureStore.startPage) }
-            var sidebarUpcoming by remember { mutableStateOf(app.secureStore.sidebarUpcoming) }
-            var upcomingDays by remember { mutableIntStateOf(app.secureStore.upcomingDays) }
             var hiddenNavIds by remember { mutableStateOf(app.secureStore.hiddenNavIds) }
             var navOrderIds by remember { mutableStateOf(app.secureStore.navOrderIds) }
             var assistantConfigured by remember { mutableStateOf(app.secureStore.assistantConfigured) }
@@ -200,9 +200,17 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            var pairing by remember { mutableStateOf(false) }
+            var pendingPair by remember { mutableStateOf<PairingPayload?>(null) }
             val pairWithServerCode: (String, String) -> Unit = { server, code ->
                 scope.launch {
-                    val res = app.repository.pair(server, code)
+                    if (pairing || isPaired || appLock.locked) return@launch
+                    pairing = true
+                    val res = try {
+                        app.repository.pair(server, code)
+                    } finally {
+                        pairing = false
+                    }
                     if (res.isSuccess) {
                         isPaired = true
                         serverUrl = app.secureStore.serverUrl
@@ -211,7 +219,7 @@ class MainActivity : FragmentActivity() {
                         snackbar.showSnackbar("配对成功，正在同步账本…")
                         runSync()
                     } else {
-                        snackbar.showSnackbar(res.exceptionOrNull()?.message ?: "配对失败")
+                        snackbar.showSnackbar("配对失败，请检查服务器地址、网络和配对码")
                     }
                 }
             }
@@ -221,7 +229,11 @@ class MainActivity : FragmentActivity() {
                 if (payload == null) {
                     scope.launch { snackbar.showSnackbar("无效的配对二维码或链接") }
                 } else {
-                    pairWithServerCode(payload.serverUrl, payload.code)
+                    if (isPaired || pairing) {
+                        scope.launch { snackbar.showSnackbar("已有绑定或正在配对，未更换服务器") }
+                    } else if (pendingPair == null) {
+                        pendingPair = payload
+                    }
                 }
             }
 
@@ -315,7 +327,8 @@ class MainActivity : FragmentActivity() {
             }
 
             // Handle subpulse://connect?... deep link from Web browser
-            LaunchedEffect(pendingDeepLink) {
+            LaunchedEffect(pendingDeepLink, appLock.locked) {
+                if (appLock.locked) return@LaunchedEffect
                 pendingDeepLink?.let { uri ->
                     pendingDeepLink = null
                     handlePairingUri(uri)
@@ -360,6 +373,25 @@ class MainActivity : FragmentActivity() {
                             onDismiss = { showQr = false },
                         )
                     } else {
+                        pendingPair?.let { target ->
+                            AlertDialog(
+                                onDismissRequest = { pendingPair = null },
+                                title = { Text("确认配对服务器？") },
+                                text = {
+                                    Text("同步会更新本地账本，并上传待同步的修改。请核对服务器地址：\n" +
+                                        target.serverUrl + if (target.serverUrl.startsWith("http://")) "\nHTTP 连接未加密。" else "")
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        pendingPair = null
+                                        pairWithServerCode(target.serverUrl, target.code)
+                                    }) { Text("配对并同步") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { pendingPair = null }) { Text("取消") }
+                                },
+                            )
+                        }
                         BackHandler(enabled = drawerState.isOpen || currentRoute != NavRoute.OVERVIEW) {
                             when {
                                 drawerState.isOpen -> scope.launch { drawerState.close() }
@@ -556,8 +588,6 @@ class MainActivity : FragmentActivity() {
                                             themeMode = themeMode,
                                             showOriginalCurrency = showOriginalCurrency,
                                             startPage = startPage,
-                                            sidebarUpcoming = sidebarUpcoming,
-                                            upcomingDays = upcomingDays,
                                             hiddenNavIds = hiddenNavIds,
                                             navOrderIds = navOrderIds,
                                             biometricEnabled = biometricEnabled,
@@ -571,7 +601,8 @@ class MainActivity : FragmentActivity() {
                                                 if (hasCameraPerm) showQr = true else requestCameraPermission()
                                             },
                                             onPairWithCode = pairWithServerCode,
-                                            onManualConnect = { url, token ->
+                                            onManualConnect = connect@{ url, token ->
+                                                if (pairing || isPaired || appLock.locked) return@connect
                                                 app.repository.connectWithToken(url, token)
                                                 isPaired = true
                                                 serverUrl = app.secureStore.serverUrl
@@ -606,14 +637,6 @@ class MainActivity : FragmentActivity() {
                                             onChangeStartPage = { next ->
                                                 startPage = next
                                                 app.secureStore.startPage = next
-                                            },
-                                            onToggleSidebarUpcoming = { v ->
-                                                sidebarUpcoming = v
-                                                app.secureStore.sidebarUpcoming = v
-                                            },
-                                            onChangeUpcomingDays = { d ->
-                                                upcomingDays = d
-                                                app.secureStore.upcomingDays = d
                                             },
                                             onToggleHiddenNav = { id, hidden ->
                                                 val next = if (hidden) hiddenNavIds + id else hiddenNavIds - id

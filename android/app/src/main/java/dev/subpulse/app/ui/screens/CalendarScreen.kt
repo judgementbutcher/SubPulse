@@ -474,26 +474,29 @@ private fun AutoFitCalendarAmount(
     text: String,
     color: Color,
 ) {
-    var fontSizeSp by remember(text) { mutableStateOf(8.8f) }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp + 2f).sp,
-            letterSpacing = (-0.3).sp,
-            fontFeatureSettings = "tnum",
-        ),
-        color = color,
-        softWrap = false,
-        maxLines = 1,
-        overflow = TextOverflow.Clip,
-        onTextLayout = { result ->
-            if (result.hasVisualOverflow && fontSizeSp > 6.0f) {
-                fontSizeSp = (fontSizeSp - 0.5f).coerceAtLeast(6.0f)
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    )
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        var fontSizeSp by remember(text, constraints.maxWidth, density.density, density.fontScale) { mutableStateOf(8.8f) }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = fontSizeSp.sp,
+                lineHeight = (fontSizeSp + 2f).sp,
+                letterSpacing = (-0.3).sp,
+                fontFeatureSettings = "tnum",
+            ),
+            color = color,
+            softWrap = false,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if ((result.hasVisualOverflow || result.isLineEllipsized(0)) && fontSizeSp > 6.0f) {
+                    fontSizeSp = (fontSizeSp - 0.5f).coerceAtLeast(6.0f)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable

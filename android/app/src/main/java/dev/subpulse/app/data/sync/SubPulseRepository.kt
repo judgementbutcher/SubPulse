@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
@@ -44,6 +45,18 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+
+private class SyncHttpFailure(val status: Int) : java.io.IOException()
+
+private fun Throwable.syncFailure(action: String): SyncResult.Error {
+    val hint = when (this) {
+        is SyncHttpFailure -> if (status == 401 || status == 403) "认证失败，请检查设备授权" else "HTTP $status"
+        is javax.net.ssl.SSLException -> "请检查服务器证书"
+        is java.io.IOException -> "请检查网络和服务器地址"
+        else -> "请检查账本数据并重试"
+    }
+    return SyncResult.Error("$action 失败（$hint）")
+}
 
 sealed class SyncResult {
     data class Success(val updatedCount: Int, val rejectedCount: Int) : SyncResult()
@@ -141,21 +154,19 @@ class SubPulseRepository(
     suspend fun pair(serverUrl: String, code: String, deviceName: String = defaultDeviceName()): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val base = serverUrl.trim().trimEnd('/')
+                check(!secureStore.isPaired)
+                val base = requireNotNull(PairingParser.serverBase(serverUrl))
                 val reqBody = json.encodeToString(PairRedeemRequest(code = code.trim(), name = deviceName))
                 val req = Request.Builder()
                     .url("$base/api/sync/v1/pair/redeem")
                     .post(reqBody.toRequestBody(jsonMedia))
                     .build()
                 http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("配对失败")
                     val text = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful) {
-                        error("配对失败 (${resp.code}): $text")
-                    }
                     val parsed = json.decodeFromString<PairRedeemResponse>(text)
-                    secureStore.serverUrl = base
-                    secureStore.syncToken = parsed.token
-                    secureStore.clearSyncState()
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    secureStore.bind(base, parsed.token)
                 }
             }
         }
@@ -185,13 +196,11 @@ class SubPulseRepository(
 
     /** Connect manually with an explicit Sync Token issued in Web Settings. */
     fun connectWithToken(serverUrl: String, token: String) {
-        secureStore.serverUrl = serverUrl.trim().trimEnd('/')
-        secureStore.syncToken = token.trim()
-        secureStore.clearSyncState()
+        secureStore.bind(requireNotNull(PairingParser.serverBase(serverUrl)), token.trim())
     }
 
     suspend fun disconnect() {
-        secureStore.disconnect()
+        syncMutex.withLock { secureStore.disconnect() }
     }
 
     /**
@@ -923,7 +932,7 @@ class SubPulseRepository(
             val token = secureStore.syncToken ?: return@withLock SyncResult.Error("缺少同步令牌")
             if (secureStore.ledgerId == null) return@withLock SyncResult.Error("请先同步账本以完成注册")
             runCatching { SyncResult.Success(pullFx(base, token), 0) }
-                .getOrElse { SyncResult.Error(it.message ?: "汇率同步失败") }
+                .getOrElse { it.syncFailure("汇率同步") }
         }
     }
 
@@ -1067,7 +1076,7 @@ class SubPulseRepository(
             fetchHello()
             SyncResult.Success(updatedCount = updated, rejectedCount = rejected)
         }.getOrElse { err ->
-            SyncResult.Error(err.message ?: "同步失败")
+            err.syncFailure("同步")
         }
     }
 
@@ -1160,10 +1169,8 @@ class SubPulseRepository(
             .post(body)
             .build()
         http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw SyncHttpFailure(resp.code)
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                error("同步失败 HTTP ${resp.code}: $text")
-            }
             return json.decodeFromString(text)
         }
     }

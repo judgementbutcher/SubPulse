@@ -83,6 +83,8 @@ import dev.subpulse.app.ui.components.SubIconLoader
 import dev.subpulse.app.ui.components.SubPulseLogoMark
 import dev.subpulse.app.ui.components.SubPulseTopBar
 import dev.subpulse.app.ui.components.maskServerEndpoint
+import dev.subpulse.app.data.sync.PairingParser
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.update.AppUpdateInfo
 import java.time.Instant
@@ -142,8 +144,6 @@ fun SettingsScreen(
     themeMode: String,
     showOriginalCurrency: Boolean,
     startPage: String = "OVERVIEW",
-    sidebarUpcoming: Boolean = true,
-    upcomingDays: Int = 45,
     hiddenNavIds: Set<String> = emptySet(),
     navOrderIds: List<String> = emptyList(),
     biometricEnabled: Boolean,
@@ -160,8 +160,6 @@ fun SettingsScreen(
     onChangeTheme: (String) -> Unit,
     onToggleOriginalCurrency: (Boolean) -> Unit,
     onChangeStartPage: (String) -> Unit = {},
-    onToggleSidebarUpcoming: (Boolean) -> Unit = {},
-    onChangeUpcomingDays: (Int) -> Unit = {},
     onToggleHiddenNav: (String, Boolean) -> Unit = { _, _ -> },
     onUpdateNavOrder: (List<String>) -> Unit = {},
     onUpdateSettings: ((SyncedSettingsDto) -> SyncedSettingsDto) -> Unit,
@@ -173,10 +171,11 @@ fun SettingsScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
-    var connectMode by remember { mutableStateOf("none") } // "none" | "code" | "token"
-    var serverInput by remember { mutableStateOf(serverUrl.orEmpty()) }
-    var codeInput by remember { mutableStateOf("") }
-    var tokenInput by remember { mutableStateOf("") }
+    var connectMode by remember(isPaired) { mutableStateOf("none") } // "none" | "code" | "token"
+    var serverInput by remember(isPaired) { mutableStateOf("") }
+    var codeInput by remember(isPaired) { mutableStateOf("") }
+    var tokenInput by remember(isPaired) { mutableStateOf("") }
+    val validServer = PairingParser.serverBase(serverInput)
     var displayNameDraft by remember { mutableStateOf(settings.displayName) }
 
     LaunchedEffect(settings.displayName) {
@@ -314,6 +313,7 @@ fun SettingsScreen(
                                 if (connectMode == "code") {
                                     OutlinedTextField(
                                         value = codeInput,
+                                        visualTransformation = PasswordVisualTransformation(),
                                         onValueChange = { codeInput = it },
                                         label = { Text("一次性配对码") },
                                         placeholder = { Text("XXXX-XXXX-XXXX") },
@@ -322,13 +322,14 @@ fun SettingsScreen(
                                     )
                                     PrimaryPillButton(
                                         text = "配对并同步",
-                                        enabled = serverInput.startsWith("http") && codeInput.trim().length >= 6,
-                                        onClick = { onPairWithCode(serverInput, codeInput) },
+                                        enabled = validServer != null && codeInput.trim().length >= 6,
+                                        onClick = { validServer?.let { onPairWithCode(it, codeInput) } },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 } else {
                                     OutlinedTextField(
                                         value = tokenInput,
+                                        visualTransformation = PasswordVisualTransformation(),
                                         onValueChange = { tokenInput = it },
                                         label = { Text("同步令牌 (cal_sync_...)") },
                                         singleLine = true,
@@ -336,8 +337,8 @@ fun SettingsScreen(
                                     )
                                     PrimaryPillButton(
                                         text = "使用令牌连接",
-                                        enabled = serverInput.startsWith("http") && tokenInput.isNotBlank(),
-                                        onClick = { onManualConnect(serverInput, tokenInput) },
+                                        enabled = validServer != null && tokenInput.isNotBlank() && tokenInput.trim().all { it.code in 33..126 },
+                                        onClick = { validServer?.let { onManualConnect(it, tokenInput) } },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
@@ -840,13 +841,6 @@ fun SettingsScreen(
             options = listOf(PickerOption(1, "周一开始"), PickerOption(0, "周日开始")),
             selected = settings.weekStart,
             onSelect = { w -> onUpdateSettings { it.copy(weekStart = w) } },
-            onDismiss = { activePicker = null },
-        )
-        "upcomingDays" -> OptionPickerSheet(
-            title = "侧边栏「即将扣款」往后看",
-            options = listOf(7, 14, 30, 45, 60, 90).map { PickerOption(it, "$it 天") },
-            selected = upcomingDays,
-            onSelect = onChangeUpcomingDays,
             onDismiss = { activePicker = null },
         )
         "remindDays" -> OptionPickerSheet(
