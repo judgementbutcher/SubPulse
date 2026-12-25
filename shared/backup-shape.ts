@@ -1,3 +1,10 @@
+export const BACKUP_FORMAT = 'subpulse-backup';
+export const MAX_ACCEPTED_VERSION = 6;
+
+export function isKnownBackupFormat(format: unknown): boolean {
+  return format === undefined || format === BACKUP_FORMAT || format === 'calends-backup' || format === 'subscription-ledger-backup';
+}
+
 // Both the browser preview and the restore endpoint must reject ambiguous row counts.
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -23,6 +30,7 @@ export function hasBackupShape(value: unknown): boolean {
   if (!record(value)) return false;
   const named = (row: Record<string, unknown>) => typeof row.name === 'string' && !!row.name.trim();
   return (
+    (value.exportedAt === undefined || typeof value.exportedAt === 'string') &&
     (value.version === undefined || (typeof value.version === 'number' && Number.isSafeInteger(value.version) && value.version > 0)) &&
     uniqueRows(value.subscriptions, 'id', named) &&
     (value.methods === undefined || uniqueRows(value.methods, 'id', named)) &&

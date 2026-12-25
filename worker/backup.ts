@@ -1,5 +1,5 @@
 import { validatePeopleAvatars } from '../shared/avatar.ts';
-import { hasBackupShape } from '../shared/backup-shape.ts';
+import { BACKUP_FORMAT, hasBackupShape, isKnownBackupFormat, MAX_ACCEPTED_VERSION } from '../shared/backup-shape.ts';
 // 完整备份与恢复：导出的文件导入到一个全新的部署（CF Workers ↔ Docker）后，账本与原来完全一致。
 // 包含：订阅、支付方式、人的名册、全部设置（含通知渠道、日历订阅令牌、分类表）、当前汇率、历史汇率。
 // 不包含：登录会话、同步令牌（属于凭据，新部署应重新生成）、提醒发送记录。
@@ -10,11 +10,7 @@ import { t } from '../shared/i18n.ts';
 import { getFx, getPeople, getRev, getSettings, restoreLedger } from './store.ts';
 import { WriteConflict } from './write-guard.ts';
 
-const BACKUP_FORMAT = 'subpulse-backup';
-/** 改名前的备份格式名（兼容 calends / subscription-ledger 备份无缝导入） */
-const LEGACY_FORMATS = ['calends-backup', 'subscription-ledger-backup'];
 const BACKUP_VERSION = 4;
-const MAX_ACCEPTED_VERSION = 6;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -73,8 +69,7 @@ function restorableSettings(raw: unknown): Settings {
 export function parseBackup(raw: unknown): Backup {
   const b = raw as Partial<Backup>;
   if (!hasBackupShape(b) || !Array.isArray(b.subscriptions)) throw new Error(t('server.backup.notBackup'));
-  if (b.format && b.format !== BACKUP_FORMAT && !LEGACY_FORMATS.includes(b.format))
-    throw new Error(t('server.backup.unknownFormat', { format: String(b.format) }));
+  if (!isKnownBackupFormat(b.format)) throw new Error(t('server.backup.unknownFormat', { format: String(b.format) }));
   if ((b.version ?? 1) > MAX_ACCEPTED_VERSION) throw new Error(t('server.backup.newerVersion', { version: b.version }));
   const people = b.people ?? [];
   validatePeopleAvatars(people);

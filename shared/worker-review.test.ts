@@ -174,6 +174,9 @@ test('restore rejects duplicate ids, malformed collections and invalid versions 
     { fxDaily: [{ date: '2026-01-01', rates: { USD: 1 } }] },
     { fx: { rates: { USD: -1 } } },
     { version: 'bad' },
+    { version: 7 },
+    { exportedAt: {} },
+    { format: 'unrelated' },
     {
       fxDaily: [
         { date: '2026-01-01', rates: { USD: 1 }, source: 'fixture' },
