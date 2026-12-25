@@ -256,7 +256,7 @@ class AssistantClient(private val http: OkHttpClient = defaultHttp()) {
                             completed = true
                             publish(
                                 AssistantStreamEvent.Error(
-                                    message = "助手请求失败，请检查服务配置",
+                                    message = ev["message"]?.jsonPrimitive?.contentOrNull ?: "助手出错",
                                     kind = ev["kind"]?.jsonPrimitive?.contentOrNull,
                                 ),
                             )

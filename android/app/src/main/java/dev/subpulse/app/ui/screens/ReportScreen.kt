@@ -2,6 +2,8 @@ package dev.subpulse.app.ui.screens
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -1697,7 +1699,7 @@ private fun RadarProfileCard(
                     }
 
                     // Explicit outer vertex labels (category name + %)
-                    val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = labelArgb
                         textSize = 11.5.sp.toPx()
                         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -1707,7 +1709,7 @@ private fun RadarProfileCard(
                         textSize = 10.sp.toPx()
                     }
                     val labelDist = rMax + 14.dp.toPx()
-                    val lineGap = 13.dp.toPx()
+                    val lineGap = namePaint.descent() - pctPaint.ascent() + 2.dp.toPx()
 
                     axes.forEachIndexed { i, cat ->
                         val ang = -PI / 2.0 + 2.0 * PI * i / n
@@ -1730,9 +1732,19 @@ private fun RadarProfileCard(
                             sinA > 0.65 -> ly + 10.dp.toPx()
                             else -> ly
                         }
-                        val shortCat = if (cat.length > 6) cat.take(6) + "…" else cat
-                        drawContext.canvas.nativeCanvas.drawText(shortCat, lx, nameY, namePaint)
-                        drawContext.canvas.nativeCanvas.drawText("$pct%", lx, nameY + lineGap, pctPaint)
+                        val available = when (align) {
+                            Paint.Align.LEFT -> size.width - lx
+                            Paint.Align.RIGHT -> lx
+                            Paint.Align.CENTER -> 2f * minOf(lx, size.width - lx)
+                        }.coerceAtLeast(0f)
+                        val shortCat = TextUtils.ellipsize(cat, namePaint, available, TextUtils.TruncateAt.END).toString()
+                        val top = -namePaint.ascent()
+                        val bottom = size.height - lineGap - pctPaint.descent()
+                        val baseline = nameY.coerceIn(top, maxOf(top, bottom))
+                        drawContext.canvas.nativeCanvas.drawText(shortCat, lx, baseline, namePaint)
+                        if (pctPaint.measureText("$pct%") <= available) {
+                            drawContext.canvas.nativeCanvas.drawText("$pct%", lx, baseline + lineGap, pctPaint)
+                        }
                     }
                 }
 

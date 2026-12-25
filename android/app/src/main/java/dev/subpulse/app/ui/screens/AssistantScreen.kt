@@ -433,7 +433,7 @@ fun AssistantScreen(
                                     ),
                                 )
                             }
-                            is AssistantStreamEvent.Error -> m.copy(error = ev.message, streaming = false)
+                            is AssistantStreamEvent.Error -> m.copy(error = safeAssistantError(ev.message), streaming = false)
                             is AssistantStreamEvent.Done -> {
                                 if (ev.addedMessagesJson.isNotEmpty()) {
                                     newHistory = historyBefore + ev.addedMessagesJson
@@ -1657,5 +1657,6 @@ private fun decodeDataUrlThumb(dataUrl: String): ImageBitmap? = runCatching {
 internal fun safeAssistantError(message: String): String = when {
     message in setOf("空响应流", "连接中断，回复未完成", "连接中断，请检查网络和服务器配置") -> message
     Regex("""请求失败 \(HTTP [0-9]{3}\)""").matches(message) -> message
+    message == "provider unavailable" || message == "模型服务暂不可用" -> "模型服务暂不可用"
     else -> "助手请求失败，请检查服务配置"
 }

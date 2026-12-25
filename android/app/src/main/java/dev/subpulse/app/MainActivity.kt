@@ -478,8 +478,7 @@ class MainActivity : FragmentActivity() {
                                             onChangeSort = { key, asc ->
                                                 subsSortKey = key
                                                 subsSortAsc = asc
-                                                app.secureStore.subsSortKey = key
-                                                app.secureStore.subsSortAscending = asc
+                                                app.secureStore.setSubscriptionSort(key, asc)
                                             },
                                             onOpenDrawer = openDrawer,
                                             onAddSubscription = openNewSub,
@@ -603,7 +602,10 @@ class MainActivity : FragmentActivity() {
                                             onPairWithCode = pairWithServerCode,
                                             onManualConnect = connect@{ url, token ->
                                                 if (pairing || isPaired || appLock.locked) return@connect
-                                                app.repository.connectWithToken(url, token)
+                                                if (runCatching { app.repository.connectWithToken(url, token) }.isFailure) {
+                                                    scope.launch { snackbar.showSnackbar("连接失败，请检查当前绑定和令牌") }
+                                                    return@connect
+                                                }
                                                 isPaired = true
                                                 serverUrl = app.secureStore.serverUrl
                                                 syncToken = app.secureStore.syncToken

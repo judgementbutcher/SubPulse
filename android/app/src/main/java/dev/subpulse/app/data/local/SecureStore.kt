@@ -84,13 +84,18 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean(KEY_SUBS_GRID_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_SUBS_GRID_MODE, value).apply()
 
-    var subsSortKey: String
+    val subsSortKey: String
         get() = prefs.getString(KEY_SUBS_SORT_KEY, "NEXT") ?: "NEXT"
-        set(value) = prefs.edit().putString(KEY_SUBS_SORT_KEY, value).apply()
 
-    var subsSortAscending: Boolean
+    val subsSortAscending: Boolean
         get() = prefs.getBoolean(KEY_SUBS_SORT_ASC, true)
-        set(value) = prefs.edit().putBoolean(KEY_SUBS_SORT_ASC, value).apply()
+
+    fun setSubscriptionSort(key: String, ascending: Boolean) {
+        prefs.edit()
+            .putString(KEY_SUBS_SORT_KEY, key)
+            .putBoolean(KEY_SUBS_SORT_ASC, ascending)
+            .apply()
+    }
 
     /** Default landing route id ("OVERVIEW", "SUBSCRIPTIONS", "CALENDAR", "REPORT", "WALLET", "FAMILY", "ASSISTANT") */
     var startPage: String
