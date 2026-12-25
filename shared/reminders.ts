@@ -92,10 +92,7 @@ export function matchesRemindDay(
 }
 
 /** 供 ICS 生成 VALARM 使用的提前天数列表（旧单节点模式只产 1 个 VALARM，保持既有行为；多节点模式为每个节点各产 1 个 VALARM） */
-export function icsRemindDays(
-  sub: Pick<Subscription, 'remindDays' | 'remindSchedule'>,
-  settings: Pick<Settings, 'remindDays' | 'remindSchedule'>,
-): number[] {
+export function icsRemindDays(sub: Pick<Subscription, 'remindDays' | 'remindSchedule'>, settings: Pick<Settings, 'remindDays' | 'remindSchedule'>): number[] {
   const eff = effectiveRemindSchedule(sub, settings);
   if (eff.mode === 'off') return [];
   if (eff.mode === 'schedule') return eff.days;

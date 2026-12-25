@@ -235,10 +235,7 @@ test('命令面板：订阅、页面、新建', async () => {
   assert.deepEqual(base.slice(1), [...pages([...NAMES, 'Settings']), 'New subscription / N']);
   assert.deepEqual((await palette({ readonly: true })).slice(1), pages([...NAMES, 'Settings']));
   const custom = await palette({ settings: { hiddenNav: ['list'], navOrder: ['wallet'] } });
-  assert.deepEqual(
-    custom.slice(1, -1),
-    pages(['Wallet', 'Overview', 'Calendar', 'Reports', 'Shared plans', 'Assistant', 'Settings']),
-  );
+  assert.deepEqual(custom.slice(1, -1), pages(['Wallet', 'Overview', 'Calendar', 'Reports', 'Shared plans', 'Assistant', 'Settings']));
 });
 
 test('设置里的模块列表：全部核心模块按顺序、哪些能隐藏', async () => {

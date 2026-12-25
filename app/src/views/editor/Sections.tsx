@@ -232,21 +232,21 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                 </>
               )}
               <Cell label={t('editor.field.billing')}>
-              <Seg
-                small
-                value={f.billing ?? 'prepaid'}
-                onChange={(v) =>
-                  up({
-                    billing: v === 'postpaid' ? 'postpaid' : undefined,
-                    ...(v === 'postpaid' ? { renewal: undefined, nextDue: undefined } : {}),
-                  })
-                }
-                options={[
-                  ['prepaid', t('editor.billing.prepaid')],
-                  ['postpaid', t('editor.billing.postpaid')],
-                ]}
-              />
-            </Cell>
+                <Seg
+                  small
+                  value={f.billing ?? 'prepaid'}
+                  onChange={(v) =>
+                    up({
+                      billing: v === 'postpaid' ? 'postpaid' : undefined,
+                      ...(v === 'postpaid' ? { renewal: undefined, nextDue: undefined } : {}),
+                    })
+                  }
+                  options={[
+                    ['prepaid', t('editor.billing.prepaid')],
+                    ['postpaid', t('editor.billing.postpaid')],
+                  ]}
+                />
+              </Cell>
             </>
           )}
           {f.cycle.unit !== 'lifetime' && f.billing !== 'postpaid' && f.settlement !== 'separate' && (
@@ -370,11 +370,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
             />
           </Cell>
           <Cell label={t('editor.field.manageUrl')}>
-            <input
-              value={f.manageUrl ?? ''}
-              placeholder={t('editor.field.optional')}
-              onChange={(e) => up({ manageUrl: e.target.value || undefined })}
-            />
+            <input value={f.manageUrl ?? ''} placeholder={t('editor.field.optional')} onChange={(e) => up({ manageUrl: e.target.value || undefined })} />
           </Cell>
         </>
       )}
@@ -831,7 +827,7 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                       className={`chip-btn ${active ? 'on' : ''}`}
                       onClick={() => {
                         const base = f.remindSchedule ?? [];
-                        const next = active ? base.filter((x) => x !== day) : normalizeRemindSchedule([...base, day]) ?? [];
+                        const next = active ? base.filter((x) => x !== day) : (normalizeRemindSchedule([...base, day]) ?? []);
                         up({ remindSchedule: next, remindDays: undefined });
                       }}
                     >

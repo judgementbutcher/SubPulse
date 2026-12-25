@@ -96,9 +96,7 @@ export const MODULES: ModuleDef[] = [
 /** 设置不在可排序的模块里：固定在侧栏底部、手机「更多」内圈和命令面板末尾 */
 export const SETTINGS: Pick<ModuleDef, 'id' | 'routes'> = {
   id: 'settings',
-  routes: [
-    { match: 'settings', eager: true, render: (app) => (app.readonly ? null : <Settings state={app.state} today={app.today} modules={MODULES} />) },
-  ],
+  routes: [{ match: 'settings', eager: true, render: (app) => (app.readonly ? null : <Settings state={app.state} today={app.today} modules={MODULES} />) }],
 };
 
 export const ROUTES: RouteDef[] = [...MODULES.flatMap((m) => m.routes), ...SETTINGS.routes];

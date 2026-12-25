@@ -42,14 +42,14 @@ docker compose logs subpulse
 
 ### 关键环境变量
 
-| 变量 | 说明 | 默认值 |
-| :--- | :--- | :--- |
-| `PORT` | 监听端口 | `8787` |
-| `DATA_DIR` | SQLite 数据库挂载目录 | `/data` |
-| `SITE_URL` | 外部访问地址（用于提醒链接与 `.ics` 订阅） | 自动推断 |
-| `TZ` | 容器时区 | `UTC` |
-| `NODE_OPTIONS` | 内存上限控制 | `--max-old-space-size=192` |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | （可选）自托管邮件发送 | 未启用 |
+| 变量                                                  | 说明                                       | 默认值                     |
+| :---------------------------------------------------- | :----------------------------------------- | :------------------------- |
+| `PORT`                                                | 监听端口                                   | `8787`                     |
+| `DATA_DIR`                                            | SQLite 数据库挂载目录                      | `/data`                    |
+| `SITE_URL`                                            | 外部访问地址（用于提醒链接与 `.ics` 订阅） | 自动推断                   |
+| `TZ`                                                  | 容器时区                                   | `UTC`                      |
+| `NODE_OPTIONS`                                        | 内存上限控制                               | `--max-old-space-size=192` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | （可选）自托管邮件发送                     | 未启用                     |
 
 - 健康检查端点：`GET /healthz`（返回 HTTP `200`，不进入 Worker）。
 - 内存占用：默认限制 `mem_limit: 512m`，常驻约 100–150 MB。

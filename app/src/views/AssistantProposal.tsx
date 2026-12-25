@@ -475,13 +475,7 @@ export function Proposal(props: {
   const sub = part.preview.subscription;
   const { amount: subPrice, currency: subCcy } = previewSubPrice(sub);
   const name = String(
-    a.name ??
-      sub?.name ??
-      (a.set as { name?: string } | undefined)?.name ??
-      a.method ??
-      a.person ??
-      a.category ??
-      t(`mcp.tool.${part.tool}`),
+    a.name ?? sub?.name ?? (a.set as { name?: string } | undefined)?.name ?? a.method ?? a.person ?? a.category ?? t(`mcp.tool.${part.tool}`),
   );
   const sib = props.siblings.find((x) => x.tool === 'create_subscription' && x.args.id && x.args.id === sub?.id)?.args;
   const sibling = sib ? { icon: sib.icon ? String(sib.icon) : undefined, url: sib.url ? String(sib.url) : undefined } : undefined;

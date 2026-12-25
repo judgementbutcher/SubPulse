@@ -79,10 +79,7 @@ test('M4 E2E: QR pairing -> Android Sync v1 exact mutation payloads -> Web state
     };
 
     // 3. Android checks hello (authed)
-    const helloResp = await worker.fetch(
-      new Request(`${ORIGIN}/api/sync/v1/hello`, { headers: { authorization: `Bearer ${token}` } }),
-      cfEnv,
-    );
+    const helloResp = await worker.fetch(new Request(`${ORIGIN}/api/sync/v1/hello`, { headers: { authorization: `Bearer ${token}` } }), cfEnv);
     assert.equal(helloResp.status, 200);
     const hello = (await helloResp.json()) as Record<string, unknown>;
     assert.equal(hello.protocol, 1);

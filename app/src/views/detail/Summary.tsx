@@ -29,13 +29,7 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
   return (
     <Panel className="dt-about">
       {collect || contract ? (
-        <PeriodPair
-          sub={sub}
-          today={today}
-          collect={collect}
-          contract={contract}
-          contractClip={false}
-        />
+        <PeriodPair sub={sub} today={today} collect={collect} contract={contract} contractClip={false} />
       ) : (
         live && <PeriodBar sub={barSub} today={today} titleOverride={barTitle} />
       )}

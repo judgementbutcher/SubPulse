@@ -84,7 +84,21 @@ test('Wallos CSV HTML entities are decoded cleanly', () => {
 
 test('imported table records do not reconstruct payments before import, but retain explicit payments and future forecasts', () => {
   const source = readImportTables({
-    subscriptions: [{ id: 10, user_id: 1, name: 'ChatGPT', price: 20, currency_id: 1, cycle: 3, frequency: 1, start_date: '2020-01-01', next_payment: '2026-11-01', inactive: 0, auto_renew: 1 }],
+    subscriptions: [
+      {
+        id: 10,
+        user_id: 1,
+        name: 'ChatGPT',
+        price: 20,
+        currency_id: 1,
+        cycle: 3,
+        frequency: 1,
+        start_date: '2020-01-01',
+        next_payment: '2026-11-01',
+        inactive: 0,
+        auto_renew: 1,
+      },
+    ],
     currencies: [{ id: 1, code: 'USD' }],
   });
   const sub = prepareImport(source, [], today).subscriptions[0];

@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { transformSync } from 'oxc-transform-react';
 
 function driver() {
-  const source = readFileSync(new URL('../app/src/components/ConfirmButton.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^import[\s\S]*?;\n/gm, '');
+  const source = readFileSync(new URL('../app/src/components/ConfirmButton.tsx', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
+    .replace(/^import[\s\S]*?;\n/gm, '');
   const inputs = readFileSync(new URL('../app/src/components/inputs.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const submit = inputs.match(/export function useSubmit\(\)[\s\S]*?^}/m)[0];
   const result = transformSync('ConfirmButton.tsx', submit + '\n' + source, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });

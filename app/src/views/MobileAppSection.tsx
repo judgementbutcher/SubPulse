@@ -95,13 +95,7 @@ export function CalendsAppIcon({ size = 48 }: { size?: number }) {
         <rect width="512" height="512" rx="116" fill={`url(#sp-bg-${uid})`} />
         <rect width="512" height="256" rx="116" fill={`url(#sp-shine-${uid})`} />
         <circle cx="256" cy="256" r="154" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="20" />
-        <path
-          d="M112 268 H178 L214 176 L264 342 L308 230 L338 268 H400"
-          stroke="#FFFFFF"
-          strokeWidth="34"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        <path d="M112 268 H178 L214 176 L264 342 L308 230 L338 268 H400" stroke="#FFFFFF" strokeWidth="34" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx="400" cy="268" r="18" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="10" />
       </svg>
     </span>

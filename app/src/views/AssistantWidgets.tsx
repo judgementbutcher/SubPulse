@@ -127,15 +127,7 @@ export function ImageLightbox({ src, onClose }: { src: string; onClose: () => vo
 }
 
 /** 根据工具结果返回对应的高可读富组件；无结构化数据时返回 null */
-export function ToolResultWidget({
-  part,
-  state,
-  onOpenSub,
-}: {
-  part: ToolPart;
-  state: AppState;
-  onOpenSub: (id: string) => void;
-}) {
+export function ToolResultWidget({ part, state, onOpenSub }: { part: ToolPart; state: AppState; onOpenSub: (id: string) => void }) {
   if (part.status !== 'done' || !part.result || typeof part.result !== 'object') return null;
   const data = part.result as Record<string, unknown>;
   switch (part.name) {
@@ -318,15 +310,7 @@ function SubListResultWidget({ data, state, onOpenSub }: { data: Record<string, 
   );
 }
 
-function SubDetailResultWidget({
-  data,
-  state,
-  onOpenSub,
-}: {
-  data: Record<string, unknown>;
-  state: AppState;
-  onOpenSub: (id: string) => void;
-}) {
+function SubDetailResultWidget({ data, state, onOpenSub }: { data: Record<string, unknown>; state: AppState; onOpenSub: (id: string) => void }) {
   const [expandedPerks, setExpandedPerks] = useState(false);
   const s = (data.subscription ?? data) as SubResultRow | undefined;
   if (!s?.id || !s?.name) return null;

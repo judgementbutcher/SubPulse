@@ -6,7 +6,9 @@ import * as React from 'react';
 
 // Render the real component with deterministic hooks/API; exercise its actual input/button handlers.
 function harness({ catalog = true } = {}) {
-  const src = readFileSync(new URL('../app/src/views/editor/NameField.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '');
+  const src = readFileSync(new URL('../app/src/views/editor/NameField.tsx', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
+    .replace(/^import .*;\n/gm, '');
   const compiled = transformSync('NameField.tsx', src, { lang: 'tsx', jsx: { runtime: 'classic' }, reactCompiler: false });
   assert.equal(compiled.fatal, false);
   const states = [],

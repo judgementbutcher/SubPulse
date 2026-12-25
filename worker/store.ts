@@ -247,11 +247,7 @@ export const rotateGenerationStmt = (env: Env): D1PreparedStatement =>
 export async function replaceAll(env: Env, subs: Subscription[], methods: PaymentMethod[], mode: 'merge' | 'replace', expectedRev?: number): Promise<Revision> {
   const stmts: D1PreparedStatement[] = [];
   if (mode === 'replace') {
-    stmts.push(
-      env.DB.prepare('DELETE FROM subscriptions'),
-      env.DB.prepare('DELETE FROM methods'),
-      rotateGenerationStmt(env),
-    );
+    stmts.push(env.DB.prepare('DELETE FROM subscriptions'), env.DB.prepare('DELETE FROM methods'), rotateGenerationStmt(env));
   }
   for (const m of methods) stmts.push(upsertStmt(env, 'methods', m.id, m));
   for (const s of subs) stmts.push(upsertStmt(env, 'subscriptions', s.id, s));

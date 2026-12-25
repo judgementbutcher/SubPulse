@@ -100,7 +100,9 @@ class Image extends Element {
 }
 
 function harness(fail = false) {
-  const source = readFileSync(new URL('../app/src/snapshot.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '');
+  const source = readFileSync(new URL('../app/src/snapshot.ts', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
+    .replace(/^import .*;\n/gm, '');
   const compiled = transformSync('snapshot.ts', source, { lang: 'ts', reactCompiler: false });
   assert.equal(compiled.fatal, false);
   let captured;

@@ -717,15 +717,7 @@ export function Reasoning({ part, live }: { part: Extract<Part, { kind: 'reasoni
 }
 
 /** 工具调用：名称、状态，点开看参数与结果；只读工具完成时内嵌高可读富卡片 */
-export function ToolCard({
-  part,
-  state,
-  onOpen,
-}: {
-  part: Extract<Part, { kind: 'tool' }>;
-  state?: AppState;
-  onOpen?: (id: string) => void;
-}) {
+export function ToolCard({ part, state, onOpen }: { part: Extract<Part, { kind: 'tool' }>; state?: AppState; onOpen?: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   // 没有本地化名称的工具（t 原样返回键名）显示工具名本身，不显示 mcp.tool.xxx
   const key = `mcp.tool.${part.name}`;

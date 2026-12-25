@@ -1,12 +1,14 @@
 # SubPulse 开发路线图
 
 ## M0：Monorepo 基线初始化（已完成）
+
 - [x] 创建 `SubPulse` 独立目录与全新 Git 仓库（`main` 分支）
 - [x] 导入 `imetn/calends` `v1.104.0`（`20b3193`）干净基线代码，保留 MIT 版权归属
 - [x] 修复 Windows 构建/Wrangler 封装脚本问题（`scripts/i18n.mjs`、`scripts/wrangler.mjs`）
 - [x] 落盘需求规格书（`docs/REQUIREMENTS.md`）、路线图（`docs/ROADMAP.md`）与 `android/` 目录占位
 
 ## M1：瘦身裁剪与 SubPulse 品牌化（已完成）
+
 - [x] 移除首版不需要的模块：文件中心（含 `pdfjs-dist`、`react-pdf`、`sql.js`、R2）、公开分享页与画布编辑器、插件系统与 `packages/plugin-sdk`、代付（`behalf`）、外部 MCP/OAuth（`connect`）、CF 应用内自更新器、`systemd` 脚本
 - [x] 语言包精简为仅保留 `zh-CN` 与 `en`
 - [x] 重塑品牌标识：`package.json`、`wrangler.jsonc`、页面标题、PWA Manifest、默认图标与配置项切换为 `SubPulse`
@@ -14,6 +16,7 @@
 - [x] 验收：`npm run build`、`npm test`、Worker/前端打包体积对比明显下降
 
 ## M2：核心业务增强（Web + Worker / Docker，已完成）
+
 - [x] 周期模型升级：完善按天保号周期（每 N 天）与多年付（2/3/5/10 年）计算、展示与日历/报表适配
 - [x] 快捷录入体验：两阶段价格（首期优惠价 → 续费原价）+ `VPS / 域名 / 手机卡 / 常规订阅` 预设模板
 - [x] 资产轻属性：续费直达 URL、地区/机房/运营商、自动续费 / 计划到期放生标记及对应提醒文案
@@ -22,6 +25,7 @@
 - [x] 验证 CF Workers + D1 与 Docker + SQLite 的全量 JSON 备份互通与 Docker 应用内自更新链路
 
 ## M3：原生 Android 客户端（`android/`，已完成，CI 验证通过）
+
 - [x] 初始化 Gradle（Kotlin DSL）+ Jetpack Compose + Material 3 + Room + Glance 工程
 - [x] 实现扫码配对（`subpulse://connect?...`）与精简 Sync API 双向离线同步引擎
 - [x] 核心页面：概览、订阅列表、详情、钱包、日历/报表与快速记一笔（离线可用）
@@ -31,5 +35,6 @@
 - [x] 启用 R8/ProGuard 资源压缩与 JUnit 单元测试，GitHub Actions 构建通过：**Release APK 3.4 MB**（`app-release-unsigned.apk`）
 
 ## M4：双端联调与部署发布（已完成）
+
 - [x] Web（CF Workers）+ Docker 镜像 + Android Sync v1 协议全链路集成测试（见 `shared/m4-e2e.test.ts`）
 - [x] 编写最终自托管部署与 CF Workers ↔ Docker 迁移文档（`docs/DEPLOY.md`）与 GitHub Actions 构建/发布流（`ci.yml`、`android.yml`、`release.yml`）

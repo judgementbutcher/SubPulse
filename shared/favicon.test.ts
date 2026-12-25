@@ -42,9 +42,5 @@ test('extractManifestIcons resolves relative paths and orders by size/SVG', () =
     ],
   });
   const out = extractManifestIcons(manifest, 'https://example.test/app/manifest.json');
-  assert.deepEqual(out, [
-    'https://example.test/app/logo.svg',
-    'https://example.test/app/icon-512.png',
-    'https://example.test/app/icon-192.png',
-  ]);
+  assert.deepEqual(out, ['https://example.test/app/logo.svg', 'https://example.test/app/icon-512.png', 'https://example.test/app/icon-192.png']);
 });

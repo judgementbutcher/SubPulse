@@ -80,7 +80,13 @@ function mapPlayCategory(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.toUpperCase() : '';
   if (!s) return '';
   if (s.startsWith('GAME')) return 'Games';
-  return PLAY_CATEGORY_MAP[s] ?? s.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  return (
+    PLAY_CATEGORY_MAP[s] ??
+    s
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase())
+  );
 }
 
 function normalizePlayIcon(raw: unknown): string {
@@ -127,7 +133,10 @@ export function parsePlayAppDetail(html: string, pkg: string, country = 'us'): P
 
   if (!name) {
     const ogTitle = html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i)?.[1];
-    if (ogTitle) name = decodeHtmlEntity(ogTitle).replace(/\s*-\s*Apps on Google Play$/i, '').trim();
+    if (ogTitle)
+      name = decodeHtmlEntity(ogTitle)
+        .replace(/\s*-\s*Apps on Google Play$/i, '')
+        .trim();
   }
   if (!icon) {
     const ogImage = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1];

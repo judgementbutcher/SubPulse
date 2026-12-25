@@ -156,7 +156,23 @@ export const OP_VERSIONS: Record<string, [number, number]> = Object.fromEntries(
  * 其余（名称、分类、标签、公开页开关，以及支付方式的 logoWide、order）必须给具体值，null 先判 invalid
  */
 const NULLABLE = {
-  sub: ['icon', 'url', 'manageUrl', 'datacenter', 'planToDrop', 'methodId', 'region', 'remindDays', 'remindSchedule', 'account', 'notes', 'expires', 'trialEnd', 'chargeLeadDays', 'cancelLeadDays'],
+  sub: [
+    'icon',
+    'url',
+    'manageUrl',
+    'datacenter',
+    'planToDrop',
+    'methodId',
+    'region',
+    'remindDays',
+    'remindSchedule',
+    'account',
+    'notes',
+    'expires',
+    'trialEnd',
+    'chargeLeadDays',
+    'cancelLeadDays',
+  ],
   method: ['color', 'region', 'notes', 'lowRunwayDays', 'brand', 'logo', 'bank', 'network', 'phone', 'url', 'balanceExpires'],
 } as const;
 

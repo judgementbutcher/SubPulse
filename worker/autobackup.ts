@@ -139,9 +139,7 @@ function davTarget(b: Partial<DavTarget> | undefined, cur: DavTarget | undefined
 
 /** 备份落在哪里：换了这个就清掉内容指纹，下一次一定上传 */
 const placeOf = (c: AutoBackupConfig) =>
-  c.kind === 's3'
-    ? `s3 ${c.s3?.endpoint} ${c.s3?.bucket} ${c.s3?.prefix}`
-    : `webdav ${c.webdav?.url} ${c.webdav?.folder}`;
+  c.kind === 's3' ? `s3 ${c.s3?.endpoint} ${c.s3?.bucket} ${c.s3?.prefix}` : `webdav ${c.webdav?.url} ${c.webdav?.folder}`;
 
 /**
  * 保存配置。只校验、更新正在用的那种存储，另一种原样留着。key 由浏览器按口令派生，不传表示沿用。

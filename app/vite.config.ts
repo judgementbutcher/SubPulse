@@ -89,9 +89,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     allowedHosts: ['.ts.net'],
-    proxy: Object.fromEntries(
-      ['/api/', '/cal/'].map((path) => [assetPath(path), process.env.VITE_WORKER_ORIGIN || 'http://127.0.0.1:8787']),
-    ),
+    proxy: Object.fromEntries(['/api/', '/cal/'].map((path) => [assetPath(path), process.env.VITE_WORKER_ORIGIN || 'http://127.0.0.1:8787'])),
   },
   build: {
     outDir: DIST,

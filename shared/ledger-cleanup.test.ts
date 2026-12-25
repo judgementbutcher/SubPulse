@@ -270,13 +270,7 @@ test('PUT /api/settings 与 update_settings 同一套校验：只拦本次改动
   const saved = await f.rawSettings();
   assert.equal(saved.remindDays, 4);
   assert.equal(saved.defaultMethodId, undefined);
-  for (const patch of [
-    { baseCurrency: 'ZZZ' },
-    { collectCurrency: 'ZZZ' },
-    { timezone: 'Not/AZone' },
-    { language: 'xx' },
-    { defaultMethodId: 'nope' },
-  ]) {
+  for (const patch of [{ baseCurrency: 'ZZZ' }, { collectCurrency: 'ZZZ' }, { timezone: 'Not/AZone' }, { language: 'xx' }, { defaultMethodId: 'nope' }]) {
     assert.equal((await f.request('settings', 'PUT', { ...saved, ...patch })).status, 400, JSON.stringify(patch));
     assert.equal((await f.call('update_settings', { set: patch })).isError, true, JSON.stringify(patch));
   }

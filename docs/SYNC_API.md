@@ -7,11 +7,11 @@
 
 ## 1. Endpoints & Authentication
 
-| Method | Path | Auth | Purpose |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/sync/v1/hello` | Optional Bearer Sync Token | Protocol version (`1`), supported op versions (`ops`), server capabilities. When authenticated, also returns `ledgerId` and entity `counts`. |
-| `POST` | `/api/sync/v1/sync` | Required Bearer Sync Token (`Authorization: Bearer <token>`) | Device registration, atomic mutation push (exact-once by monotonic `mid`), and cursor-based incremental pull (`cookie` + `generation`). |
-| `GET` / `POST` / `DELETE` | `/api/sync/tokens[/:id]` | Web Session Cookie | Manage per-device sync tokens (stored hashed in `sync_tokens`). |
+| Method                    | Path                     | Auth                                                         | Purpose                                                                                                                                      |
+| :------------------------ | :----------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`                     | `/api/sync/v1/hello`     | Optional Bearer Sync Token                                   | Protocol version (`1`), supported op versions (`ops`), server capabilities. When authenticated, also returns `ledgerId` and entity `counts`. |
+| `POST`                    | `/api/sync/v1/sync`      | Required Bearer Sync Token (`Authorization: Bearer <token>`) | Device registration, atomic mutation push (exact-once by monotonic `mid`), and cursor-based incremental pull (`cookie` + `generation`).      |
+| `GET` / `POST` / `DELETE` | `/api/sync/tokens[/:id]` | Web Session Cookie                                           | Manage per-device sync tokens (stored hashed in `sync_tokens`).                                                                              |
 
 - Sync endpoints **only** accept dedicated Sync Tokens (not Web cookies or `DEV_BYPASS_AUTH`).
 - Both Cloudflare Workers (D1) and Docker (Node `node:sqlite`) expose the exact same routes and SQL schema.
@@ -20,13 +20,13 @@
 
 ## 2. Synchronized Entities & Key Space
 
-| Key Pattern | Value Type | Notes |
-| :--- | :--- | :--- |
-| `sub/<id>` | `Subscription` JSON (or `null` tombstone on delete) | Includes all M2 fields: `cycle` (`d90`/`d180`/`y3`/`y5`/`y10`/custom), `intro`, `datacenter`, `manageUrl`, `planToDrop`, `remindSchedule`, `renewal`, `nextDue`, `payments`, `phases`, etc. |
-| `method/<id>` | `PaymentMethod` JSON (or `null` tombstone) | Cards, wallets, balances, top-ups. |
-| `kv/settings` | Projected `Settings` JSON | Whitelisted synced settings only (see §3). Server-private fields (notification channel credentials, auth, prefs) remain local to the server. |
-| `kv/people` | `Person[]` JSON | Shared-plan member roster. |
-| `fx/<YYYY-MM-DD>` | `{ rates, source }` | Historical daily FX rates. |
+| Key Pattern       | Value Type                                          | Notes                                                                                                                                                                                       |
+| :---------------- | :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sub/<id>`        | `Subscription` JSON (or `null` tombstone on delete) | Includes all M2 fields: `cycle` (`d90`/`d180`/`y3`/`y5`/`y10`/custom), `intro`, `datacenter`, `manageUrl`, `planToDrop`, `remindSchedule`, `renewal`, `nextDue`, `payments`, `phases`, etc. |
+| `method/<id>`     | `PaymentMethod` JSON (or `null` tombstone)          | Cards, wallets, balances, top-ups.                                                                                                                                                          |
+| `kv/settings`     | Projected `Settings` JSON                           | Whitelisted synced settings only (see §3). Server-private fields (notification channel credentials, auth, prefs) remain local to the server.                                                |
+| `kv/people`       | `Person[]` JSON                                     | Shared-plan member roster.                                                                                                                                                                  |
+| `fx/<YYYY-MM-DD>` | `{ rates, source }`                                 | Historical daily FX rates.                                                                                                                                                                  |
 
 ---
 
@@ -41,6 +41,7 @@
 All operations use `@1` suffix (`protocol: 1`). Maximum `300` mutations per `POST /api/sync/v1/sync`.
 
 ### Generic Operations
+
 - `noop@1`: Connectivity / cursor heartbeat.
 - `patch@1`: Optimistic field-level patch with `{ from, to }` per field on `sub/<id>` or `method/<id>`.
   - `sub` patchable fields: `name`, `icon`, `url`, `manageUrl`, `category`, `tags`, `methodId`, `region`, `remindDays`, `remindSchedule`, `datacenter`, `planToDrop`, `account`, `notes`, `expires`, `trialEnd`, `chargeLeadDays`, `cancelLeadDays`.
@@ -52,6 +53,7 @@ All operations use `@1` suffix (`protocol: 1`). Maximum `300` mutations per `POS
 - `import_ledger@1`: Whole-ledger replacement from device copy (rotates `generation`).
 
 ### Domain Intents (`SYNC_INTENTS`)
+
 - Subscriptions: `create_subscription@1`, `update_subscription@1`, `change_price@1`, `change_plan@1`, `set_status@1`, `delete_subscription@1`
 - Payments & Transfers: `record_payment@1`, `delete_payment@1`, `record_transfer@1`
 - Meters: `set_meters@1`, `add_readings@1`
@@ -59,12 +61,13 @@ All operations use `@1` suffix (`protocol: 1`). Maximum `300` mutations per `POS
 - Methods, Categories & Settings: `update_payment_method@1`, `save_category@1`, `update_settings@1`
 
 ### M2 Subscription Field Mapping (`create_subscription@1` / `update_subscription@1`)
-| Document Field | Tool Arg / `set` Key | Type |
-| :--- | :--- | :--- |
-| `datacenter` | `datacenter` | `string` (empty clears) |
-| `manageUrl` | `manage_url` | `string` (empty clears) |
-| `planToDrop` | `plan_to_drop` | `boolean` (`false` clears) |
-| `remindSchedule` | `remind_schedule` | `number[] \| null` (`0..365`, max 8, descending; `[]` disables; `null` restores fallback) |
+
+| Document Field   | Tool Arg / `set` Key | Type                                                                                      |
+| :--------------- | :------------------- | :---------------------------------------------------------------------------------------- |
+| `datacenter`     | `datacenter`         | `string` (empty clears)                                                                   |
+| `manageUrl`      | `manage_url`         | `string` (empty clears)                                                                   |
+| `planToDrop`     | `plan_to_drop`       | `boolean` (`false` clears)                                                                |
+| `remindSchedule` | `remind_schedule`    | `number[] \| null` (`0..365`, max 8, descending; `[]` disables; `null` restores fallback) |
 
 ---
 

@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  extractPlayPackageIds,
-  googlePlaySearchUrl,
-  parsePlayAppDetail,
-  parsePlayCountry,
-  parsePlayPackageId,
-} from './googleplay-search.ts';
+import { extractPlayPackageIds, googlePlaySearchUrl, parsePlayAppDetail, parsePlayCountry, parsePlayPackageId } from './googleplay-search.ts';
 
 test('parsePlayPackageId & parsePlayCountry extract id and gl from Google Play URLs', () => {
   const url = 'https://play.google.com/store/apps/details?id=com.google.android.apps.bard&hl=zh_CN&gl=JP';
@@ -14,14 +8,8 @@ test('parsePlayPackageId & parsePlayCountry extract id and gl from Google Play U
   assert.equal(parsePlayCountry(url), 'jp');
   assert.equal(parsePlayPackageId('https://apps.apple.com/us/app/id123456'), undefined);
   assert.equal(parsePlayCountry('Gemini'), undefined);
-  assert.equal(
-    googlePlaySearchUrl('Gemini', 'us'),
-    'https://play.google.com/store/search?q=Gemini&c=apps&hl=en&gl=us',
-  );
-  assert.equal(
-    googlePlaySearchUrl(url, 'us'),
-    'https://play.google.com/store/apps/details?id=com.google.android.apps.bard&hl=en&gl=us',
-  );
+  assert.equal(googlePlaySearchUrl('Gemini', 'us'), 'https://play.google.com/store/search?q=Gemini&c=apps&hl=en&gl=us');
+  assert.equal(googlePlaySearchUrl(url, 'us'), 'https://play.google.com/store/apps/details?id=com.google.android.apps.bard&hl=en&gl=us');
 });
 
 test('extractPlayPackageIds deduplicates and respects limit', () => {

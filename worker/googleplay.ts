@@ -1,11 +1,5 @@
 // Google Play Store search: read-only helper for editor name/icon autocomplete.
-import {
-  extractPlayPackageIds,
-  googlePlaySearchUrl,
-  parsePlayAppDetail,
-  parsePlayPackageId,
-  type PlayStoreHit,
-} from '../shared/googleplay-search.ts';
+import { extractPlayPackageIds, googlePlaySearchUrl, parsePlayAppDetail, parsePlayPackageId, type PlayStoreHit } from '../shared/googleplay-search.ts';
 import { storeCountry } from '../shared/appstore-search.ts';
 import { edgeCache, HttpError } from './http.ts';
 

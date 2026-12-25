@@ -25,7 +25,9 @@ test('export rerender preserves a full-width grid card and releases its React ro
       return { gridColumn: '1 / -1' };
     },
   };
-  const sourceText = readFileSync(new URL('../app/src/snapshot-render.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, '');
+  const sourceText = readFileSync(new URL('../app/src/snapshot-render.tsx', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
+    .replace(/^import .*;\n/gm, '');
   const compiled = transformSync('snapshot-render.tsx', sourceText, { lang: 'tsx', reactCompiler: false });
   assert.equal(compiled.fatal, false);
   registered = new Function(...Object.keys(deps), compiled.code.replace(/export /g, '') + ';return {useSnapshotRender,renderSnapshotCharts}')(

@@ -16,9 +16,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   };
   const core = load('../worker/migrations/');
   const decl = (name, items) => `export const ${name}: Array<{ name: string; statements: string[] }> = ${JSON.stringify(items, null, 2)};\n`;
-  writeFileSync(
-    new URL('../worker/migrations.gen.ts', import.meta.url),
-    `// 由 scripts/migrations.mjs 生成，请勿手改\n${decl('MIGRATIONS', core)}`,
-  );
+  writeFileSync(new URL('../worker/migrations.gen.ts', import.meta.url), `// 由 scripts/migrations.mjs 生成，请勿手改\n${decl('MIGRATIONS', core)}`);
   console.log(`migrations: ${core.length}`);
 }

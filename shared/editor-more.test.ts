@@ -51,7 +51,14 @@ test('existing subscription expands for every filled More field, but not default
     {},
     { url: ' ', manageUrl: '\t', icon: '', notes: ' ' },
     { chargeLeadDays: 0, cancelLeadDays: 0, transfers: [] },
-    { account: 'fiction@example.test', region: 'US', methodId: 'fictional-card', intro: { price: 1, until: '2026-11-01' }, datacenter: 'Tokyo IIJ', planToDrop: true },
+    {
+      account: 'fiction@example.test',
+      region: 'US',
+      methodId: 'fictional-card',
+      intro: { price: 1, until: '2026-11-01' },
+      datacenter: 'Tokyo IIJ',
+      planToDrop: true,
+    },
   ])
     assert.equal(editorMoreOpen({ ...empty, ...extra }, false), false, JSON.stringify(extra));
 });

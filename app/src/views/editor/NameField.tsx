@@ -77,11 +77,7 @@ export function NameField({
   // 常用服务（本地目录）马上出；App Store 与 Google Play 结果随后补在下面
   const isStoreLink = /apps\.apple\.com\/|play\.google\.com\//i.test(value);
   const local = isStoreLink ? [] : searchCatalog(value);
-  const all: Array<{ c?: CatalogItem; h?: AppHit }> = [
-    ...local.map((c) => ({ c })),
-    ...hits.map((h) => ({ h })),
-    ...playHits.map((h) => ({ h })),
-  ];
+  const all: Array<{ c?: CatalogItem; h?: AppHit }> = [...local.map((c) => ({ c })), ...hits.map((h) => ({ h })), ...playHits.map((h) => ({ h }))];
   const search = (q: string) => {
     window.clearTimeout(timer.current);
     const term = q.trim();

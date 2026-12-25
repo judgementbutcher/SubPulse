@@ -85,11 +85,7 @@ export function isAssetLikeSub(s: Pick<Subscription, 'category' | 'datacenter' |
 }
 
 /** 将快速模板应用到新建表单草稿，保留用户已输入的名称、价格、币种与开始日期 */
-export function applySubTemplate(
-  current: Subscription,
-  id: SubTemplateId,
-  availableCategories: readonly string[],
-): Subscription {
+export function applySubTemplate(current: Subscription, id: SubTemplateId, availableCategories: readonly string[]): Subscription {
   const tpl = templateById(id);
   const category = resolveTemplateCategory(id, availableCategories, current.category);
   const next: Subscription = {

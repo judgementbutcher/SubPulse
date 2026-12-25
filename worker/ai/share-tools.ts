@@ -2,14 +2,7 @@ import { dueTotal } from '../../shared/fx-total.ts';
 import { cycleLabel, memberDues, memberCollection, collectionAnchor, memberBillMonths, memberPeriods, memberAboard, uid } from '../../shared/billing.ts';
 import { bundleView } from '../../shared/bundle.ts';
 import { setOpening } from '../../shared/receivables.ts';
-import {
-  deleteRecord,
-  openPeriods,
-  receivableOf,
-  recordReceipt,
-  recordWaiver,
-  type ReceivableTarget,
-} from '../../shared/receivable-edit.ts';
+import { deleteRecord, openPeriods, receivableOf, recordReceipt, recordWaiver, type ReceivableTarget } from '../../shared/receivable-edit.ts';
 import { personLink } from '../../shared/people.ts';
 import { MAX_BILL_MONTHS, validBillMonths, type Receipt, type ShareMember, type Subscription } from '../../shared/types.ts';
 import {
