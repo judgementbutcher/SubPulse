@@ -54,10 +54,10 @@ const probeDb = (db, interfere, times) => {
             stats.guarded++;
             if (barrier && barrier.left > 0) {
               const b = barrier;
-              await new Promise((r) => {
-                b.waiting.push(r);
-                if (--b.left === 0) b.waiting.splice(0).forEach((f) => f());
-              });
+              b.left--;
+              for (let i = 0; b.left > 0 && i < 2500; i++) {
+                await new Promise((r) => setTimeout(r, 2));
+              }
             }
             if (left > 0 && interfere) {
               left--;
@@ -80,7 +80,7 @@ export default {
   async fetch(req, env, ctx) {
     const u = new URL(req.url);
     if (u.pathname === '/__probe/barrier') {
-      barrier = { left: Number(u.searchParams.get('n')), waiting: [] };
+      barrier = { left: Number(u.searchParams.get('n')) };
       stats = { guarded: 0, conflicts: 0 };
       return out({ ok: true });
     }
