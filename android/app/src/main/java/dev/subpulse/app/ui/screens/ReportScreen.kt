@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +100,7 @@ import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubAvatar
 import dev.subpulse.app.ui.components.SubPulseCard
 import dev.subpulse.app.ui.components.SubPulseTopBar
+import dev.subpulse.app.ui.components.SegmentedControl
 import dev.subpulse.app.ui.theme.CategoryPalette
 import dev.subpulse.app.ui.theme.LocalSubPulseColors
 import dev.subpulse.app.ui.theme.categoryColor
@@ -139,7 +141,8 @@ fun ReportScreen(
         listOf("all") + ((curYear + 1) downTo firstYear).map { it.toString() }
     }
 
-    var scope by remember { mutableStateOf(curYear.toString()) } // "all" | "YYYY"
+    var scope by rememberSaveable { mutableStateOf(curYear.toString()) } // "all" | "YYYY"
+    var showReceipt by rememberSaveable { mutableStateOf(false) }
     var showScopePicker by remember { mutableStateOf(false) }
     var compTab by remember { mutableStateOf("category") } // "category" | "method" | "currency" | "cycle"
     var waterfallYm by remember(today) { mutableStateOf(YearMonth.from(today)) }
@@ -233,7 +236,11 @@ fun ReportScreen(
     ) {
         SubPulseTopBar(
             title = "报告",
-            subtitle = if (isAll) "全部历史账目分析" else "${selectedYear} 年度账目分析",
+            subtitle = when {
+                showReceipt -> "个人订阅账单"
+                isAll -> "全部历史账目分析"
+                else -> "${selectedYear} 年度账目分析"
+            },
             onOpenDrawer = onOpenDrawer,
             actions = {
                 if (!isAll) {
@@ -259,6 +266,14 @@ fun ReportScreen(
             },
         )
 
+        if (subs.isNotEmpty()) {
+            SegmentedControl(
+                options = listOf(false to "图表", true to "账单"),
+                selected = showReceipt,
+                onSelect = { showReceipt = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
         if (subs.isEmpty()) {
             Box(modifier = Modifier.padding(16.dp)) {
                 EmptyStateCard(
@@ -267,6 +282,8 @@ fun ReportScreen(
                     body = "添加或同步订阅后，这里将展示年度/全部趋势、「钱花在哪」、现金权责、每日热力、资金流向与账本体检。",
                 )
             }
+        } else if (showReceipt) {
+            ReceiptView(subs, settings, fx, fxHistory, today, scope, hideAmounts, onOpenDetail)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

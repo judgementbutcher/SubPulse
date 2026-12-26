@@ -75,6 +75,9 @@ import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
+import dev.subpulse.app.domain.BoardMetric
+import dev.subpulse.app.domain.BoardPeriod
+import dev.subpulse.app.ui.components.SpendDashboard
 import dev.subpulse.app.domain.ChargeEvent
 import dev.subpulse.app.domain.InsightItem
 import dev.subpulse.app.domain.LayoutEngines
@@ -117,6 +120,8 @@ fun OverviewScreen(
     onOpenDetail: (SubscriptionDto) -> Unit,
     onOpenWallet: () -> Unit,
     onOpenSettings: () -> Unit,
+    initialPeriod: BoardPeriod = BoardPeriod.MONTH,
+    initialMetric: BoardMetric? = null,
 ) {
     val sp = LocalSubPulseColors.current
     val today = remember(settings.timezone) { BillingEngine.todayIn(settings.timezone) }
@@ -195,19 +200,20 @@ fun OverviewScreen(
                         )
                     }
                 } else {
-                    // 1. Web-aligned Statement Hero Card + Packed Bubble Star Map
                     item {
-                        StatementHeroCard(
-                            stmt = stmt,
-                            activeCount = billingSubs.size,
-                            bubbles = bubbleEntries,
-                            base = base,
-                            signedAmounts = settings.signedAmounts,
-                            gainColor = settings.gainColor,
-                            hideAmounts = hideAmounts,
-                            ym = ym,
-                            onOpenDetail = onOpenDetail,
-                        )
+                        SpendDashboard(subs, settings, fx, fxHistory, today, hideAmounts, initialPeriod, initialMetric, onOpenDetail) {
+                            StatementHeroCard(
+                                stmt = stmt,
+                                activeCount = billingSubs.size,
+                                bubbles = bubbleEntries,
+                                base = base,
+                                signedAmounts = settings.signedAmounts,
+                                gainColor = settings.gainColor,
+                                hideAmounts = hideAmounts,
+                                ym = ym,
+                                onOpenDetail = onOpenDetail,
+                            )
+                        }
                     }
 
                     // 2. Web-aligned Interactive Scrollable Tick-Axis Timeline

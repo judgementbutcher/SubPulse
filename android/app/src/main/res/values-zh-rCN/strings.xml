@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">SubPulse</string>
+    <string name="widget_board_title">订阅看板</string>
+    <string name="widget_board_desc">按日、周、月查看支出与扣款进度，点按卡片展开明细。</string>
     <string name="widget_upcoming_title">近期续费</string>
     <string name="widget_upcoming_desc">展示近期到期的订阅、VPS、域名与保活手机卡倒计时</string>
     <string name="widget_summary_title">支出概览</string>

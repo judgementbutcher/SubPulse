@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">SubPulse</string>
+    <string name="widget_board_title">Subscription Dashboard</string>
+    <string name="widget_board_desc">Switch between daily, weekly and monthly spending and open the details.</string>
     <string name="widget_upcoming_title">Upcoming Renewals</string>
     <string name="widget_upcoming_desc">Countdown for upcoming subscriptions, VPS, domains, and keep-alive SIMs</string>
     <string name="widget_summary_title">Spend Summary</string>

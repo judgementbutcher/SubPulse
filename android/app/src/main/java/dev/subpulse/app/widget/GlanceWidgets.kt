@@ -2,6 +2,7 @@ package dev.subpulse.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +48,7 @@ object WidgetUpdater {
     suspend fun refreshAll(context: Context) {
         UpcomingRenewalsWidget().updateAll(context)
         SpendSummaryWidget().updateAll(context)
+        SpendBoardWidget().updateAll(context)
     }
 }
 
@@ -77,7 +79,6 @@ class SpendSummaryWidget : GlanceAppWidget() {
         val settings = app.repository.getSettings()
         val fx = app.repository.getFx()
         val fxHistory = app.repository.getFxHistory()
-        val masked = app.secureStore.widgetHideAmounts
         val today = BillingEngine.todayIn(settings.timezone)
         val ym = YearMonth.from(today)
         val base = settings.baseCurrency
@@ -89,6 +90,7 @@ class SpendSummaryWidget : GlanceAppWidget() {
             .take(4)
 
         provideContent {
+            val masked = app.secureStore.amountMaskFlow.collectAsState().value
             GlanceTheme {
                 StatementWidgetContent(
                     totalText = BillingEngine.formatSignedExpense(stmt.total, base, settings.signedAmounts, masked),
@@ -228,7 +230,6 @@ class UpcomingRenewalsWidget : GlanceAppWidget() {
         val subs = app.repository.getAllSubscriptions()
         val settings = app.repository.getSettings()
         val fx = app.repository.getFx()
-        val masked = app.secureStore.widgetHideAmounts
         val today = BillingEngine.todayIn(settings.timezone)
         val base = settings.baseCurrency
 
@@ -246,6 +247,7 @@ class UpcomingRenewalsWidget : GlanceAppWidget() {
         }.sortedBy { it.second }.take(2)
 
         provideContent {
+            val masked = app.secureStore.amountMaskFlow.collectAsState().value
             GlanceTheme {
                 TreemapWidgetContent(
                     catBlocks = catBlocks.map { it.key to it.value },

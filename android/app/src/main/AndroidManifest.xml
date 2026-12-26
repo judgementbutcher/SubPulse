@@ -82,6 +82,16 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".widget.SpendBoardReceiver"
+            android:exported="true"
+            android:label="@string/widget_board_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/board_widget_info" />
+        </receiver>
+
         <!-- Jetpack Glance Widget 1: Upcoming renewals countdown -->
         <receiver
             android:name=".widget.UpcomingRenewalsWidgetReceiver"

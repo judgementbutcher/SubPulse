@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Hardware-backed encrypted storage for server URL, Sync Token, pairing metadata,
@@ -63,9 +65,15 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
         set(value) = prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK, value).apply()
 
+    // A Glance session can outlive a widget update. Notify open sessions as well as the activity.
+    private val amountMask by lazy { MutableStateFlow(prefs.getBoolean(KEY_WIDGET_HIDE_AMOUNTS, false)) }
+    val amountMaskFlow: StateFlow<Boolean> get() = amountMask
     var widgetHideAmounts: Boolean
-        get() = prefs.getBoolean(KEY_WIDGET_HIDE_AMOUNTS, false)
-        set(value) = prefs.edit().putBoolean(KEY_WIDGET_HIDE_AMOUNTS, value).apply()
+        get() = amountMask.value
+        set(value) {
+            prefs.edit().putBoolean(KEY_WIDGET_HIDE_AMOUNTS, value).apply()
+            amountMask.value = value
+        }
 
     /** "system" | "light" | "dark" */
     var themeMode: String

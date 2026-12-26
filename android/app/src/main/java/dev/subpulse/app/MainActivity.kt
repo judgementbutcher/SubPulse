@@ -76,6 +76,9 @@ import dev.subpulse.app.ui.theme.SubPulseTheme
 import dev.subpulse.app.update.AppUpdateInfo
 import dev.subpulse.app.update.AppUpdater
 import dev.subpulse.app.widget.WidgetUpdater
+import dev.subpulse.app.domain.BoardPeriod
+import dev.subpulse.app.widget.BoardLink
+import androidx.compose.runtime.key
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,6 +88,7 @@ import java.time.YearMonth
 class MainActivity : FragmentActivity() {
     private var pendingDeepLink by mutableStateOf<String?>(null)
     private var pendingSubId by mutableStateOf<String?>(null)
+    private var pendingBoard by mutableStateOf<BoardLink?>(null)
     private var appLock by mutableStateOf(AppLockState())
     private var activityResumed = false
     private var externalUiInFlight = false
@@ -103,6 +107,7 @@ class MainActivity : FragmentActivity() {
         appLock = AppLockState(locked = app.secureStore.biometricLockEnabled)
         if (savedInstanceState == null) pendingDeepLink = intent?.dataString
         pendingSubId = intent?.getStringExtra(ReminderScheduler.EXTRA_SUB_ID)
+        if (savedInstanceState == null) pendingBoard = BoardLink.from(intent)
 
         setContent {
             val scope = rememberCoroutineScope()
@@ -118,7 +123,7 @@ class MainActivity : FragmentActivity() {
             var subsGridMode by remember { mutableStateOf(app.secureStore.subsGridMode) }
             var subsSortKey by remember { mutableStateOf(app.secureStore.subsSortKey) }
             var subsSortAsc by remember { mutableStateOf(app.secureStore.subsSortAscending) }
-            var hideAmounts by remember { mutableStateOf(app.secureStore.widgetHideAmounts) }
+            val hideAmounts by app.secureStore.amountMaskFlow.collectAsState()
             var biometricEnabled by remember { mutableStateOf(app.secureStore.biometricLockEnabled) }
             var startPage by remember { mutableStateOf(app.secureStore.startPage) }
             var hiddenNavIds by remember { mutableStateOf(app.secureStore.hiddenNavIds) }
@@ -141,6 +146,7 @@ class MainActivity : FragmentActivity() {
                 runCatching { NavRoute.valueOf(app.secureStore.startPage) }.getOrDefault(NavRoute.OVERVIEW)
             }
             var currentRoute by remember { mutableStateOf(initialNavRoute) }
+            var boardTarget by remember { mutableStateOf<BoardLink?>(null) }
             var calendarTargetMonth by remember { mutableStateOf<YearMonth?>(null) }
             var assistantPromptHandoff by remember { mutableStateOf<String?>(null) }
             var showEditor by remember { mutableStateOf(false) }
@@ -352,6 +358,14 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            LaunchedEffect(pendingBoard, appLock.locked) {
+                if (!appLock.locked && pendingBoard != null) {
+                    boardTarget = pendingBoard
+                    pendingBoard = null
+                    currentRoute = NavRoute.OVERVIEW
+                }
+            }
+
             // Handle tap on reminder notification -> open subscription detail
             LaunchedEffect(pendingSubId, subs) {
                 val target = pendingSubId
@@ -459,7 +473,9 @@ class MainActivity : FragmentActivity() {
                                         .padding(bottom = innerPadding.calculateBottomPadding()),
                                 ) {
                                     when (currentRoute) {
-                                        NavRoute.OVERVIEW -> OverviewScreen(
+                                        NavRoute.OVERVIEW -> key(boardTarget) { OverviewScreen(
+                                            initialPeriod = boardTarget?.period ?: BoardPeriod.MONTH,
+                                            initialMetric = boardTarget?.metric,
                                             subs = subs,
                                             methods = methods,
                                             settings = settings,
@@ -477,7 +493,7 @@ class MainActivity : FragmentActivity() {
                                             onOpenDetail = { detailSubId = it.id },
                                             onOpenWallet = { currentRoute = NavRoute.WALLET },
                                             onOpenSettings = { currentRoute = NavRoute.SETTINGS },
-                                        )
+                                        ) }
                                         NavRoute.LIST -> SubscriptionsScreen(
                                             subs = subs,
                                             methods = methods,
@@ -692,7 +708,6 @@ class MainActivity : FragmentActivity() {
                                                 app.secureStore.biometricLockEnabled = enabled
                                             },
                                             onToggleWidgetHide = { enabled ->
-                                                hideAmounts = enabled
                                                 app.secureStore.widgetHideAmounts = enabled
                                                 scope.launch { WidgetUpdater.refreshAll(this@MainActivity) }
                                             },
@@ -840,6 +855,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         intent.dataString?.let { pendingDeepLink = it }
         intent.getStringExtra(ReminderScheduler.EXTRA_SUB_ID)?.let { pendingSubId = it }
+        BoardLink.from(intent)?.let { pendingBoard = it }
     }
 
     override fun onStop() {

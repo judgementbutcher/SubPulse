@@ -8,7 +8,9 @@
 - **数据口径对齐**：通过 Kotlin 独立实现离线计费（按天保号与多年付、两段优惠价与多阶段 `phases[]`、手动/自动续费、先/后付费、主子套餐关联、合租占比、按扣款日历史汇率折算与时区计算）
 - **内置 AI 助手**：通过服务端 `/api/sync/v1/assistant/*` 流式对话（SSE），支持多会话切换、账单截图附件识别与交互式草稿确认/批量入账
 - **图标解析引擎**：服务端鉴权图标代理（`/api/sync/v1/favicon`、`/api/sync/v1/img`）→ 站点 HTML/manifest 发现 → 公共兜底；支持 AndroidSVG 栅格化、纯 Kotlin `.ico` 解码与本地磁盘缓存
-- **桌面小组件**：Jetpack Glance 1.1.1（近期续费倒计时 + 月/年支出概览，右上角一键金额打码）
+- **桌面小组件** 提供近期续费、支出概览和订阅看板。看板可切换今日、本周、本月，点击卡片进入概览明细。各个看板独立记住周期，打码设置与应用共享。
+- **概览看板** 按订阅全额展示支出、笔数、已扣款和待扣款。点开卡片可查看累计曲线，今日按笔、周月按天。打码后图表只显示笔数。右上角气泡按钮可切回月度订阅星图。
+- **报告 → 账单** 按日、月、年或全部历史展示个人净支出，包含合租分摊、退款、转让和转售。切换年份使用报告顶部的年份选择器，选择「全部」时只统计至账本当天。点击明细可查看订阅。
 - **离线存储与同步**：Room 2.6.1（SQLite）+ `sync_outbox` 单调递增离线写队列 + WorkManager 周期同步 + 扫码配对（Camera2 + ZXing Core，无 Play Services 依赖）+ `subpulse://connect?...` Deep Link
 - **本地精确提醒**：`AlarmManager` 多节点梯度提醒 + 开机/换时区自动恢复 + 通知栏「已续费 / 稍后提醒 / 去管理」快捷动作
 - **隐私与应用更新**：AndroidX Biometric（指纹/面容/设备锁）+ 切后台自动锁定 + `EncryptedSharedPreferences` 安全存储 Sync Token + GitHub Releases 应用内版本检查
@@ -31,7 +33,7 @@ android/
 │   ├── reminder/                        # AlarmManager 调度与通知栏快捷动作 Receiver
 │   ├── security/                        # BiometricPrompt 生物识别与应用锁状态管理
 │   ├── update/AppUpdater.kt             # GitHub Releases 版本检测与 APK 下载安装
-│   ├── widget/GlanceWidgets.kt          # 两个 Jetpack Glance 桌面小组件
+│   ├── widget/                          # 三个 Jetpack Glance 桌面小组件
 │   └── ui/
 │       ├── components/                  # 侧边栏、全局搜索、扫码框、图标加载器、更新弹窗与通用组件
 │       ├── screens/                     # 概览、订阅、日历、报告、AI 助手、钱包/合租、设置、新建/详情抽屉

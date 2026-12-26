@@ -1664,6 +1664,27 @@ object BillingEngine {
         return Triple(total, paid, pending)
     }
 
+    // Keep credits and zero-net subscriptions, which the spending treemap omits.
+    fun receipt(
+        subs: List<SubscriptionDto>,
+        from: LocalDate,
+        to: LocalDate,
+        baseCurrency: String,
+        fx: FxTableDto,
+        today: LocalDate,
+        fxHistory: FxHistoryMap = emptyMap(),
+    ): SpendReceipt {
+        val rows = netCashRows(subs, from, to, today, baseCurrency, fx, fxHistory)
+        val (total, paid, pending) = summarizeCash(rows, today)
+        val groups = rows.groupBy { it.sub.category.ifBlank { "未分类" } }.map { (name, group) ->
+            val items = group.groupBy { it.sub.id }.values.map { entries ->
+                ReceiptLine(entries.first().sub, entries.sumOf { it.amountBase }, entries.size)
+            }.sortedByDescending { it.amount }
+            ReceiptGroup(name, group.sumOf { it.amountBase }, items)
+        }.sortedByDescending { it.amount }
+        return SpendReceipt(from, to, total, paid, pending, rows.size, rows.distinctBy { it.sub.id }.size, groups)
+    }
+
     // ---------- Overview Statement (full charge basis matching Web Overview.tsx) ----------
 
     fun monthSpendSummary(
