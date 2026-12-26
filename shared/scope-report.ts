@@ -794,12 +794,17 @@ export function yearDays(state: AppState, today: string, year: number): DayCash[
 }
 
 /** All-time net cash on the yearOutlook basis (my share, refunds, transfers and resales, proxies excluded), through today. */
-export function allOutlook(state: AppState, today: string): AllOutlook {
+function paidHistory(state: AppState, today: string) {
   const full = resolveState(state);
   const scoped = { ...full, subscriptions: full.subscriptions.filter((s) => !s.proxy) };
   const first = earliestLedgerDay(scoped.subscriptions, today);
   const rows = cashRows(scoped, first, today, today, charges(scoped, first, today, today));
   const since = rows.reduce((m, r) => (r.date < m ? r.date : m), today);
+  return { rows, since };
+}
+
+export function allOutlook(state: AppState, today: string): AllOutlook {
+  const { rows, since } = paidHistory(state, today);
   const months: MonthCash[] = [];
   for (let m = since.slice(0, 7); m <= today.slice(0, 7); m = addMonths(`${m}-01`, 1).slice(0, 7)) {
     months.push(
@@ -827,11 +832,43 @@ export function allOutlook(state: AppState, today: string): AllOutlook {
   };
 }
 
-/** Composition pieces for a date range on the yearOutlook basis (proxies excluded; dates after today are forecast; unpaid bills stay in their bill month unless owed is false). */
-export function spendPiecesBetween(state: AppState, from: string, to: string, today: string, owed = true): SpendPiece[] {
+export type ReceiptPeriod = 'day' | 'month' | 'year' | 'all';
+
+/** Preserve credits and fully refunded subscriptions, which composition charts intentionally omit. */
+export function spendReceipt(state: AppState, today: string, period: ReceiptPeriod, date: string) {
+  const month = date.slice(0, 7);
+  const year = date.slice(0, 4);
+  const from = period === 'year' ? year + '-01-01' : period === 'month' ? month + '-01' : date;
+  const to = period === 'year' ? year + '-12-31' : period === 'month' ? monthEnd(month) : period === 'all' ? today : date;
+  const history = period === 'all' ? paidHistory(state, today) : null;
+  const rows = history?.rows ?? reportRows(state, from, to, today);
+  const items = cashBySub(rows);
+  const byCategory = new Map<string, typeof items>();
+  for (const item of items) {
+    const category = item.sub.category.trim();
+    const lines = byCategory.get(category) ?? [];
+    lines.push(item);
+    byCategory.set(category, lines);
+  }
+  const groups = [...byCategory]
+    .map(([category, lines]) => ({
+      category,
+      total: sumTotals(lines.map((line) => line.partial)),
+      lines,
+    }))
+    .sort((a, b) => b.total.value - a.total.value);
+  return { from: history?.since ?? from, to, count: rows.length, subscriptions: items.length, groups, ...cashSpan(rows, today).partial };
+}
+
+function reportRows(state: AppState, from: string, to: string, today: string, owed = true) {
   const full = resolveState(state);
   const scoped = { ...full, subscriptions: full.subscriptions.filter((s) => !s.proxy) };
-  return spendPieces(cashRows(scoped, from, to, today, charges(scoped, from, to, today, owed)));
+  return cashRows(scoped, from, to, today, charges(scoped, from, to, today, owed));
+}
+
+/** Composition pieces for a date range on the yearOutlook basis (proxies excluded; dates after today are forecast; unpaid bills stay in their bill month unless owed is false). */
+export function spendPiecesBetween(state: AppState, from: string, to: string, today: string, owed = true): SpendPiece[] {
+  return spendPieces(reportRows(state, from, to, today, owed));
 }
 
 function spendPieces(rows: CashRow[]): SpendPiece[] {
@@ -961,17 +998,22 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
 }
 
 /** Net cash per subscription, largest first; zero and net-refund rows dropped unless FX is missing. */
-function rankBySub(rows: CashRow[]): SpendRank[] {
-  const bySub = new Map<string, SpendRank>();
+function cashBySub(rows: CashRow[]) {
+  const bySub = new Map<string, SpendRank & { count: number }>();
   for (const r of rows) {
-    const e = bySub.get(r.sub.id) ?? { sub: r.sub, amount: 0, partial: emptyTotal() };
+    const e = bySub.get(r.sub.id) ?? { sub: r.sub, amount: 0, partial: emptyTotal(), count: 0 };
+    e.count++;
     e.amount += r.amount;
     e.partial = sumTotals([e.partial, rowTotal([r])]);
     bySub.set(r.sub.id, e);
   }
-  return [...bySub.values()]
+  return [...bySub.values()].sort((a, b) => b.partial.value - a.partial.value || a.sub.id.localeCompare(b.sub.id));
+}
+
+function rankBySub(rows: CashRow[]): SpendRank[] {
+  return cashBySub(rows)
     .filter((r) => r.amount > 0.005 || r.partial.incomplete)
-    .sort((a, b) => b.partial.value - a.partial.value || a.sub.id.localeCompare(b.sub.id));
+    .map(({ sub, amount, partial }) => ({ sub, amount, partial }));
 }
 
 export interface Tenure {

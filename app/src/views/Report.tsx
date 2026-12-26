@@ -57,6 +57,8 @@ import { go } from '../router.ts';
 import { DayHeat, type DayHeatMode } from '../components/DayHeat.tsx';
 import { usePref } from '../prefs.ts';
 import { isReportPick, resolvePick, stepPick } from './report-pick.ts';
+import { Eye, EyeOff } from '../components/ui-icons.tsx';
+import { ReportReceipt } from './ReportReceipt.tsx';
 
 const mLabel = (m: string) => (m.endsWith('-01') ? t('report.axis.year', { yy: m.slice(2, 4), year: m.slice(0, 4) }) : monthLabel(m, { year: false }));
 const perMonth = (amount: string) => t('report.perMonth', { amount });
@@ -72,7 +74,6 @@ export function Report({
   onOpen: (s: Subscription) => void;
   onReview: (year: string) => void;
 }) {
-  const base = state.settings.baseCurrency;
   const cur = Number(today.slice(0, 4));
   // 可选：全部，或账本第一年到明年（新的在前）
   // 代付不算自己的支出，起始年与累计口径一致地排除
@@ -96,6 +97,87 @@ export function Report({
     return () => document.removeEventListener('keydown', onKey);
   });
   const all = pick === 'all';
+  const year = all ? cur : Number(pick);
+  const future = !all && year > cur;
+  const [view, setView] = useState<'charts' | 'receipt'>('charts');
+  const [masked, setMasked] = useState(false);
+  const receipt = view === 'receipt';
+  const maskLabel = t(masked ? 'report.receipt.show' : 'report.receipt.hide');
+  const switcher = (
+    <Seg
+      value={view}
+      onChange={setView}
+      options={[
+        ['charts', t('report.receipt.charts')],
+        ['receipt', t('report.receipt.tab')],
+      ]}
+    />
+  );
+  const pageRef = useRef<HTMLDivElement>(null);
+  // 手机一行放不下长文案，只写「分享」
+  const narrow = useMedia('(max-width: 860px)');
+  const empty = state.subscriptions.length === 0;
+  return (
+    <>
+      <Toolbar title={t('report.title')} switcher={!empty && narrow && switcher}>
+        {/* 鼠标移到分享上才出现：复制整份报告为一张图（卡片上的复制只取那一张）；「分享年度回顾」是另做的个性化回顾 */}
+        {!empty && (
+          <>
+            {!narrow && switcher}
+            <span className={receipt ? 'report-share receipt-actions' : 'report-share'}>
+              <CopyImageButton render={() => snapshotCard(pageRef.current!)} />
+              <YearStep value={pick} options={options} onChange={setPick} />
+              {/* 回顾只回看今年及以前；全部是从第一笔到今天的累计回顾 */}
+              {receipt ? (
+                <IconButton aria-label={maskLabel} title={maskLabel} aria-pressed={masked} onClick={() => setMasked(!masked)}>
+                  {masked ? <EyeOff /> : <Eye />}
+                </IconButton>
+              ) : (
+                <button className="btn" disabled={future} onClick={() => onReview(pick)}>
+                  <Icon name="share" /> {narrow ? t('detail.action.share') : all ? t('report.shareAll') : t('report.shareReview', { year })}
+                </button>
+              )}
+            </span>
+          </>
+        )}
+      </Toolbar>
+      {/* 整页跟随所选年份；构成按所选年份实付；体检、充值描述的是现在，只在今年出现。
+          全部：累计花了多少、累计构成（分类／支付方式／币种／周期）、订阅能留多久、逐年现金、停用损失；按月、按年的变化明细不再出现 */}
+      {empty ? (
+        <div className="page fade-in">
+          <EmptyState kind="report" size="hero" title={t('overview.spending.empty')} />
+        </div>
+      ) : receipt ? (
+        <div className="page fade-in">
+          <ReportReceipt state={state} pick={pick} today={today} masked={masked} onMaskedChange={setMasked} onOpen={onOpen} captureRef={pageRef} />
+        </div>
+      ) : (
+        <div className="page fade-in stack" ref={pageRef}>
+          <ReportCharts state={state} today={today} pick={pick} first={first} onOpen={onOpen} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function ReportCharts({
+  state,
+  today,
+  pick,
+  first,
+  onOpen,
+}: {
+  state: AppState;
+  today: string;
+  pick: string;
+  first: number;
+  onOpen: (s: Subscription) => void;
+}) {
+  const base = state.settings.baseCurrency;
+  const cur = Number(today.slice(0, 4));
+  const all = pick === 'all';
+  const year = all ? cur : Number(pick);
+  const future = !all && year > cur;
   const pieces = useMemo(
     () => (all ? allOutlook(state, today).pieces : spendPiecesBetween(state, `${pick}-01-01`, `${pick}-12-31`, today)),
     [all, pick, state, today],
@@ -123,9 +205,7 @@ export function Report({
     () => (all ? spendPiecesBetween(state, addDays(addMonths(today, -12), 1), today, today, false) : pieces),
     [all, pieces, state, today],
   );
-  const year = all ? cur : Number(pick);
   const now = !all && year === cur;
-  const future = !all && year > cur;
   // 年份与全部共用同一组图：资金流向占满一行，结构对比与地区各占一半（任一张没内容时另一张占满，.g-2 > :only-child）
   const charts = (
     <>
@@ -140,73 +220,42 @@ export function Report({
       </div>
     </>
   );
-  const pageRef = useRef<HTMLDivElement>(null);
-  // 手机一行放不下长文案，只写「分享」
-  const narrow = useMedia('(max-width: 860px)');
-  const empty = state.subscriptions.length === 0;
-  return (
+  return all ? (
     <>
-      <Toolbar title={t('report.title')}>
-        {/* 鼠标移到分享上才出现：复制整份报告为一张图（卡片上的复制只取那一张）；「分享年度回顾」是另做的个性化回顾 */}
-        {!empty && (
-          <span className="report-share">
-            <CopyImageButton render={() => snapshotCard(pageRef.current!)} />
-            <YearStep value={pick} options={options} onChange={setPick} />
-            {/* 回顾只回看今年及以前；全部是从第一笔到今天的累计回顾 */}
-            <button className="btn" disabled={future} onClick={() => onReview(pick)}>
-              <Icon name="share" /> {narrow ? t('detail.action.share') : all ? t('report.shareAll') : t('report.shareReview', { year })}
-            </button>
-          </span>
-        )}
-      </Toolbar>
-      {/* 整页跟随所选年份；构成按所选年份实付；体检、充值描述的是现在，只在今年出现。
-          全部：累计花了多少、累计构成（分类／支付方式／币种／周期）、订阅能留多久、逐年现金、停用损失；按月、按年的变化明细不再出现 */}
-      {empty ? (
-        <div className="page fade-in">
-          <EmptyState kind="report" size="hero" title={t('overview.spending.empty')} />
+      <AllHero state={state} today={today} />
+      <AllCard state={state} today={today} first={first} onOpen={onOpen} />
+      <CashCard state={state} today={today} year={null} />
+      {charts}
+      <Composition state={state} today={today} onOpen={onOpen} pieces={pieces} />
+      <TenureCard state={state} today={today} onOpen={onOpen} />
+      <StopsCard state={state} today={today} year={null} onOpen={onOpen} />
+    </>
+  ) : (
+    <>
+      <Hero state={state} today={today} year={year} />
+      <YearCard state={state} today={today} year={year} onOpen={onOpen} />
+      <CashCard state={state} today={today} year={year} />
+      <DailyCard state={state} today={today} year={year} />
+      {charts}
+      <Composition state={state} today={today} onOpen={onOpen} pieces={pieces} />
+      {now ? (
+        <div className="grid g-2">
+          <Waterfall key={year} state={state} today={today} year={year} onOpen={onOpen} />
+          <Checkup state={state} today={today} onOpen={onOpen} />
         </div>
       ) : (
-        <div className="page fade-in stack" ref={pageRef}>
-          {all ? (
-            <>
-              <AllHero state={state} today={today} />
-              <AllCard state={state} today={today} first={first} onOpen={onOpen} />
-              <CashCard state={state} today={today} year={null} />
-              {charts}
-              <Composition state={state} today={today} onOpen={onOpen} pieces={pieces} />
-              <TenureCard state={state} today={today} onOpen={onOpen} />
-              <StopsCard state={state} today={today} year={null} onOpen={onOpen} />
-            </>
-          ) : (
-            <>
-              <Hero state={state} today={today} year={year} />
-              <YearCard state={state} today={today} year={year} onOpen={onOpen} />
-              <CashCard state={state} today={today} year={year} />
-              <DailyCard state={state} today={today} year={year} />
-              {charts}
-              <Composition state={state} today={today} onOpen={onOpen} pieces={pieces} />
-              {now ? (
-                <div className="grid g-2">
-                  <Waterfall key={year} state={state} today={today} year={year} onOpen={onOpen} />
-                  <Checkup state={state} today={today} onOpen={onOpen} />
-                </div>
-              ) : (
-                !future && (
-                  <div className="grid g-2 report-bottom">
-                    <Waterfall key={year} state={state} today={today} year={year} onOpen={onOpen} />
-                    <Changelog state={state} today={today} year={year} onOpen={onOpen} base={base} />
-                  </div>
-                )
-              )}
-              {!future && <StopsCard state={state} today={today} year={year} onOpen={onOpen} />}
-              {now && (
-                <div className="grid g-2 report-bottom">
-                  <TopUps state={state} today={today} />
-                  <Changelog state={state} today={today} year={year} onOpen={onOpen} base={base} />
-                </div>
-              )}
-            </>
-          )}
+        !future && (
+          <div className="grid g-2 report-bottom">
+            <Waterfall key={year} state={state} today={today} year={year} onOpen={onOpen} />
+            <Changelog state={state} today={today} year={year} onOpen={onOpen} base={base} />
+          </div>
+        )
+      )}
+      {!future && <StopsCard state={state} today={today} year={year} onOpen={onOpen} />}
+      {now && (
+        <div className="grid g-2 report-bottom">
+          <TopUps state={state} today={today} />
+          <Changelog state={state} today={today} year={year} onOpen={onOpen} base={base} />
         </div>
       )}
     </>

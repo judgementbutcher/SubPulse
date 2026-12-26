@@ -9,6 +9,7 @@ import {
   compactComposition,
   cumulativeTrend,
   regionSpend,
+  spendReceipt,
   spendPiecesBetween,
   subscriptionTenure,
   monthReport,
@@ -680,6 +681,55 @@ test('subscription tenure averages served days, flags quick stops and counts cur
     spendPiecesBetween(st, '2026-01-01', '2026-12-31', today).reduce((a, p) => a + p.amount, 0),
     yearOutlook(st, today).current.total,
   );
+});
+
+test('receipts keep refunded and credit rows, exclude proxies and separate upcoming renewals', () => {
+  const st = state([
+    sub('A', {
+      start: '2026-10-01',
+      payments: [
+        { date: '2026-10-01', amount: 10 },
+        { date: '2026-10-07', amount: -10, kind: 'refund' },
+      ],
+    }),
+    sub('Credit', { start: '2026-10-02', transfers: [{ kind: 'sell', date: '2026-10-12', amount: 30, currency: 'USD' }] }),
+    sub('Later', { start: '2026-10-31', category: '', price: 7 }),
+    sub('Proxy', { proxy: { forName: 'Other' } }),
+  ]);
+  const bill = spendReceipt(st, today, 'month', today);
+  assert.deepEqual([bill.from, bill.to, bill.subscriptions, bill.count], ['2026-10-01', '2026-10-31', 3, 5]);
+  assert.deepEqual([bill.total.value, bill.paid.value, bill.pending.value], [-13, -20, 7]);
+  assert.deepEqual(
+    bill.groups.map((g) => [g.category, g.total.value]),
+    [
+      ['', 7],
+      ['Tools', -20],
+    ],
+  );
+  assert.deepEqual(
+    bill.groups[1].lines.map((l) => [l.sub.id, l.count, l.partial.value]),
+    [
+      ['A', 2, 0],
+      ['Credit', 2, -20],
+    ],
+  );
+  assert.equal(spendReceipt(st, today, 'day', '2026-10-07').total.value, -10);
+  assert.equal(spendReceipt(st, today, 'day', today).count, 0);
+});
+
+test('year and history receipts agree with report totals for shared subscriptions and missing exchange rates', () => {
+  const st = state([owner(), sub('Foreign', { currency: 'ZZZ', start: '2026-10-01' }), sub('Future', { start: '2026-11-01' })]);
+  const year = spendReceipt(st, today, 'year', today);
+  const annual = yearOutlook(st, today).current;
+  for (const field of ['paid', 'pending', 'total'] as const) assert.deepEqual(year[field], annual.partial[field]);
+  assert.ok(year.total.incomplete);
+  assert.equal(year.total.unconverted.ZZZ, 30);
+  const history = spendReceipt(st, today, 'all', '2027-12-01');
+  assert.deepEqual(history.total, allOutlook(st, today).total);
+  assert.equal(history.to, today);
+  assert.equal(history.subscriptions, 2);
+  assert.equal(history.pending.value, 0);
+  assert.equal(spendReceipt(st, today, 'month', '2024-02-01').to, '2024-02-29');
 });
 
 test('refunds to another card fold into the main piece so every composition view nets the same', () => {

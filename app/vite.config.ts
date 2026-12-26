@@ -76,7 +76,7 @@ function localPublic(): Plugin {
 }
 
 /** 保证基础样式与同优先级视图样式按源码顺序合并在一个文件里 */
-const APP_STYLES = /\/app\/src\/(heroui|styles|views\/(detail|people-list|mobile-app-showcase)|components\/person-avatar)\.css$/;
+const APP_STYLES = /\/app\/src\/(heroui|styles|views\/(detail|people-list|mobile-app-showcase|report-receipt)|components\/person-avatar)\.css$/;
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
