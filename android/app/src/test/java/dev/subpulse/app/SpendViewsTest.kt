@@ -85,6 +85,21 @@ class SpendViewsTest {
         assertEquals("$19.30", receiptAmount(19.3, "USD", false, false))
     }
 
+    @Test fun historyIncludesPaymentsAndTransfersBeforeService() {
+        val early = sub.copy(
+            cycle = CycleDto(unit = "lifetime"),
+            payments = listOf(PaymentDto(date = "2023-12-30", amount = 10.0)),
+        )
+        assertEquals(LocalDate.of(2023, 12, 30), BillingEngine.earliestLedgerDate(listOf(early), today))
+        val ledger = listOf(early.copy(transfers = listOf(TransferDto("buy", "2023-12-29", 3.0, "USD"))))
+        val start = BillingEngine.earliestLedgerDate(ledger, today)
+        val bill = BillingEngine.receipt(ledger, start, today, "USD", fx, today, allHistory = true)
+        assertEquals(LocalDate.of(2023, 12, 29), bill.from)
+        assertEquals(2, bill.count)
+        assertEquals(13.0, bill.total, .001)
+        assertEquals(bill.total, BillingEngine.allOutlook(ledger, "USD", fx, today).total, .001)
+    }
+
     @Test fun receiptAllHistoryUsesEarliestCashRowAndSortsTiedCategoriesDeterministically() {
         val alpha = sub.copy(id = "a", category = " Alpha ", payments = listOf(PaymentDto(date = sub.start, amount = 10.0), PaymentDto(date = "2024-02-12", amount = -10.0, kind = "refund")))
         val zulu = sub.copy(id = "z", category = "Zulu", payments = listOf(PaymentDto(date = sub.start, amount = 10.0), PaymentDto(date = "2024-02-12", amount = -10.0, kind = "refund")))

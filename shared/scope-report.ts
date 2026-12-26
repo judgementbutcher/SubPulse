@@ -348,9 +348,16 @@ function selectionCash(state: AppState, today: string): CashAccrual[] {
   });
 }
 
-function earliestLedgerDay(subs: readonly Subscription[], today: string): string {
+/** Recorded payments and transfers can precede the first day of service. */
+export function earliestLedgerDay(subs: readonly Subscription[], today: string): string {
   return subs.reduce((m, s) => {
+    if (s.proxy) return m;
     let best = s.start < m ? s.start : m;
+    for (const phase of phaseSubs(s)) {
+      if (phase.start < best) best = phase.start;
+      for (const p of phase.payments ?? []) if (p.kind !== 'failed' && p.date < best) best = p.date;
+    }
+    for (const tr of s.transfers ?? []) if (tr.date < best) best = tr.date;
     const firstResale = resalesOf(s)[0]?.date;
     if (firstResale && firstResale < best) best = firstResale;
     return best;

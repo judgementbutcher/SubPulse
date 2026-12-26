@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,7 +106,7 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 @Composable
-fun OverviewScreen(
+internal fun OverviewScreen(
     subs: List<SubscriptionDto>,
     methods: List<PaymentMethodDto>,
     settings: SyncedSettingsDto,
@@ -133,12 +134,15 @@ fun OverviewScreen(
     var showDashboard by rememberSaveable { mutableStateOf(false) }
     val dashboardPeriod = rememberSaveable { mutableStateOf(BoardPeriod.MONTH) }
     val dashboardMetric = rememberSaveable { mutableStateOf<BoardMetric?>(null) }
+    val listState = rememberLazyListState()
 
     LaunchedEffect(boardTarget) {
         if (boardTarget != null) {
             showDashboard = true
             dashboardPeriod.value = boardTarget.period
             dashboardMetric.value = boardTarget.metric
+            // A widget tap can arrive while the existing overview is scrolled past the board.
+            listState.scrollToItem(0)
             onConsumeBoardTarget()
         }
     }
@@ -200,6 +204,7 @@ fun OverviewScreen(
             )
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

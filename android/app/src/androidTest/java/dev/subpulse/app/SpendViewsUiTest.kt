@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -61,15 +63,20 @@ class SpendViewsUiTest {
         compose.runOnUiThread {
             compose.activity.setContent {
                 SubPulseTheme {
-                    Column { ReceiptView(subs, settings, FxTableDto(), emptyMap(), today, "2024", masked.value, onOpenDetail = {}) }
+                    Column {
+                        ReceiptView(subs, settings, FxTableDto(), emptyMap(), today, "2024", masked.value,
+                            onToggleMask = { masked.value = !masked.value }, onOpenDetail = {})
+                    }
                 }
             }
         }
         compose.onNodeWithText("月度订阅账单").assertIsDisplayed()
         compose.onNodeWithText("每日").performClick()
         compose.onNodeWithText("每日订阅账单").assertIsDisplayed()
+        compose.onNodeWithTag("receipt-total").assertTextEquals("$19.25").performClick()
+        compose.onNodeWithTag("receipt-total").assertTextEquals("****").assertIsDisplayed()
+        compose.onNodeWithText("$19.25").assertDoesNotExist()
         compose.onNodeWithText("Test storage").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { masked.value = true }
         compose.onNodeWithText("$19.25").assertDoesNotExist()
         compose.onNodeWithContentDescription("上一期").performClick()
         compose.onNodeWithText("本期暂无账目").performScrollTo().assertIsDisplayed()

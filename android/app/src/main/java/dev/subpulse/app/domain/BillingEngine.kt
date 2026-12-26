@@ -2032,7 +2032,16 @@ object BillingEngine {
         var best = today
         for (s in subs) {
             if (s.proxy != null) continue
-            parseDate(s.start)?.let { if (it.isBefore(best)) best = it }
+            // An early purchase or transfer may be in a previous calendar year.
+            for (phase in phaseSubs(s)) {
+                parseDate(phase.start)?.let { if (it.isBefore(best)) best = it }
+                for (payment in phase.payments.orEmpty()) {
+                    if (payment.kind != "failed") parseDate(payment.date)?.let { if (it.isBefore(best)) best = it }
+                }
+            }
+            for (transfer in s.transfers.orEmpty()) {
+                parseDate(transfer.date)?.let { if (it.isBefore(best)) best = it }
+            }
             for (re in s.resales.orEmpty()) {
                 parseDate(re.date)?.let { if (it.isBefore(best)) best = it }
             }

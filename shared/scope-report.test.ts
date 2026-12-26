@@ -739,6 +739,24 @@ test('receipts keep refunded and credit rows, exclude proxies and separate upcom
   );
 });
 
+test('history includes transfers and recorded payments before the first service day', () => {
+  const st = state([
+    sub('Early', {
+      start: '2026-01-01',
+      cycle: { unit: 'lifetime', every: 1 },
+      payments: [{ date: '2025-12-30', amount: 10 }],
+      transfers: [{ kind: 'buy', date: '2025-12-29', amount: 3, currency: 'USD' }],
+    }),
+  ]);
+  const bill = spendReceipt(st, today, 'all', today);
+  assert.equal(bill.from, '2025-12-29');
+  assert.equal(bill.count, 2);
+  assert.equal(bill.total.value, 13);
+  assert.equal(allOutlook(st, today).total.value, 13);
+  delete st.subscriptions[0].transfers;
+  assert.equal(spendReceipt(st, today, 'all', today).from, '2025-12-30');
+});
+
 test('year and history receipts agree with report totals for shared subscriptions and missing exchange rates', () => {
   const st = state([owner(), sub('Foreign', { currency: 'ZZZ', start: '2026-10-01' }), sub('Future', { start: '2026-11-01' })]);
   const year = spendReceipt(st, today, 'year', today);

@@ -35,11 +35,12 @@ import { regionLabel, subRegion } from '../region.ts';
 import { Globe, useGlobeFocus } from '../components/Globe.tsx';
 import { Icon } from '../components/icons.tsx';
 import { tipProps } from '../components/overlays.tsx';
-import { allCharges, toBase, firstStart } from '../derive.ts';
+import { allCharges, toBase } from '../derive.ts';
 import { SpendingDelta } from '../components/ScopeReport.tsx';
 import {
   allOutlook,
   cumulativeTrend,
+  earliestLedgerDay,
   regionSpend,
   type RegionSpend,
   spendPiecesBetween,
@@ -77,7 +78,7 @@ export function Report({
   const cur = Number(today.slice(0, 4));
   // 可选：全部，或账本第一年到明年（新的在前）
   // 代付不算自己的支出，起始年与累计口径一致地排除
-  const first = Math.min(cur, Number(firstStart(ownState(state), today).slice(0, 4)));
+  const first = Number(earliestLedgerDay(state.subscriptions, today).slice(0, 4));
   // 记在服务端，各设备同步；选今年时清掉记忆，跨年后自动跟到新的一年
   const [saved, setSaved] = usePref<string>('report-pick', '', isReportPick);
   const options = [
@@ -908,8 +909,6 @@ function YearCard({ state, today, year, onOpen }: { state: AppState; today: stri
   );
 }
 
-const ownState = (state: AppState): AppState => ({ ...state, subscriptions: state.subscriptions.filter((s) => !s.proxy) });
-
 /** 所选年份逐日净支出：平面热力格与立体柱两种看法 */
 function DailyCard({ state, today, year }: { state: AppState; today: string; year: number }) {
   // 平面 / 立体的选择随账本同步，换设备也保留
@@ -942,7 +941,7 @@ function CashCard({ state, today, year }: { state: AppState; today: string; year
   const base = state.settings.baseCurrency;
   const cur = Number(today.slice(0, 4));
   const now = year === cur;
-  const from = year ?? Math.min(cur, Number(firstStart(ownState(state), today).slice(0, 4)));
+  const from = year ?? Number(earliestLedgerDay(state.subscriptions, today).slice(0, 4));
   // 相对今天所在月：往回到起始年 1 月，往后到所选年（全部为今年）12 月；往年 fwd 为负
   const back = (cur - from) * 12 + Number(today.slice(5, 7)) - 1;
   // 全部只到本月，与头部「到今天为止」同一口径

@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -138,6 +139,7 @@ internal fun ReceiptView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
+                            .testTag("receipt-total")
                             .then(if (onToggleMask != null) Modifier.clickable(onClick = onToggleMask) else Modifier)
                             .padding(vertical = 2.dp),
                         contentAlignment = Alignment.Center,
