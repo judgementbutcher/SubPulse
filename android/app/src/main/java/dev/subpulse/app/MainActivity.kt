@@ -76,9 +76,7 @@ import dev.subpulse.app.ui.theme.SubPulseTheme
 import dev.subpulse.app.update.AppUpdateInfo
 import dev.subpulse.app.update.AppUpdater
 import dev.subpulse.app.widget.WidgetUpdater
-import dev.subpulse.app.domain.BoardPeriod
 import dev.subpulse.app.widget.BoardLink
-import androidx.compose.runtime.key
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -473,9 +471,9 @@ class MainActivity : FragmentActivity() {
                                         .padding(bottom = innerPadding.calculateBottomPadding()),
                                 ) {
                                     when (currentRoute) {
-                                        NavRoute.OVERVIEW -> key(boardTarget) { OverviewScreen(
-                                            initialPeriod = boardTarget?.period ?: BoardPeriod.MONTH,
-                                            initialMetric = boardTarget?.metric,
+                                        NavRoute.OVERVIEW -> OverviewScreen(
+                                            boardTarget = boardTarget,
+                                            onConsumeBoardTarget = { boardTarget = null },
                                             subs = subs,
                                             methods = methods,
                                             settings = settings,
@@ -493,7 +491,7 @@ class MainActivity : FragmentActivity() {
                                             onOpenDetail = { detailSubId = it.id },
                                             onOpenWallet = { currentRoute = NavRoute.WALLET },
                                             onOpenSettings = { currentRoute = NavRoute.SETTINGS },
-                                        ) }
+                                        )
                                         NavRoute.LIST -> SubscriptionsScreen(
                                             subs = subs,
                                             methods = methods,
@@ -535,6 +533,10 @@ class MainActivity : FragmentActivity() {
                                             fx = fx,
                                             fxHistory = fxHistory,
                                             hideAmounts = hideAmounts,
+                                            onToggleHideAmounts = {
+                                                app.secureStore.widgetHideAmounts = !hideAmounts
+                                                scope.launch { WidgetUpdater.refreshAll(this@MainActivity) }
+                                            },
                                             onOpenDrawer = openDrawer,
                                             onOpenDetail = { detailSubId = it.id },
                                             onOpenWallet = { currentRoute = NavRoute.WALLET },

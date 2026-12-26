@@ -715,6 +715,28 @@ test('receipts keep refunded and credit rows, exclude proxies and separate upcom
   );
   assert.equal(spendReceipt(st, today, 'day', '2026-10-07').total.value, -10);
   assert.equal(spendReceipt(st, today, 'day', today).count, 0);
+  const tied = state([
+    sub('Z', {
+      category: 'Zulu',
+      start: '2026-10-01',
+      payments: [
+        { date: '2026-10-01', amount: 10 },
+        { date: '2026-10-02', amount: -10, kind: 'refund' },
+      ],
+    }),
+    sub('A', {
+      category: 'Alpha',
+      start: '2026-10-01',
+      payments: [
+        { date: '2026-10-01', amount: 10 },
+        { date: '2026-10-02', amount: -10, kind: 'refund' },
+      ],
+    }),
+  ]);
+  assert.deepEqual(
+    spendReceipt(tied, today, 'month', today).groups.map((g) => g.category),
+    ['Alpha', 'Zulu'],
+  );
 });
 
 test('year and history receipts agree with report totals for shared subscriptions and missing exchange rates', () => {

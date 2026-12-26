@@ -84,4 +84,13 @@ class SpendViewsTest {
         assertEquals("−$19.30", receiptAmount(19.3, "USD", true, false))
         assertEquals("$19.30", receiptAmount(19.3, "USD", false, false))
     }
+
+    @Test fun receiptAllHistoryUsesEarliestCashRowAndSortsTiedCategoriesDeterministically() {
+        val alpha = sub.copy(id = "a", category = " Alpha ", payments = listOf(PaymentDto(date = sub.start, amount = 10.0), PaymentDto(date = "2024-02-12", amount = -10.0, kind = "refund")))
+        val zulu = sub.copy(id = "z", category = "Zulu", payments = listOf(PaymentDto(date = sub.start, amount = 10.0), PaymentDto(date = "2024-02-12", amount = -10.0, kind = "refund")))
+        val blank = sub.copy(id = "u", category = "   ", start = "2024-02-14", price = 5.0)
+        val bill = BillingEngine.receipt(listOf(zulu, alpha, blank), LocalDate.of(2020, 1, 1), today, "USD", fx, today, allHistory = true)
+        assertEquals(LocalDate.parse(sub.start), bill.from)
+        assertEquals(listOf("", "Alpha", "Zulu"), bill.groups.map { it.category })
+    }
 }

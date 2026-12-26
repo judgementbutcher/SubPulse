@@ -33,8 +33,17 @@ class SpendViewsUiTest {
         compose.runOnUiThread {
             compose.activity.setContent {
                 SubPulseTheme {
-                    SpendDashboard(subs, settings, FxTableDto(), emptyMap(), today, false, BoardPeriod.MONTH, null,
-                        onOpenDetail = { opened = it.id }, statement = {})
+                    SpendDashboard(
+                        subs = subs,
+                        settings = settings,
+                        fx = FxTableDto(),
+                        history = emptyMap(),
+                        today = today,
+                        masked = false,
+                        initialPeriod = BoardPeriod.MONTH,
+                        initialMetric = null,
+                        onOpenDetail = { opened = it.id },
+                    )
                 }
             }
         }
@@ -52,7 +61,7 @@ class SpendViewsUiTest {
         compose.runOnUiThread {
             compose.activity.setContent {
                 SubPulseTheme {
-                    Column { ReceiptView(subs, settings, FxTableDto(), emptyMap(), today, "2024", masked.value) {} }
+                    Column { ReceiptView(subs, settings, FxTableDto(), emptyMap(), today, "2024", masked.value, onOpenDetail = {}) }
                 }
             }
         }

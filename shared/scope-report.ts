@@ -856,7 +856,7 @@ export function spendReceipt(state: AppState, today: string, period: ReceiptPeri
       total: sumTotals(lines.map((line) => line.partial)),
       lines,
     }))
-    .sort((a, b) => b.total.value - a.total.value);
+    .sort((a, b) => b.total.value - a.total.value || a.category.localeCompare(b.category));
   return { from: history?.since ?? from, to, count: rows.length, subscriptions: items.length, groups, ...cashSpan(rows, today).partial };
 }
 
@@ -997,7 +997,7 @@ function spendPieces(rows: CashRow[]): SpendPiece[] {
   return result;
 }
 
-/** Net cash per subscription, largest first; zero and net-refund rows dropped unless FX is missing. */
+/** Net cash per subscription, largest first, keeping zero and net-refund rows. */
 function cashBySub(rows: CashRow[]) {
   const bySub = new Map<string, SpendRank & { count: number }>();
   for (const r of rows) {
@@ -1010,6 +1010,7 @@ function cashBySub(rows: CashRow[]) {
   return [...bySub.values()].sort((a, b) => b.partial.value - a.partial.value || a.sub.id.localeCompare(b.sub.id));
 }
 
+/** Net cash per subscription, largest first; zero and net-refund rows dropped unless FX is missing. */
 function rankBySub(rows: CashRow[]): SpendRank[] {
   return cashBySub(rows)
     .filter((r) => r.amount > 0.005 || r.partial.incomplete)

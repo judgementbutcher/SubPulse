@@ -16,83 +16,93 @@
 .receipt-controls,
 .receipt-step {
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
 }
 .receipt-controls {
+  align-items: center;
   margin-bottom: 16px;
-  gap: 10px 24px;
+  gap: 10px 20px;
   flex-wrap: wrap;
 }
-.receipt-backdrop {
-  background: linear-gradient(145deg, var(--teal-8), var(--teal-5));
-  padding: clamp(24px, 5vw, 64px) clamp(14px, 4vw, 54px);
-  border-radius: var(--radius-lg);
+/* 保持翻页按钮与日期框顶端对齐，避免日期校验提示展开时把两侧箭头拉偏 */
+.receipt-step {
+  align-items: flex-start;
+}
+/* 中性画布：与既有热敏小票 .rp 保持同一套克制语义，自然适配浅色与深色主题 */
+.receipt-sheet {
+  padding: 4px 0 12px;
+  background: var(--bg);
 }
 .receipt-paper {
   --paper: var(--gold-2);
-  --ink: var(--gray-12);
-  --faded: var(--gold-11);
   position: relative;
   width: 100%;
   max-width: 488px;
-  margin: auto;
-  padding: clamp(22px, 4vw, 36px) clamp(16px, 3vw, 32px) 22px;
-  background: var(--paper);
-  color: var(--ink);
-  font:
-    var(--fs-2)/1.65 'Geist Mono',
-    Consolas,
-    'Microsoft YaHei',
-    'PingFang SC',
-    var(--font);
+  margin: 0 auto;
+  padding: clamp(22px, 4vw, 32px) clamp(16px, 3vw, 28px) 22px;
+  border: var(--hairline) solid var(--sep);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(0deg, color-mix(in srgb, var(--label) 1.6%, transparent) 0 1px, transparent 1px 3px);
+  color: var(--label);
+  font: var(--fs-2)/1.6 var(--mono);
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 9px 20px var(--black-a4);
-  overflow-wrap: anywhere;
 }
 .receipt-paper::after {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(100% - 1px);
+  top: 100%;
   height: 6px;
-  background: conic-gradient(from -45deg at 50% 100%, var(--paper) 90deg, transparent 0) 0 0/12px 6px round no-repeat;
-}
-.receipt-paper h2,
-.receipt-summary strong {
-  font-weight: 800;
-  color: inherit;
-  letter-spacing: -0.035em;
-  text-shadow: 0 2px 5px var(--black-a3);
+  background: conic-gradient(from -45deg at 50% 100%, var(--paper) 90deg, transparent 0) 0 0 / 12px 6px round no-repeat;
+  filter: drop-shadow(0 0.5px 0 var(--sep));
 }
 .receipt-paper h2 {
+  margin: 0;
   font-family: var(--font);
   font-size: var(--fs-metric);
+  font-weight: 700;
   line-height: 1.25;
+  letter-spacing: -0.02em;
   text-align: center;
-  margin: 0;
+  color: var(--label);
 }
 .receipt-brand {
   text-align: center;
   font-size: var(--fs-1);
-  letter-spacing: 0.24em;
+  letter-spacing: 0.22em;
+  color: var(--label-2);
   margin: 6px 0 12px;
 }
 .receipt-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
 }
-.receipt-row > :last-child {
-  text-align: right;
-  max-width: 72%;
+.receipt-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.receipt-count {
   flex-shrink: 0;
 }
+.receipt-row > :last-child {
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .receipt-section {
-  border-top: var(--hairline) dashed var(--gold-9);
+  border-top: var(--hairline) dashed var(--line);
   margin-top: 13px;
   padding-top: 13px;
 }
@@ -101,21 +111,39 @@
 .receipt-paper p {
   text-align: center;
 }
-.receipt-summary > div {
-  letter-spacing: 0.12em;
+.receipt-summary-label {
+  font-size: var(--fs-1);
+  letter-spacing: 0.1em;
+  color: var(--label-2);
 }
-.receipt-summary strong {
-  display: block;
+.receipt-total {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  margin: 4px auto;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label);
+  font-family: var(--font-num);
   font-size: var(--fs-4);
-  font-family: 'MiSans Latin', 'Segoe UI', sans-serif;
+  font-weight: 700;
   line-height: 1.24;
-  margin: 3px 0;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
+}
+.receipt-total:is(:hover, :focus-visible) {
+  background: var(--hover);
 }
 .receipt-paper small,
 .receipt-head,
 .receipt-paper p {
   font-size: var(--fs-1);
-  color: var(--faded);
+  color: var(--label-2);
 }
 .receipt-paper small {
   display: inline-block;
@@ -124,31 +152,40 @@
 .receipt-summary small {
   display: block;
 }
-.receipt-category {
-  font-weight: 700;
-  font-size: var(--fs-2);
-  margin-top: 6px;
+.receipt-paper footer b {
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--label);
 }
-.receipt-paper button.receipt-row {
+.receipt-category {
+  font-weight: 600;
+  font-size: var(--fs-2);
+  margin-top: 8px;
+}
+.receipt-paper button.receipt-item {
   border: 0;
+  border-radius: var(--radius-sm);
   background: none;
   width: 100%;
   font: inherit;
   text-align: left;
-  padding: 5px 0 5px 23px;
+  padding: 5px 6px 5px 21px;
   color: inherit;
   cursor: pointer;
+  transition: background var(--duration) var(--ease);
 }
-.receipt-paper button.receipt-row:is(:hover, :focus-visible) {
-  background: var(--black-a2);
+.receipt-paper button.receipt-item:is(:hover, :focus-visible) {
+  background: var(--hover);
   text-decoration: underline;
   text-underline-offset: 3px;
-  outline-color: var(--focus-ring);
 }
-@media (max-width: 540px) {
-  .receipt-paper button.receipt-row {
-    padding: 7px 0 7px 14px;
+@media (max-width: 860px), (pointer: coarse) {
+  .receipt-paper button.receipt-item {
+    min-height: 40px;
+    padding: 7px 6px 7px 21px;
   }
+}
+@media (max-width: 860px) {
   .receipt-controls {
     gap: 8px;
   }

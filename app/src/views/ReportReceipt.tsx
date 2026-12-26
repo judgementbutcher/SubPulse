@@ -38,8 +38,8 @@ export function ReportReceipt({
   const month = date.slice(0, 7);
   const shift = (n: number) => (period === 'day' ? addDays(date, n) : addMonths(date, n));
   const bill = spendReceipt(state, today, period, date);
-  const amount = (total: FxTotal) => (masked ? '•••••' : formatTotal(total, base, { direction: -1 }));
-  const main = amount(bill.total);
+  const amount = (total: FxTotal, main?: boolean) => (masked ? '•••••' : formatTotal(total, base, { direction: -1, main }));
+  const main = amount(bill.total, true);
   const range = bill.from === bill.to ? cnDateFull(bill.from) : [bill.from, bill.to].map((day) => numericDate(day, { year: true })).join(' – ');
   const step = (n: number) => (
     <IconButton
@@ -93,24 +93,26 @@ export function ReportReceipt({
           )}
         </div>
       )}
-      <div ref={captureRef} className="receipt-backdrop light">
+      <div ref={captureRef} className="receipt-sheet">
         <article className="receipt-paper">
           <h2>{t(`report.receipt.title.${period}`)}</h2>
           <div className="receipt-brand">SUBPULSE</div>
           <div className="receipt-row">
-            <span>{t('report.receipt.range')}</span>
+            <span className="receipt-label">{t('report.receipt.range')}</span>
             <span>{range}</span>
           </div>
           <div className="receipt-row">
-            <span>{t('report.receipt.generated')}</span>
+            <span className="receipt-label">{t('report.receipt.generated')}</span>
             <span>{cnDateFull(today)}</span>
           </div>
           <div className="receipt-section receipt-summary" aria-live="polite">
-            <div>{t(bill.to > today ? 'report.receipt.forecast' : 'report.receipt.net')}</div>
+            <div className="receipt-summary-label">{t(bill.to > today ? 'report.receipt.forecast' : 'report.receipt.net')}</div>
             <button
               type="button"
               className="receipt-total"
+              data-snapshot-keep
               aria-label={t(masked ? 'report.receipt.show' : 'report.receipt.hide')}
+              aria-pressed={masked}
               onClick={() => onMaskedChange(!masked)}
             >
               {main}
@@ -120,42 +122,42 @@ export function ReportReceipt({
           </div>
           <div className="receipt-section">
             <div className="receipt-row">
-              <span>{t('report.receipt.subs')}</span>
+              <span className="receipt-label">{t('report.receipt.subs')}</span>
               <span>{bill.subscriptions}</span>
             </div>
             <div className="receipt-row">
-              <span>{t('report.receipt.entries')}</span>
+              <span className="receipt-label">{t('report.receipt.entries')}</span>
               <span>{bill.count}</span>
             </div>
             <div className="receipt-row">
-              <span>{t('report.receipt.paid')}</span>
+              <span className="receipt-label">{t('report.receipt.paid')}</span>
               <span>{amount(bill.paid)}</span>
             </div>
             <div className="receipt-row">
-              <span>{t('report.receipt.pending')}</span>
+              <span className="receipt-label">{t('report.receipt.pending')}</span>
               <span>{amount(bill.pending)}</span>
             </div>
           </div>
           <div className="receipt-section">
             <div className="receipt-row receipt-head">
-              <span>{t('report.receipt.items')}</span>
+              <span className="receipt-label">{t('report.receipt.items')}</span>
               <span>{t('report.receipt.amount')}</span>
             </div>
             {!bill.count && <p>{t('report.receipt.empty')}</p>}
             {bill.groups.map((group) => (
               <section key={group.category}>
                 <div className="receipt-row receipt-category">
-                  <span className="icon-text">
+                  <span className="icon-text receipt-label">
                     <Icon name="folder" size={15} />
-                    {group.category || t('scope.uncategorized')}
+                    <span className="text-ellipsis">{group.category || t('scope.uncategorized')}</span>
                   </span>
                   <span>{amount(group.total)}</span>
                 </div>
                 {group.lines.map((line) => (
-                  <button type="button" key={line.sub.id} className="receipt-row" onClick={() => onOpen(line.sub)}>
-                    <span>
-                      {line.sub.name}
-                      {line.count > 1 && <small> ×{line.count}</small>}
+                  <button type="button" key={line.sub.id} className="receipt-row receipt-item" data-snapshot-keep onClick={() => onOpen(line.sub)}>
+                    <span className="receipt-label">
+                      <span className="text-ellipsis">{line.sub.name}</span>
+                      {line.count > 1 && <small className="receipt-count">×{line.count}</small>}
                     </span>
                     <span>{amount(line.partial)}</span>
                   </button>

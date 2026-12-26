@@ -38,7 +38,8 @@ import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.domain.BoardMetric
 import dev.subpulse.app.domain.BoardPeriod
 import dev.subpulse.app.domain.SpendBoard
-import dev.subpulse.app.ui.components.*
+import dev.subpulse.app.ui.components.BoardPalette
+import dev.subpulse.app.ui.components.drawBoardChart
 
 private val periodKey = stringPreferencesKey("boardPeriod")
 private val periodParam = ActionParameters.Key<String>("boardPeriod")
@@ -76,6 +77,7 @@ class SpendBoardWidget : GlanceAppWidget() {
         val initialSettings = repo.getSettings()
         val initialFx = repo.getFx()
         val initialHistory = repo.getFxHistory()
+        val palette = BoardPalette.Widget
         provideContent {
             val subs = repo.subscriptionsFlow.collectAsState(initialSubs).value
             val settings = repo.settingsFlow.collectAsState(initialSettings).value
@@ -87,33 +89,44 @@ class SpendBoardWidget : GlanceAppWidget() {
             val board = remember(period, today, subs, settings, fx, history) { SpendBoard.load(period, today, subs, settings, fx, history) }
             val masked = app.secureStore.amountMaskFlow.collectAsState().value
             val tall = LocalSize.current.height >= 244.dp
-            Column(GlanceModifier.fillMaxSize().background(BoardBlack).cornerRadius(24.dp).padding(9.dp)) {
+            Column(GlanceModifier.fillMaxSize().background(palette.surface).cornerRadius(22.dp).padding(10.dp)) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BoardPeriod.entries.forEach { option ->
                         val active = option == period
-                        Box(GlanceModifier.defaultWeight().height(32.dp).background(if (active) Color.White else BoardTile)
-                            .cornerRadius(16.dp).clickable(actionRunCallback<SetBoardPeriod>(actionParametersOf(periodParam to option.name))),
-                            contentAlignment = Alignment.Center) {
-                            Text(option.label, style = style(if (active) BoardBlack else BoardMuted, 12))
+                        Box(
+                            GlanceModifier.defaultWeight().height(30.dp)
+                                .background(if (active) palette.pillBg else palette.tile)
+                                .cornerRadius(15.dp)
+                                .clickable(actionRunCallback<SetBoardPeriod>(actionParametersOf(periodParam to option.name))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(option.label, style = style(if (active) palette.pillText else palette.muted, 11))
                         }
                         Spacer(GlanceModifier.width(4.dp))
                     }
-                    Text(if (masked) "显示" else "打码", style = style(BoardMuted, 11),
-                        modifier = GlanceModifier.clickable(actionRunCallback<ToggleWidgetMaskAction>()).padding(7.dp))
+                    Text(
+                        if (masked) "显示" else "打码",
+                        style = style(palette.activityTint, 11),
+                        modifier = GlanceModifier.clickable(actionRunCallback<ToggleWidgetMaskAction>()).padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
                 }
                 BoardMetric.entries.chunked(2).forEach { pair ->
-                    Spacer(GlanceModifier.height(5.dp))
+                    Spacer(GlanceModifier.height(6.dp))
                     Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
                         pair.forEachIndexed { i, metric ->
-                            if (i == 1) Spacer(GlanceModifier.width(5.dp))
+                            if (i == 1) Spacer(GlanceModifier.width(6.dp))
                             val value = if (metric == BoardMetric.ACTIVITY) "${board.entries.size} 笔" else
                                 BillingEngine.formatSignedCompactExpense(board.rows(metric).sumOf { it.amount }, settings.baseCurrency, settings.signedAmounts, masked)
                             val params = actionParametersOf(periodParam to period.name, metricParam to metric.name)
-                            Column(GlanceModifier.defaultWeight().fillMaxHeight().background(BoardTile).cornerRadius(15.dp)
-                                .clickable(actionStartActivity<MainActivity>(params)).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                                Text("${metric.label}  ↗", style = style(metric.tint, 10), maxLines = 1)
-                                Text(value, style = style(Color.White, if (tall && value.length <= 8) 19 else 15), maxLines = 1)
-                                val chart = remember(board, metric, masked) { chartBitmap(board, metric, masked) }
+                            Column(
+                                GlanceModifier.defaultWeight().fillMaxHeight()
+                                    .background(palette.tile).cornerRadius(14.dp)
+                                    .clickable(actionStartActivity<MainActivity>(params))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text("${metric.label}  ↗", style = style(palette.muted, 10), maxLines = 1)
+                                Text(value, style = style(palette.text, if (tall && value.length <= 8) 18 else 15, FontWeight.Bold), maxLines = 1)
+                                val chart = remember(board, metric, masked) { chartBitmap(board, metric, masked, palette) }
                                 Image(chart, null, GlanceModifier.fillMaxWidth().defaultWeight(), contentScale = ContentScale.Fit)
                             }
                         }
@@ -123,12 +136,13 @@ class SpendBoardWidget : GlanceAppWidget() {
         }
     }
 
-    private fun style(color: Color, size: Int) = TextStyle(color = ColorProvider(color), fontSize = size.sp, fontWeight = FontWeight.Medium)
+    private fun style(color: Color, size: Int, weight: FontWeight = FontWeight.Medium) =
+        TextStyle(color = ColorProvider(color), fontSize = size.sp, fontWeight = weight)
 
-    private fun chartBitmap(board: SpendBoard, metric: BoardMetric, masked: Boolean): ImageProvider {
+    private fun chartBitmap(board: SpendBoard, metric: BoardMetric, masked: Boolean, palette: BoardPalette): ImageProvider {
         val bitmap = ImageBitmap(240, 72)
         CanvasDrawScope().draw(Density(2f), LayoutDirection.Ltr, Canvas(bitmap), androidx.compose.ui.geometry.Size(240f, 72f)) {
-            drawBoardChart(board, metric, masked, 1f)
+            drawBoardChart(board, metric, masked, 1f, palette)
         }
         return ImageProvider(bitmap.asAndroidBitmap())
     }

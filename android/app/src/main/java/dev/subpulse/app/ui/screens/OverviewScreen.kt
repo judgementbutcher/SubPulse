@@ -74,10 +74,13 @@ import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
+import androidx.compose.runtime.saveable.rememberSaveable
 import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.domain.BoardMetric
 import dev.subpulse.app.domain.BoardPeriod
+import dev.subpulse.app.ui.components.SegmentedControl
 import dev.subpulse.app.ui.components.SpendDashboard
+import dev.subpulse.app.widget.BoardLink
 import dev.subpulse.app.domain.ChargeEvent
 import dev.subpulse.app.domain.InsightItem
 import dev.subpulse.app.domain.LayoutEngines
@@ -120,13 +123,25 @@ fun OverviewScreen(
     onOpenDetail: (SubscriptionDto) -> Unit,
     onOpenWallet: () -> Unit,
     onOpenSettings: () -> Unit,
-    initialPeriod: BoardPeriod = BoardPeriod.MONTH,
-    initialMetric: BoardMetric? = null,
+    boardTarget: BoardLink? = null,
+    onConsumeBoardTarget: () -> Unit = {},
 ) {
     val sp = LocalSubPulseColors.current
     val today = remember(settings.timezone) { BillingEngine.todayIn(settings.timezone) }
     val ym = remember(today) { YearMonth.from(today) }
     val base = settings.baseCurrency
+    var showDashboard by rememberSaveable { mutableStateOf(false) }
+    val dashboardPeriod = rememberSaveable { mutableStateOf(BoardPeriod.MONTH) }
+    val dashboardMetric = rememberSaveable { mutableStateOf<BoardMetric?>(null) }
+
+    LaunchedEffect(boardTarget) {
+        if (boardTarget != null) {
+            showDashboard = true
+            dashboardPeriod.value = boardTarget.period
+            dashboardMetric.value = boardTarget.metric
+            onConsumeBoardTarget()
+        }
+    }
 
     val billingSubs = remember(subs, today) { subs.filter { BillingEngine.isBilling(it, today, subs) } }
     val stmt = remember(subs, base, fx, fxHistory, ym, today) {
@@ -201,18 +216,38 @@ fun OverviewScreen(
                     }
                 } else {
                     item {
-                        SpendDashboard(subs, settings, fx, fxHistory, today, hideAmounts, initialPeriod, initialMetric, onOpenDetail) {
-                            StatementHeroCard(
-                                stmt = stmt,
-                                activeCount = billingSubs.size,
-                                bubbles = bubbleEntries,
-                                base = base,
-                                signedAmounts = settings.signedAmounts,
-                                gainColor = settings.gainColor,
-                                hideAmounts = hideAmounts,
-                                ym = ym,
-                                onOpenDetail = onOpenDetail,
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SegmentedControl(
+                                options = listOf(false to "月度概览", true to "订阅看板"),
+                                selected = showDashboard,
+                                onSelect = { showDashboard = it },
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                            if (showDashboard) {
+                                SpendDashboard(
+                                    subs = subs,
+                                    settings = settings,
+                                    fx = fx,
+                                    history = fxHistory,
+                                    today = today,
+                                    masked = hideAmounts,
+                                    onOpenDetail = onOpenDetail,
+                                    periodState = dashboardPeriod,
+                                    expandedState = dashboardMetric,
+                                )
+                            } else {
+                                StatementHeroCard(
+                                    stmt = stmt,
+                                    activeCount = billingSubs.size,
+                                    bubbles = bubbleEntries,
+                                    base = base,
+                                    signedAmounts = settings.signedAmounts,
+                                    gainColor = settings.gainColor,
+                                    hideAmounts = hideAmounts,
+                                    ym = ym,
+                                    onOpenDetail = onOpenDetail,
+                                )
+                            }
                         }
                     }
 

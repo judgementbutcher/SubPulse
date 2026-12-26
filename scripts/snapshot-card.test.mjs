@@ -84,7 +84,13 @@ class Element {
   matches(selector) {
     return selector.split(',').some((part) => {
       part = part.trim();
-      return part.startsWith('[') ? this.hasAttribute(part.slice(1, -1)) : part === 'img' ? this instanceof Image : this.classList.contains(part.slice(1));
+      return part.startsWith('[')
+        ? this.hasAttribute(part.slice(1, -1))
+        : part === 'img'
+          ? this instanceof Image
+          : part.startsWith('.')
+            ? this.classList.contains(part.slice(1))
+            : this.tagName?.toLowerCase() === part.toLowerCase();
     });
   }
   remove() {
@@ -266,4 +272,25 @@ test('text that fits one line on the page cannot wrap or gain an ellipsis when t
   assert.deepEqual([name.style.textOverflow, name.style.overflow], ['clip', 'visible']);
   assert.equal(cut.style.textOverflow, undefined, 'names already shortened on the page keep their ellipsis');
   assert.deepEqual(box.style, {});
+});
+
+test('card PNG removes plain buttons but keeps interactive receipt rows marked with data-snapshot-keep', async () => {
+  const root = new Element();
+  const action = root.appendChild(new Element());
+  action.tagName = 'BUTTON';
+  action.textContent = 'Action';
+  const total = root.appendChild(new Element());
+  total.tagName = 'BUTTON';
+  total.setAttribute('data-snapshot-keep', '');
+  total.textContent = '−$19.25';
+  const row = root.appendChild(new Element());
+  row.tagName = 'BUTTON';
+  row.setAttribute('data-snapshot-keep', '');
+  row.textContent = 'Music';
+  const h = harness();
+  assert.ok((await h.snapshotCard(root)) instanceof Blob);
+  assert.deepEqual(
+    h.capture().clone.children.map((node) => node.textContent),
+    ['−$19.25', 'Music'],
+  );
 });

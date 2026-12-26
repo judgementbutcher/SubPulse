@@ -1673,16 +1673,18 @@ object BillingEngine {
         fx: FxTableDto,
         today: LocalDate,
         fxHistory: FxHistoryMap = emptyMap(),
+        allHistory: Boolean = false,
     ): SpendReceipt {
         val rows = netCashRows(subs, from, to, today, baseCurrency, fx, fxHistory)
         val (total, paid, pending) = summarizeCash(rows, today)
-        val groups = rows.groupBy { it.sub.category.ifBlank { "未分类" } }.map { (name, group) ->
+        val effectiveFrom = if (allHistory) rows.minOfOrNull { it.date } ?: today else from
+        val groups = rows.groupBy { it.sub.category.trim() }.map { (name, group) ->
             val items = group.groupBy { it.sub.id }.values.map { entries ->
                 ReceiptLine(entries.first().sub, entries.sumOf { it.amountBase }, entries.size)
-            }.sortedByDescending { it.amount }
+            }.sortedWith(compareByDescending<ReceiptLine> { it.amount }.thenBy { it.sub.id })
             ReceiptGroup(name, group.sumOf { it.amountBase }, items)
-        }.sortedByDescending { it.amount }
-        return SpendReceipt(from, to, total, paid, pending, rows.size, rows.distinctBy { it.sub.id }.size, groups)
+        }.sortedWith(compareByDescending<ReceiptGroup> { it.amount }.thenBy { it.category })
+        return SpendReceipt(effectiveFrom, to, total, paid, pending, rows.size, rows.distinctBy { it.sub.id }.size, groups)
     }
 
     // ---------- Overview Statement (full charge basis matching Web Overview.tsx) ----------

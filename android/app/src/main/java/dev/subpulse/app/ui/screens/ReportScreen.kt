@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -127,6 +129,7 @@ fun ReportScreen(
     fx: FxTableDto,
     fxHistory: FxHistoryMap = emptyMap(),
     hideAmounts: Boolean,
+    onToggleHideAmounts: () -> Unit = {},
     onOpenDrawer: () -> Unit,
     onOpenDetail: (SubscriptionDto) -> Unit,
     onOpenWallet: () -> Unit = {},
@@ -263,6 +266,16 @@ fun ReportScreen(
                         Icon(Icons.Rounded.ChevronRight, contentDescription = "下一年", tint = if (selectedYear <= curYear) sp.label else sp.label3, modifier = Modifier.size(20.dp))
                     }
                 }
+                if (showReceipt) {
+                    CircleActionButton(onClick = onToggleHideAmounts) {
+                        Icon(
+                            if (hideAmounts) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (hideAmounts) "显示金额" else "隐藏金额",
+                            tint = sp.label,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             },
         )
 
@@ -283,7 +296,7 @@ fun ReportScreen(
                 )
             }
         } else if (showReceipt) {
-            ReceiptView(subs, settings, fx, fxHistory, today, scope, hideAmounts, onOpenDetail)
+            ReceiptView(subs, settings, fx, fxHistory, today, scope, hideAmounts, onToggleMask = onToggleHideAmounts, onOpenDetail = onOpenDetail)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
