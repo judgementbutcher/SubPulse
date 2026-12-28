@@ -39,6 +39,12 @@ export const KINDS = (): Record<
     fields: [
       { key: 'token', label: 'Bot Token', placeholder: '123456:ABC…', secret: true },
       { key: 'chatId', label: 'Chat ID', placeholder: t('settings.channels.kind.telegram.chatIdPlaceholder') },
+      {
+        key: 'allowedChatIds',
+        label: t('settings.channels.kind.telegram.allowedChatIds'),
+        placeholder: t('settings.channels.kind.telegram.allowedChatIdsPlaceholder'),
+        optional: true,
+      },
     ],
     help: t('settings.channels.kind.telegram.help'),
   },
@@ -154,12 +160,25 @@ const test = (channel: Channel | string) =>
   }, t('settings.channels.testSent'));
 
 type MailStatus = { status: 'configured'; via: 'smtp' | 'cloudflare'; from: string } | { status: 'invalid'; error: string } | { status: 'unconfigured' };
+type TelegramBotStatus = {
+  enabled: boolean;
+  channelId: string | null;
+  boundToChannel: boolean;
+  webhookUrl: string | null;
+  registeredAt: string | null;
+  botUsername: string | null;
+  botName: string | null;
+  aiConfigured: boolean;
+  commandsCount: number;
+};
 
 /** 设置页的「通知渠道」：列表、开关、测试、编辑、添加 */
 export function ChannelsGroup({ state }: { state: AppState }) {
   const list = channelsOf(state.settings);
   const [edit, setEdit] = useState<Channel | null>(null);
   const [mail, setMail] = useState<MailStatus | null>(null);
+  const [tgBot, setTgBot] = useState<TelegramBotStatus | null>(null);
+  const hasTelegram = list.some((c) => c.kind === 'telegram');
   const save = (next: Channel[]) => saveSettings({ channels: next });
   const kinds = KINDS();
   useEffect(() => {
@@ -174,25 +193,45 @@ export function ChannelsGroup({ state }: { state: AppState }) {
       alive = false;
     };
   }, [edit?.kind, mail]);
+  useEffect(() => {
+    if (!hasTelegram && edit?.kind !== 'telegram') return;
+    let alive = true;
+    api<TelegramBotStatus>('/api/integrations/telegram/status')
+      .then((r) => {
+        if (alive && r && typeof r.enabled === 'boolean') setTgBot(r);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [hasTelegram, edit?.kind]);
+  const persistChannel = async (c: Channel) => {
+    await save(list.some((x) => x.id === c.id) ? list.map((x) => (x.id === c.id ? c : x)) : [...list, c]);
+  };
   return (
     <>
       <Group title={t('settings.channels.title', { count: list.filter((c) => c.enabled).length })}>
         {list.length === 0 && <div className="cell muted">{t('settings.channels.empty')}</div>}
-        {list.map((c) => (
-          <div key={c.id} className="cell ch-row">
-            <button type="button" className="ch-main" onClick={() => setEdit(c)}>
-              <ChannelMark kind={c.kind} />
-              <span className="cell-l">
-                {c.name}
-                <small>{c.kind === 'email' && c.config.to ? c.config.to : kinds[c.kind].name}</small>
-              </span>
-            </button>
-            <button type="button" className="chip-btn" onClick={() => test(c.id)}>
-              {t('settings.channels.test')}
-            </button>
-            <Toggle checked={c.enabled} onChange={(v) => run(() => save(list.map((x) => (x.id === c.id ? { ...x, enabled: v } : x))))} />
-          </div>
-        ))}
+        {list.map((c) => {
+          const isTgAssistant = c.kind === 'telegram' && tgBot?.enabled && tgBot.channelId === c.id;
+          return (
+            <div key={c.id} className="cell ch-row">
+              <button type="button" className="ch-main" onClick={() => setEdit(c)}>
+                <ChannelMark kind={c.kind} />
+                <span className="cell-l">
+                  {c.name}
+                  <small>
+                    {c.kind === 'email' && c.config.to ? c.config.to : isTgAssistant ? t('settings.channels.kind.telegram.botBadge') : kinds[c.kind].name}
+                  </small>
+                </span>
+              </button>
+              <button type="button" className="chip-btn" onClick={() => test(c.id)}>
+                {t('settings.channels.test')}
+              </button>
+              <Toggle checked={c.enabled} onChange={(v) => run(() => save(list.map((x) => (x.id === c.id ? { ...x, enabled: v } : x))))} />
+            </div>
+          );
+        })}
         <div className="cell">
           <Picker
             value=""
@@ -212,16 +251,20 @@ export function ChannelsGroup({ state }: { state: AppState }) {
           c={edit}
           isNew={!list.some((x) => x.id === edit.id)}
           mail={mail}
+          tgBot={tgBot}
+          onTgBotChange={setTgBot}
+          onPersist={persistChannel}
           onClose={() => setEdit(null)}
           onSave={(c) =>
             run(async () => {
-              await save(list.some((x) => x.id === c.id) ? list.map((x) => (x.id === c.id ? c : x)) : [...list, c]);
+              await persistChannel(c);
               setEdit(null);
             }, t('settings.toast.saved'))
           }
           onDelete={() =>
             run(async () => {
               await save(list.filter((x) => x.id !== edit.id));
+              if (tgBot?.channelId === edit.id) setTgBot({ ...tgBot, enabled: false, channelId: null, boundToChannel: false });
               setEdit(null);
             }, t('settings.toast.deleted'))
           }
@@ -235,6 +278,9 @@ function ChannelSheet({
   c,
   isNew,
   mail,
+  tgBot,
+  onTgBotChange,
+  onPersist,
   onClose,
   onSave,
   onDelete,
@@ -242,13 +288,19 @@ function ChannelSheet({
   c: Channel;
   isNew: boolean;
   mail?: MailStatus | null;
+  tgBot?: TelegramBotStatus | null;
+  onTgBotChange?: (next: TelegramBotStatus) => void;
+  onPersist?: (c: Channel) => Promise<void>;
   onClose: () => void;
   onSave: (c: Channel) => void;
   onDelete: () => void;
 }) {
   const [f, setF] = useState<Channel>(c);
+  const [tgBusy, setTgBusy] = useState(false);
   const k = KINDS()[f.kind];
   const missing = k.fields.filter((x) => !x.optional && !f.config[x.key]?.trim());
+  const isBoundHere = !!(tgBot?.enabled && tgBot.channelId === f.id);
+  const isBoundOther = !!(tgBot?.enabled && tgBot.channelId && tgBot.channelId !== f.id);
   const foot =
     f.kind === 'email' && mail
       ? mail.status === 'configured'
@@ -257,6 +309,27 @@ function ChannelSheet({
           ? t('settings.channels.kind.email.invalid', { error: mail.error })
           : k.help
       : k.help;
+  const enableTgBot = () =>
+    run(async () => {
+      setTgBusy(true);
+      try {
+        if (onPersist) await onPersist(f);
+        const next = await api<TelegramBotStatus>('/api/integrations/telegram/setup', { method: 'POST', body: JSON.stringify({ channelId: f.id }) });
+        onTgBotChange?.(next);
+      } finally {
+        setTgBusy(false);
+      }
+    }, t('settings.channels.kind.telegram.botEnabledToast'));
+  const disableTgBot = () =>
+    run(async () => {
+      setTgBusy(true);
+      try {
+        await api('/api/integrations/telegram/setup', { method: 'DELETE' });
+        if (tgBot) onTgBotChange?.({ ...tgBot, enabled: false, channelId: null, boundToChannel: false, webhookUrl: null });
+      } finally {
+        setTgBusy(false);
+      }
+    }, t('settings.channels.kind.telegram.botDisabledToast'));
   return (
     <Sheet
       narrow
@@ -296,6 +369,47 @@ function ChannelSheet({
             <Toggle label={t('settings.channels.enabled')} checked={f.enabled} onChange={(v) => setF({ ...f, enabled: v })} />
           </Cell>
         </Group>
+        {f.kind === 'telegram' && (
+          <Group title={t('settings.channels.kind.telegram.botTitle')} foot={t('settings.channels.kind.telegram.botFoot')}>
+            <Cell
+              label={t('settings.channels.kind.telegram.botStatus')}
+              sub={
+                isBoundHere && tgBot
+                  ? tgBot.aiConfigured
+                    ? t('settings.channels.kind.telegram.botAiReady')
+                    : t('settings.channels.kind.telegram.botAiOff')
+                  : undefined
+              }
+            >
+              <span className={isBoundHere ? '' : 'muted'} style={{ fontSize: 'var(--fs-2)' }}>
+                {isBoundHere
+                  ? tgBot?.botUsername
+                    ? t('settings.channels.kind.telegram.botActiveWithName', { username: tgBot.botUsername })
+                    : t('settings.channels.kind.telegram.botActive')
+                  : isBoundOther
+                    ? t('settings.channels.kind.telegram.botBoundOther')
+                    : t('settings.channels.kind.telegram.botInactive')}
+              </span>
+            </Cell>
+            {isBoundHere && tgBot?.webhookUrl && (
+              <Cell label={t('settings.channels.kind.telegram.botWebhook')}>
+                <span className="muted" style={{ fontSize: 'var(--fs-1)', wordBreak: 'break-all' }}>
+                  {tgBot.webhookUrl}
+                </span>
+              </Cell>
+            )}
+            <div className="cell sheet-actions">
+              {isBoundHere && (
+                <button type="button" className="btn ghost" disabled={tgBusy} onClick={disableTgBot}>
+                  {t('settings.channels.kind.telegram.botDisable')}
+                </button>
+              )}
+              <button type="button" className="btn" disabled={missing.length > 0 || tgBusy} onClick={enableTgBot}>
+                {isBoundHere ? t('settings.channels.kind.telegram.botRebind') : t('settings.channels.kind.telegram.botEnable')}
+              </button>
+            </div>
+          </Group>
+        )}
       </div>
     </Sheet>
   );

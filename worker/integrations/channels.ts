@@ -8,6 +8,7 @@ import { egressFirstParty } from '../egress.ts';
 import { emailAssetPaths, loadEmailAttachments, renderEmail } from '../email.ts';
 import type { EmailBindingAttachment, Env } from '../env.ts';
 import type { Digest, Row, Section } from '../notify.ts';
+import { buildDigestKeyboard } from '../telegram-digest.ts';
 
 const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
@@ -99,23 +100,23 @@ function toLarkCard(d: Digest, siteUrl: string) {
   };
 }
 
-/** Telegram 的 HTML 子集 */
+/** Telegram 的 HTML 子集：用 blockquote 分组、加粗金额、避免中文斜体以提高可读性 */
 function toTelegram(d: Digest, siteUrl: string): string {
-  const out = [`<b>${esc(d.subject)}</b>`, esc(d.intro), ''];
-  if (d.stats?.length) out.push(d.stats.map((x) => `${esc(x.label)} <b>${esc(x.value)}</b>`).join(' · '), '');
-  for (const s of d.sections) {
-    out.push(`<b>${esc(headingOf(s))}</b>`);
-    for (const r of s.rows) {
-      const meta = metaOf(r);
-      out.push(
-        `• <b>${esc(r.title)}</b>${r.amount ? `  <code>${esc(r.amount)}</code>` : ''}${r.amountSub ? ` ${esc(r.amountSub)}` : ''}${meta ? `\n  <i>${esc(meta)}</i>` : ''}`,
-      );
-    }
-    if (s.total) out.push(`<b>${esc(s.total.label)}  ${esc(s.total.amount)}</b>`);
-    out.push('');
+  const blocks: string[] = [`<b>${esc(d.subject)}</b>\n${esc(d.intro)}`];
+  if (d.stats?.length) {
+    blocks.push(`<blockquote>${d.stats.map((x) => `${esc(x.label)}　<b>${esc(x.value)}</b>`).join('\n')}</blockquote>`);
   }
-  out.push(`<a href="${esc(siteUrl)}/">${esc(t('notify.email.open'))} →</a>`);
-  return out.join('\n').trim().slice(0, 4000);
+  for (const s of d.sections) {
+    const items = s.rows.map((r) => {
+      const meta = metaOf(r);
+      const head = `<b>${esc(r.title)}</b>${r.amount ? `　<b>${esc(r.amount)}</b>` : ''}${r.amountSub ? `（${esc(r.amountSub)}）` : ''}`;
+      return meta ? `${head}\n${esc(meta)}` : head;
+    });
+    if (s.total) items.push(`<b>${esc(s.total.label)}　${esc(s.total.amount)}</b>`);
+    blocks.push(`<blockquote><b>${esc(headingOf(s))}</b>\n\n${items.join('\n\n')}</blockquote>`);
+  }
+  if (siteUrl) blocks.push(`<a href="${esc(siteUrl)}/">${esc(t('notify.email.open'))} →</a>`);
+  return blocks.join('\n\n').trim().slice(0, 4000);
 }
 
 async function hmacBase64(key: string, msg: string): Promise<string> {
@@ -207,11 +208,13 @@ export const CHANNEL_ADAPTERS: Readonly<Record<ChannelKind, ChannelAdapter>> = {
     async send(env, c, d) {
       const site = env.SITE_URL ?? '';
       const token = need(c, 'token', 'botToken');
+      const keyboard = await buildDigestKeyboard(env, c, d, site).catch(() => undefined);
       const res = await post(`https://api.telegram.org/bot${token}/sendMessage`, {
         chat_id: need(c, 'chatId', 'chatId'),
         text: toTelegram(d, site),
         parse_mode: 'HTML',
         disable_web_page_preview: true,
+        ...(keyboard?.length ? { reply_markup: { inline_keyboard: keyboard } } : {}),
       });
       return expectOk(res, 'ok', [true]);
     },

@@ -100,6 +100,7 @@ import { isLocale, t } from '../shared/i18n.ts';
 import { ensureMigrated } from './migrate.ts';
 import { HttpError, readJson } from './http.ts';
 import { applyHtmlSecurityHeaders } from './security-headers.ts';
+import { getTelegramStatus, handleTelegramWebhook, setupTelegramBot, syncTelegramBotBinding, teardownTelegramBot } from './telegram.ts';
 
 const json = (data: unknown, status = 200, rev?: number | Revision) =>
   Response.json(data, {
@@ -182,8 +183,12 @@ const LIVE_SSE: LiveCapability = { v: 1, transport: 'sse', path: '/api/sync/v1/l
 /** POST /api/sync/v1/sync 成功后记下发起方，写后检查不再提醒它（见 fetch） */
 const liveNotes = new WeakMap<Request, LiveNotifyOptions>();
 
-async function api(req: Request, env: Env, path: string): Promise<Response> {
+async function api(req: Request, env: Env, path: string, ctx?: ExecutionContext): Promise<Response> {
   const method = req.method;
+  // Telegram Bot 助手 Webhook：由 X-Telegram-Bot-Api-Secret-Token + Chat ID 白名单鉴权，不经过网页 Cookie 与同源检查
+  if (path === '/api/integrations/telegram/webhook') {
+    return handleTelegramWebhook(req, env, ctx);
+  }
   // 实时提醒（docs/sync-api.md「Live updates」）：同步令牌鉴权的 SSE，只发「有变化」，数据仍走 POST sync
   if (path === '/api/sync/v1/live' && nodeLive(env)) {
     if (method !== 'GET') return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET' } });
@@ -337,8 +342,15 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   }
 }
 
-/** 不进守卫的写：整本恢复（本就整体覆盖）、聊天流、汇率补齐与刷新（同日期服务器胜）、测试提醒 */
-const UNGUARDED = new Set(['/api/backup', '/api/assistant/chat', '/api/fx/refresh', '/api/fx/backfill', '/api/notify/test']);
+/** 不进守卫的写：整本恢复（本就整体覆盖）、聊天流、汇率补齐与刷新（同日期服务器胜）、测试提醒、Telegram Webhook 注册 */
+const UNGUARDED = new Set([
+  '/api/backup',
+  '/api/assistant/chat',
+  '/api/fx/refresh',
+  '/api/fx/backfill',
+  '/api/notify/test',
+  '/api/integrations/telegram/setup',
+]);
 
 async function routes(req: Request, env: Env, path: string): Promise<Response> {
   const method = req.method;
@@ -636,6 +648,7 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     }
     const pruned = pruneSettingsRefs(next, refs.subscriptions, refs.methods);
     const rev = await putKv(env, 'settings', pruned);
+    if ('channels' in patch) await syncTelegramBotBinding(env, pruned.channels);
     if (next.maxSessions !== cur.maxSessions) await pruneSessions(req, env, next.maxSessions ?? DEFAULT_MAX_SESSIONS);
     return json(pruned, 200, rev);
   }
@@ -827,6 +840,23 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/notify/mail-status' && method === 'GET') {
     return json(mailStatus(env));
   }
+  if (path === '/api/integrations/telegram/status' && method === 'GET') {
+    const channelId = new URL(req.url).searchParams.get('channelId') ?? undefined;
+    return json(await getTelegramStatus(env, channelId));
+  }
+  if (path === '/api/integrations/telegram/setup' && method === 'POST') {
+    const b = (await readJson(req)) as { channelId?: unknown };
+    const channelId = typeof b?.channelId === 'string' ? b.channelId.trim() : '';
+    if (!channelId) return bad(t('server.telegram.channelNotFound'));
+    try {
+      return json(await setupTelegramBot(env, channelId));
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (path === '/api/integrations/telegram/setup' && method === 'DELETE') {
+    return json(await teardownTelegramBot(env));
+  }
   if (path === '/api/notify/preview' && method === 'GET') {
     const state = await loadState(env);
     const url = new URL(req.url);
@@ -880,9 +910,9 @@ async function liveAfterWrite(env: Env, opts?: LiveNotifyOptions): Promise<void>
 }
 
 export default {
-  fetch(req: Request, env: Env): Promise<Response> {
+  fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     return withLocaleScope(async () => {
-      const res = await handleFetch(req, env);
+      const res = await handleFetch(req, env, ctx);
       // 网页 REST、MCP、导入、恢复都提醒所有设备；只有 POST sync 跳过发起方。流式响应里的写入由 LiveHub 的 1 秒兜底检查发现
       if (req.method !== 'GET' && req.method !== 'HEAD') await liveAfterWrite(env, liveNotes.get(req));
       return res;
@@ -897,7 +927,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-async function handleFetch(req: Request, env: Env): Promise<Response> {
+async function handleFetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   const prefix = normalizeBasePath(env.BASE_PATH);
   url.pathname = stripBase(url.pathname, prefix);
@@ -918,7 +948,7 @@ async function handleFetch(req: Request, env: Env): Promise<Response> {
         applyLocale(requestLocale(req, s));
       }
     }
-    if (url.pathname.startsWith('/api/')) return await api(req, env, url.pathname);
+    if (url.pathname.startsWith('/api/')) return await api(req, env, url.pathname, ctx);
     const cal = url.pathname.match(/^\/cal\/([a-f0-9]{32})\.ics$/);
     if (cal) {
       // 先定长比对令牌，对上了才只读加载账本：猜令牌的请求既得不到计时线索，也不会触发写库

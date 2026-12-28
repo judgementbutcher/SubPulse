@@ -193,7 +193,25 @@
       },
       "telegram": {
         "chatIdPlaceholder": "你的用户 ID 或群 ID",
-        "help": "找 @BotFather 建机器人拿 Token；先给机器人发一条消息，再用 @userinfobot 查自己的 ID"
+        "allowedChatIds": "额外允许的 Chat ID",
+        "allowedChatIdsPlaceholder": "可选，逗号分隔（默认已包含上方 Chat ID）",
+        "help": "找 @BotFather 建机器人拿 Token；先给机器人发一条消息，再用 @userinfobot 查自己的 ID",
+        "botTitle": "Telegram 助手模式",
+        "botFoot": "直接复用当前通知 Bot：在 Telegram 内支持 /overview、/upcoming、/list、/find、/sub、/wallet、/carpool 等命令与快捷按钮，并自动联动内置 AI 助手（发文字或收据截图生成草稿，按钮确认后落库）。定时提醒也将附带快捷操作按钮。",
+        "botStatus": "助手状态",
+        "botActive": "已启用",
+        "botActiveWithName": "已启用（@{username}）",
+        "botBoundOther": "当前由其他 Telegram 渠道启用",
+        "botInactive": "未启用",
+        "botEnable": "启用助手并注册 Webhook",
+        "botRebind": "重新注册 Webhook",
+        "botDisable": "停用助手",
+        "botEnabledToast": "Telegram 助手已启用，Webhook 与命令菜单已注册",
+        "botDisabledToast": "Telegram 助手已停用",
+        "botBadge": "Telegram（助手已启用）",
+        "botWebhook": "Webhook 地址",
+        "botAiReady": "已联动 AI（支持自然语言与识图）",
+        "botAiOff": "未配置 AI（快捷命令与按钮仍可用）"
       },
       "lark": {
         "name": "飞书 / Lark",

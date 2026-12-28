@@ -201,7 +201,25 @@
       },
       "telegram": {
         "chatIdPlaceholder": "Your user ID or group ID",
-        "help": "Create a bot with @BotFather to get a token. Send your bot a message first, then use @userinfobot to find your ID"
+        "allowedChatIds": "Extra allowed Chat IDs",
+        "allowedChatIdsPlaceholder": "Optional, comma-separated (Chat ID above is always allowed)",
+        "help": "Create a bot with @BotFather to get a token. Send your bot a message first, then use @userinfobot to find your ID",
+        "botTitle": "Telegram Assistant Mode",
+        "botFoot": "Reuses this notification bot for two-way commands (/overview, /upcoming, /list, /find, /sub, /wallet, /carpool), inline action buttons, and built-in AI capture (send text or receipt screenshots; writes require confirmation). Scheduled alerts also gain quick-action buttons.",
+        "botStatus": "Assistant",
+        "botActive": "Enabled",
+        "botActiveWithName": "Enabled (@{username})",
+        "botBoundOther": "Bound to another Telegram channel",
+        "botInactive": "Off",
+        "botEnable": "Enable & register webhook",
+        "botRebind": "Re-register webhook",
+        "botDisable": "Disable assistant",
+        "botEnabledToast": "Telegram assistant enabled (webhook & command menu registered)",
+        "botDisabledToast": "Telegram assistant disabled",
+        "botBadge": "Telegram (Assistant on)",
+        "botWebhook": "Webhook URL",
+        "botAiReady": "AI linked (natural language & screenshots)",
+        "botAiOff": "AI not configured (commands & buttons still work)"
       },
       "lark": {
         "name": "Lark (Feishu)",

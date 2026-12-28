@@ -234,6 +234,221 @@ export async function enrichDraft(args: Record<string, unknown>, catalogue = fal
   return { args: out, filled };
 }
 
+export interface AssistantProposal {
+  id: string;
+  tool: string;
+  args: Record<string, unknown>;
+  preview: unknown;
+  filled: string[];
+}
+
+export interface AssistantTurnResult {
+  reply: string;
+  proposals: AssistantProposal[];
+  messages: ApiMessage[];
+  outcome?: AssistantOutcome;
+  aborted?: boolean;
+  error?: { kind: ErrorKind; status?: number; message: string };
+}
+
+/**
+ * 执行一轮完整 AI 助手对话（供网页 SSE 流与 Telegram 助手复用）：
+ * 查询工具直接执行；写入工具强制 dry_run，收集为 proposals 等待用户确认。
+ */
+export async function runAssistantTurn(
+  env: Env,
+  body: { history?: ApiMessage[]; text?: string; images?: string[]; sessionId?: string },
+  signal: AbortSignal,
+  emit?: Emit,
+): Promise<AssistantTurnResult> {
+  const added: ApiMessage[] = [];
+  const proposals: AssistantProposal[] = [];
+  let reply = '';
+  const forward: Emit = (ev) => {
+    if (ev.type === 'text' && typeof ev.text === 'string') reply += ev.text;
+    else if (ev.type === 'step') reply = '';
+    emit?.(ev);
+  };
+  try {
+    const cfg = await getConfig(env);
+    if (!cfg || !isConfigured(cfg)) throw Object.assign(new Error(t('server.assistant.noKey')), { kind: 'config' });
+    const preset = resolveProvider(cfg);
+    const images = (body.images ?? []).filter((u) => typeof u === 'string' && u.startsWith('data:image/')).slice(0, 8);
+    const user = userMessage(String(body.text ?? ''), images);
+    added.push(user);
+    const history = dropOldImages(Array.isArray(body.history) ? body.history : [], 0);
+    // 同轮内的活跃消息列表保留各家 Provider 元数据（如 Anthropic thinking signature / Gemini thoughtSignature）
+    const liveMessages: ModelMessage[] = toModelMessages([...history, user], preset.protocol);
+    // 这一问里的草稿叠在一起，后面的工具能看到前面的草稿
+    const tools: Tool[] = ASSISTANT_TOOLS;
+    const ctx = {
+      env,
+      overlay: new Map(),
+      access: { client: 'assistant', scope: 'write' },
+    } satisfies ToolCtx;
+    const sysPrompt = await systemPrompt(env);
+    const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
+    let forceOpenCode = false;
+    const drafted = new Set<string>();
+    let failures: ToolFailure[] = [];
+    let lastSuccessRound = -1;
+    let exhausted = true;
+    const TURN_TIMEOUT_MS = 180_000;
+    const withTurnTimeout = () => AbortSignal.any([signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const { turn, responseMessages, openCodeSession } = await streamTurn(cfg, sysPrompt, liveMessages, tools, forward, withTurnTimeout(), undefined, 2, {
+        id: sessionId,
+        forceOpenCode,
+      });
+      if (openCodeSession) forceOpenCode = true;
+      const asstMsg = assistantMessage(turn);
+      added.push(asstMsg);
+      const calls = turn.toolCalls.filter(Boolean);
+      if (responseMessages.length) liveMessages.push(...withoutSdkToolResults(responseMessages, new Set(calls.map((c) => c.id))));
+      else liveMessages.push(...toModelMessages([asstMsg], preset.protocol));
+      if (turn.usage) forward({ type: 'usage', ...turn.usage });
+      if (!calls.length) {
+        exhausted = false;
+        break;
+      }
+      forward({ type: 'step' });
+      const toolResults: Array<{ type: 'tool-result'; toolCallId: string; toolName: string; output: { type: 'text'; value: string } }> = [];
+      for (const call of calls) {
+        const tool = tools.find((x) => x.name === call.function.name);
+        const { args, error: parseError } = parseArgs(call.function.arguments);
+        // 同一问里重复出同一个写操作草稿：不再执行、不显示，直接告诉模型已经有了
+        const sig = draftSignature(call.function.name, args);
+        if (tool?.write && drafted.has(sig)) {
+          const dup = JSON.stringify({ duplicate: true, note: 'This exact draft was already shown to the user in this turn. Do not call it again.' });
+          added.push({ role: 'tool', tool_call_id: call.id, content: dup });
+          toolResults.push({ type: 'tool-result', toolCallId: call.id, toolName: call.function.name, output: { type: 'text', value: dup } });
+          continue;
+        }
+        forward({ type: 'tool', id: call.id, name: call.function.name, args, status: 'running' });
+        let content: string;
+        try {
+          if (!tool) throw new Error(`unknown tool ${call.function.name}`);
+          if (parseError) throw new Error(`invalid arguments: ${parseError}`);
+          if (tool.write) {
+            const { args: full, filled } =
+              tool.name === 'create_subscription' || tool.name === 'update_subscription'
+                ? await enrichDraft(args, tool.name === 'create_subscription')
+                : { args, filled: [] as string[] };
+            const draft = { ...full, dry_run: true };
+            const preview = await tool.run(draft, ctx);
+            const clean = confirmationArgs(tool.name, draft, preview);
+            drafted.add(sig);
+            lastSuccessRound = round;
+            failures = remainingFailures(failures, tool.name, args, preview);
+            proposals.push({ id: call.id, tool: tool.name, args: clean, preview, filled });
+            forward({ type: 'tool', id: call.id, name: tool.name, args: clean, status: 'done' });
+            forward({ type: 'proposal', id: call.id, tool: tool.name, args: clean, preview, filled });
+            content = JSON.stringify({
+              draft_shown_to_user: true,
+              auto_filled: filled,
+              note: 'Shown to the user as a card to confirm. Do not call again.',
+              preview,
+            });
+          } else {
+            const result = await tool.run(args, ctx);
+            lastSuccessRound = round;
+            failures = remainingFailures(failures, tool.name, args, result);
+            forward({ type: 'tool', id: call.id, name: tool.name, args, status: 'done', result });
+            content = JSON.stringify(result);
+          }
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          const kind = failureKind(!!tool, !!parseError, e);
+          failures = failures.filter((f) => f.id !== call.id);
+          const { missing } = (e ?? {}) as { missing?: string[] };
+          failures.push({
+            id: call.id,
+            name: call.function.name,
+            args,
+            error: message,
+            round,
+            ...(kind ? { kind } : {}),
+            ...(missing?.length ? { missing } : {}),
+          });
+          forward({ type: 'tool', id: call.id, name: call.function.name, args, status: 'error', error: message });
+          const deletedNow = [...ctx.overlay.values()].some((v) => v === null);
+          content = JSON.stringify({
+            error: message,
+            ...(deletedNow ? { hint: 'Subscriptions you drafted for deletion in this turn are already hidden; that is expected. Do not retry.' } : {}),
+          });
+        }
+        const remainingToolRounds = MAX_ROUNDS - 1 - round;
+        const isLastCallInRound = call === calls[calls.length - 1];
+        if (isLastCallInRound && remainingToolRounds > 0 && remainingToolRounds <= 2) {
+          try {
+            const parsed: unknown = JSON.parse(content);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              content = JSON.stringify({
+                ...(parsed as Record<string, unknown>),
+                _step_budget: {
+                  remaining_tool_rounds: remainingToolRounds,
+                  note:
+                    remainingToolRounds === 1
+                      ? '1 tool round remains after this; batch any final tool calls now or reply directly.'
+                      : `${remainingToolRounds} tool rounds remain after this.`,
+                },
+              });
+            }
+          } catch {
+            // Keep non-object content intact
+          }
+        }
+        const finalContent = toolContent(content);
+        added.push({ role: 'tool', tool_call_id: call.id, content: finalContent });
+        toolResults.push({ type: 'tool-result', toolCallId: call.id, toolName: call.function.name, output: { type: 'text', value: finalContent } });
+      }
+      if (toolResults.length) liveMessages.push({ role: 'tool', content: toolResults });
+    }
+    failures = settleProtocolFailures(failures, lastSuccessRound, !exhausted);
+    if (exhausted) {
+      try {
+        const limitNote = `[Execution limit] No tool calls remain. Summarize only successfully prepared drafts and list unfinished steps. Nothing has been saved. Unresolved errors: ${JSON.stringify(failures.map(({ name, error }) => ({ name, error })))}`;
+        const { turn: closing } = await streamTurn(
+          cfg,
+          sysPrompt,
+          [...liveMessages, { role: 'user', content: limitNote }],
+          undefined,
+          forward,
+          withTurnTimeout(),
+          undefined,
+          0,
+          { id: sessionId, forceOpenCode },
+        );
+        added.push(assistantMessage(closing));
+        if (closing.usage) forward({ type: 'usage', ...closing.usage });
+      } catch {
+        // Even if the provider cannot summarize, finish with an authoritative limit outcome.
+        if (signal.aborted) throw new Error('aborted');
+      }
+    }
+    const outcome: AssistantOutcome = {
+      status: exhausted ? 'limit' : failures.length ? 'partial' : 'complete',
+      drafts: drafted.size,
+      failures: failures.map(({ id, name, error }) => ({ id, name, error })),
+    };
+    if (outcome.status !== 'complete')
+      added.push({
+        role: 'user',
+        content: `[Execution status] ${JSON.stringify(outcome)}. Drafts are not saved. Do not treat this request as fully completed.`,
+      });
+    forward({ type: 'done', messages: added, outcome });
+    return { reply: reply.trim(), proposals, messages: added, outcome };
+  } catch (e) {
+    const err = classifyError(e);
+    if (signal.aborted) {
+      forward({ type: 'done', messages: added, aborted: true });
+      return { reply: reply.trim(), proposals, messages: added, aborted: true };
+    }
+    forward({ type: 'error', kind: err.kind, status: err.status, message: err.message });
+    return { reply: reply.trim(), proposals, messages: added, error: err };
+  }
+}
+
 /**
  * 一次提问：把用户这轮加进历史，和模型来回直到它不再调用工具。
  * 查询工具直接执行；写入工具强制 dry_run，草稿推给前端（proposal），等用户确认。
@@ -250,178 +465,8 @@ export function chat(env: Env, body: { history?: ApiMessage[]; text?: string; im
   }, 15_000);
 
   void (async () => {
-    const added: ApiMessage[] = [];
     try {
-      const cfg = await getConfig(env);
-      if (!cfg || !isConfigured(cfg)) throw Object.assign(new Error(t('server.assistant.noKey')), { kind: 'config' });
-      const preset = resolveProvider(cfg);
-      const images = (body.images ?? []).filter((u) => typeof u === 'string' && u.startsWith('data:image/')).slice(0, 8);
-      const user = userMessage(String(body.text ?? ''), images);
-      added.push(user);
-      const history = dropOldImages(Array.isArray(body.history) ? body.history : [], 0);
-      // 同轮内的活跃消息列表保留各家 Provider 元数据（如 Anthropic thinking signature / Gemini thoughtSignature）
-      const liveMessages: ModelMessage[] = toModelMessages([...history, user], preset.protocol);
-      // 这一问里的草稿叠在一起，后面的工具能看到前面的草稿
-      const tools: Tool[] = ASSISTANT_TOOLS;
-      const ctx = {
-        env,
-        overlay: new Map(),
-        access: { client: 'assistant', scope: 'write' },
-      } satisfies ToolCtx;
-      const sysPrompt = await systemPrompt(env);
-      const sessionId = normalizeSessionId(typeof body.sessionId === 'string' ? body.sessionId : undefined) ?? crypto.randomUUID().replace(/-/g, '');
-      let forceOpenCode = false;
-      const drafted = new Set<string>();
-      let failures: ToolFailure[] = [];
-      let lastSuccessRound = -1;
-      let exhausted = true;
-      const TURN_TIMEOUT_MS = 180_000;
-      const withTurnTimeout = () => AbortSignal.any([signal, AbortSignal.timeout(TURN_TIMEOUT_MS)]);
-      for (let round = 0; round < MAX_ROUNDS; round++) {
-        const { turn, responseMessages, openCodeSession } = await streamTurn(cfg, sysPrompt, liveMessages, tools, emit, withTurnTimeout(), undefined, 2, {
-          id: sessionId,
-          forceOpenCode,
-        });
-        if (openCodeSession) forceOpenCode = true;
-        const asstMsg = assistantMessage(turn);
-        added.push(asstMsg);
-        const calls = turn.toolCalls.filter(Boolean);
-        if (responseMessages.length) liveMessages.push(...withoutSdkToolResults(responseMessages, new Set(calls.map((c) => c.id))));
-        else liveMessages.push(...toModelMessages([asstMsg], preset.protocol));
-        if (turn.usage) emit({ type: 'usage', ...turn.usage });
-        if (!calls.length) {
-          exhausted = false;
-          break;
-        }
-        emit({ type: 'step' });
-        const toolResults: Array<{ type: 'tool-result'; toolCallId: string; toolName: string; output: { type: 'text'; value: string } }> = [];
-        for (const call of calls) {
-          const tool = tools.find((x) => x.name === call.function.name);
-          const { args, error: parseError } = parseArgs(call.function.arguments);
-          // 同一问里重复出同一个写操作草稿：不再执行、不显示，直接告诉模型已经有了
-          const sig = draftSignature(call.function.name, args);
-          if (tool?.write && drafted.has(sig)) {
-            const dup = JSON.stringify({ duplicate: true, note: 'This exact draft was already shown to the user in this turn. Do not call it again.' });
-            added.push({ role: 'tool', tool_call_id: call.id, content: dup });
-            toolResults.push({ type: 'tool-result', toolCallId: call.id, toolName: call.function.name, output: { type: 'text', value: dup } });
-            continue;
-          }
-          emit({ type: 'tool', id: call.id, name: call.function.name, args, status: 'running' });
-          let content: string;
-          try {
-            if (!tool) throw new Error(`unknown tool ${call.function.name}`);
-            if (parseError) throw new Error(`invalid arguments: ${parseError}`);
-            if (tool.write) {
-              const { args: full, filled } =
-                tool.name === 'create_subscription' || tool.name === 'update_subscription'
-                  ? await enrichDraft(args, tool.name === 'create_subscription')
-                  : { args, filled: [] as string[] };
-              const draft = { ...full, dry_run: true };
-              const preview = await tool.run(draft, ctx);
-              const clean = confirmationArgs(tool.name, draft, preview);
-              drafted.add(sig);
-              lastSuccessRound = round;
-              failures = remainingFailures(failures, tool.name, args, preview);
-              emit({ type: 'tool', id: call.id, name: tool.name, args: clean, status: 'done' });
-              emit({ type: 'proposal', id: call.id, tool: tool.name, args: clean, preview, filled });
-              content = JSON.stringify({
-                draft_shown_to_user: true,
-                auto_filled: filled,
-                note: 'Shown to the user as a card to confirm. Do not call again.',
-                preview,
-              });
-            } else {
-              const result = await tool.run(args, ctx);
-              lastSuccessRound = round;
-              failures = remainingFailures(failures, tool.name, args, result);
-              emit({ type: 'tool', id: call.id, name: tool.name, args, status: 'done', result });
-              content = JSON.stringify(result);
-            }
-          } catch (e) {
-            const message = e instanceof Error ? e.message : String(e);
-            const kind = failureKind(!!tool, !!parseError, e);
-            failures = failures.filter((f) => f.id !== call.id);
-            const { missing } = (e ?? {}) as { missing?: string[] };
-            failures.push({
-              id: call.id,
-              name: call.function.name,
-              args,
-              error: message,
-              round,
-              ...(kind ? { kind } : {}),
-              ...(missing?.length ? { missing } : {}),
-            });
-            emit({ type: 'tool', id: call.id, name: call.function.name, args, status: 'error', error: message });
-            const deletedNow = [...ctx.overlay.values()].some((v) => v === null);
-            content = JSON.stringify({
-              error: message,
-              ...(deletedNow ? { hint: 'Subscriptions you drafted for deletion in this turn are already hidden; that is expected. Do not retry.' } : {}),
-            });
-          }
-          const remainingToolRounds = MAX_ROUNDS - 1 - round;
-          const isLastCallInRound = call === calls[calls.length - 1];
-          if (isLastCallInRound && remainingToolRounds > 0 && remainingToolRounds <= 2) {
-            try {
-              const parsed: unknown = JSON.parse(content);
-              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                content = JSON.stringify({
-                  ...(parsed as Record<string, unknown>),
-                  _step_budget: {
-                    remaining_tool_rounds: remainingToolRounds,
-                    note:
-                      remainingToolRounds === 1
-                        ? '1 tool round remains after this; batch any final tool calls now or reply directly.'
-                        : `${remainingToolRounds} tool rounds remain after this.`,
-                  },
-                });
-              }
-            } catch {
-              // Keep non-object content intact
-            }
-          }
-          const finalContent = toolContent(content);
-          added.push({ role: 'tool', tool_call_id: call.id, content: finalContent });
-          toolResults.push({ type: 'tool-result', toolCallId: call.id, toolName: call.function.name, output: { type: 'text', value: finalContent } });
-        }
-        if (toolResults.length) liveMessages.push({ role: 'tool', content: toolResults });
-      }
-      failures = settleProtocolFailures(failures, lastSuccessRound, !exhausted);
-      if (exhausted) {
-        try {
-          const limitNote = `[Execution limit] No tool calls remain. Summarize only successfully prepared drafts and list unfinished steps. Nothing has been saved. Unresolved errors: ${JSON.stringify(failures.map(({ name, error }) => ({ name, error })))}`;
-          const { turn: closing } = await streamTurn(
-            cfg,
-            sysPrompt,
-            [...liveMessages, { role: 'user', content: limitNote }],
-            undefined,
-            emit,
-            withTurnTimeout(),
-            undefined,
-            0,
-            { id: sessionId, forceOpenCode },
-          );
-          added.push(assistantMessage(closing));
-          if (closing.usage) emit({ type: 'usage', ...closing.usage });
-        } catch {
-          // Even if the provider cannot summarize, finish with an authoritative limit outcome.
-          if (signal.aborted) throw new Error('aborted');
-        }
-      }
-      const outcome: AssistantOutcome = {
-        status: exhausted ? 'limit' : failures.length ? 'partial' : 'complete',
-        drafts: drafted.size,
-        failures: failures.map(({ id, name, error }) => ({ id, name, error })),
-      };
-      if (outcome.status !== 'complete')
-        added.push({
-          role: 'user',
-          content: `[Execution status] ${JSON.stringify(outcome)}. Drafts are not saved. Do not treat this request as fully completed.`,
-        });
-      emit({ type: 'done', messages: added, outcome });
-    } catch (e) {
-      const err = classifyError(e);
-      if (signal.aborted) emit({ type: 'done', messages: added, aborted: true });
-      else emit({ type: 'error', kind: err.kind, status: err.status, message: err.message });
+      await runAssistantTurn(env, body, signal, emit);
     } finally {
       clearInterval(heartbeat);
       await writer.close().catch(() => {});
@@ -637,7 +682,7 @@ const CHAT_MAX_BYTES = 1_800_000;
 export async function listChats(env: Env, owner = ''): Promise<unknown[]> {
   const query = owner
     ? env.DB.prepare('SELECT id, data FROM chats WHERE substr(id, 1, ?1) = ?2').bind(owner.length, owner)
-    : env.DB.prepare("SELECT id, data FROM chats WHERE substr(id, 1, 5) <> 'sync:'");
+    : env.DB.prepare("SELECT id, data FROM chats WHERE substr(id, 1, 5) <> 'sync:' AND substr(id, 1, 3) <> 'tg:'");
   const rows = (await query.all<{ id: string; data: string }>()).results;
   return rows
     .map((r) => ({ ...(JSON.parse(r.data) as { createdAt?: string }), id: r.id.slice(owner.length) }))
@@ -659,5 +704,5 @@ export async function saveChat(env: Env, id: string, body: unknown): Promise<voi
 
 export async function clearChats(env: Env, owner = ''): Promise<void> {
   if (owner) await env.DB.prepare('DELETE FROM chats WHERE substr(id, 1, ?1) = ?2').bind(owner.length, owner).run();
-  else await env.DB.prepare("DELETE FROM chats WHERE substr(id, 1, 5) <> 'sync:'").run();
+  else await env.DB.prepare("DELETE FROM chats WHERE substr(id, 1, 5) <> 'sync:' AND substr(id, 1, 3) <> 'tg:'").run();
 }

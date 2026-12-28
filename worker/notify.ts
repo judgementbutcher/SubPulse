@@ -35,6 +35,9 @@ import { channelsOf, type AppState, type PaymentMethod, type Subscription } from
 import type { Env } from './env.ts';
 import { sendTo } from './channels.ts';
 
+export type RowAction =
+  { kind: 'sub'; subId: string; manual?: boolean } | { kind: 'carpool'; subId: string; memberId: string } | { kind: 'wallet'; methodId: string };
+
 export interface Row {
   title: string;
   /** 一行说明：纯文本、Markdown 渠道用；邮件优先用 detail */
@@ -50,6 +53,8 @@ export interface Row {
   detail?: string;
   /** 额外提示，如「优惠结束，恢复原价」 */
   note?: string;
+  /** 可交互通知渠道（如 Telegram Bot 助手）用于生成快捷操作按钮的结构化目标 */
+  action?: RowAction;
 }
 
 export interface Section {
@@ -142,6 +147,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         tone: end ? 'muted' : undefined,
         icon: iconOf(s),
         days: d,
+        action: { kind: 'sub', subId: s.id },
       });
       headline.push(t(end ? 'notify.contract.endHeadline' : 'notify.contract.headline', { name: s.name, when: relDays(d) }));
     }
@@ -156,6 +162,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
           tone: 'warn',
           icon: iconOf(s),
           days: d,
+          action: { kind: 'sub', subId: s.id },
         });
         headline.push(t('notify.trial.headline', { name: s.name, when: relDays(d) }));
       }
@@ -183,6 +190,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
           days: d,
           detail: [cnDate(md.date, true), tag, s.datacenter, method?.name].filter(Boolean).join(' · '),
           note: drop ? t('notify.renew.dropSub') : undefined,
+          action: { kind: 'sub', subId: s.id, manual: true },
         });
         headline.push(
           drop
@@ -219,6 +227,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
             days: d,
             detail: [cnDate(n, true), dropTag, s.datacenter, method?.name].filter(Boolean).join(' · '),
             note,
+            action: { kind: 'sub', subId: s.id },
           });
           headline.push(
             drop
@@ -240,6 +249,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
             days: d,
             tone: 'warn',
             icon: iconOf(s),
+            action: { kind: 'sub', subId: s.id },
           });
           headline.push(t('core.renewal.cancelReminder', { date: cnDate(deadline, true) }));
         }
@@ -257,6 +267,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
           tone: drop ? 'warn' : 'muted',
           icon: iconOf(s),
           days: d,
+          action: { kind: 'sub', subId: s.id },
         });
         headline.push(
           drop
@@ -290,6 +301,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         amount: fee,
         tone: d < 0 ? 'warn' : undefined,
         icon: iconOf(s),
+        action: { kind: 'carpool', subId: s.id, memberId: m.id },
       });
       if (d <= 0) headline.push(t('notify.carpool.headline', { member: m.name, name: s.name }));
     }
@@ -307,6 +319,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         amount: relDays(left),
         tone: 'warn',
         icon: methodIcon(m),
+        action: { kind: 'wallet', methodId: m.id },
       });
       headline.push(t('notify.balance.expiringHeadline', { name: m.name }));
     }
@@ -319,6 +332,7 @@ export function buildDaily(state: AppState, today: string): Digest | undefined {
         amount: relDays(d),
         tone: 'warn',
         icon: methodIcon(m),
+        action: { kind: 'wallet', methodId: m.id },
       });
       headline.push(t('notify.balance.headline', { name: m.name }));
     }
@@ -403,6 +417,7 @@ export function buildMonthly(state: AppState, today: string): Digest | undefined
             amountSub: c.currency !== base ? `≈ ${money(convert(c.amount, c.currency, base, state.fx), base)}` : undefined,
             icon: iconOf(c.sub),
             detail: [cnDate(c.date, true), method?.name].filter(Boolean).join(' · '),
+            action: { kind: 'sub', subId: c.sub.id },
           };
         }),
         total: charges.length ? { label: t('notify.email.total'), amount: `≈ ${money(sum, base)}` } : undefined,

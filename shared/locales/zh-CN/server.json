@@ -71,5 +71,12 @@
   "duplicateId": "导入的订阅 id 重复：{id}",
   "pluginInvalid": "插件字段有误",
   "pluginNeedsNewer": "这个插件需要更新版本的 SubPulse，请先更新 SubPulse",
-  "pluginUnsupported": "插件用了当前 SubPulse 版本不支持的内容：{detail}"
+  "pluginUnsupported": "插件用了当前 SubPulse 版本不支持的内容：{detail}",
+  "telegram": {
+    "channelNotFound": "找不到该 Telegram 通知渠道，请先保存渠道配置",
+    "missingToken": "请先填写 Bot Token",
+    "missingChatId": "请先填写有效的 Chat ID",
+    "httpsRequired": "Telegram Webhook 必须使用 HTTPS 公开地址，请先通过 HTTPS 访问或配置 SITE_URL",
+    "apiError": "Telegram 接口返回错误：{error}"
+  }
 }

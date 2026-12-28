@@ -80,5 +80,12 @@
   "duplicateId": "Duplicate subscription id in import: {id}",
   "pluginInvalid": "Some plugin fields aren't valid",
   "pluginNeedsNewer": "This plugin needs a newer version of SubPulse. Update SubPulse first.",
-  "pluginUnsupported": "This plugin uses something this version of SubPulse does not support: {detail}"
+  "pluginUnsupported": "This plugin uses something this version of SubPulse does not support: {detail}",
+  "telegram": {
+    "channelNotFound": "Telegram channel not found. Save the channel configuration first.",
+    "missingToken": "Enter a Bot Token first.",
+    "missingChatId": "Enter a valid Chat ID first.",
+    "httpsRequired": "Telegram webhooks require a public HTTPS URL. Open this site over HTTPS or configure SITE_URL.",
+    "apiError": "Telegram API error: {error}"
+  }
 }
