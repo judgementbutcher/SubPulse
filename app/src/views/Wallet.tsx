@@ -408,16 +408,14 @@ function MethodSheet({
                 <Icon name="link" />
               </a>
             )}
-            {(r || BALANCE_KINDS.includes(m.kind)) && (
-              <IconButton
-                className="accent"
-                onClick={() => onTopup(r?.current ?? 0)}
-                title={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
-                aria-label={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
-              >
-                <Icon name="plus" />
-              </IconButton>
-            )}
+            <IconButton
+              className="accent"
+              onClick={() => onTopup(r?.current ?? 0)}
+              title={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
+              aria-label={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
+            >
+              <Icon name="plus" />
+            </IconButton>
           </>
         )
       }
@@ -782,9 +780,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
   const day = today();
   const recalibrated = f.balanceAsOf === day && (f.balance !== m.balance || m.balanceAsOf !== day);
   const balanceFoot =
-    balanceKind && f.balance != null
-      ? calibrationNote(runwayFor(f, state, day), f, day, recalibrated ? dueTodayOf(f, f.balance, state, day) : undefined)
-      : undefined;
+    f.balance != null ? calibrationNote(runwayFor(f, state, day), f, day, recalibrated ? dueTodayOf(f, f.balance, state, day) : undefined) : undefined;
   const val = (e: { target: EventTarget | null }) => (e.target as HTMLInputElement).value;
   return (
     <Sheet
@@ -945,42 +941,44 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
             <NumInput className="num" value={f.cashback} placeholder={t('wallet.editor.cashbackPh')} onValue={(n) => up({ cashback: n || undefined })} />
           </Cell>
         </Group>
-        {balanceKind && (
-          <Group title={t('wallet.editor.balanceGroup')} foot={balanceFoot}>
-            <Cell label={t('wallet.editor.balance')}>
-              <NumInput
-                className="num"
-                ccy={f.currency}
-                value={f.balance}
-                placeholder={t('wallet.editor.optional')}
-                onValue={(n) => up({ ...editedBalance(m, n, day, pickedAsOf), ...(n == null ? { balanceExpires: undefined } : {}) })}
-              />
-            </Cell>
-            <Cell label={t('wallet.editor.asOf')}>
-              <DatePicker
-                value={f.balanceAsOf}
-                max={day}
-                onChange={(v) => {
-                  setPickedAsOf(v);
-                  up({ balanceAsOf: v ?? (f.balance == null ? undefined : day) });
-                }}
-              />
-            </Cell>
-            {f.balance != null && (
-              <Cell label={t('wallet.editor.expires')}>
-                <DatePicker value={liveExpiry(f, day)} onChange={(v) => up({ balanceExpires: v })} clearable />
+        <Group title={t('wallet.editor.balanceGroup')} foot={balanceFoot}>
+          <Cell label={t('wallet.editor.balance')}>
+            <NumInput
+              className="num"
+              ccy={f.currency}
+              value={f.balance}
+              placeholder={t('wallet.editor.optional')}
+              onValue={(n) => up({ ...editedBalance(m, n, day, pickedAsOf), ...(n == null ? { balanceExpires: undefined } : {}) })}
+            />
+          </Cell>
+          {(balanceKind || f.balance != null) && (
+            <>
+              <Cell label={t('wallet.editor.asOf')}>
+                <DatePicker
+                  value={f.balanceAsOf}
+                  max={day}
+                  onChange={(v) => {
+                    setPickedAsOf(v);
+                    up({ balanceAsOf: v ?? (f.balance == null ? undefined : day) });
+                  }}
+                />
               </Cell>
-            )}
-            <Cell label={t('wallet.editor.lowAlert')}>
-              <Picker
-                value={f.lowRunwayDays ?? 30}
-                onChange={(d) => up({ lowRunwayDays: d })}
-                options={[7, 14, 30, 60].map((d) => ({ value: d, label: t('wallet.editor.lowAlertOpt', { count: d }) }))}
-                ariaLabel={t('wallet.editor.lowAlertAria')}
-              />
-            </Cell>
-          </Group>
-        )}
+              {f.balance != null && (
+                <Cell label={t('wallet.editor.expires')}>
+                  <DatePicker value={liveExpiry(f, day)} onChange={(v) => up({ balanceExpires: v })} clearable />
+                </Cell>
+              )}
+              <Cell label={t('wallet.editor.lowAlert')}>
+                <Picker
+                  value={f.lowRunwayDays ?? 30}
+                  onChange={(d) => up({ lowRunwayDays: d })}
+                  options={[7, 14, 30, 60].map((d) => ({ value: d, label: t('wallet.editor.lowAlertOpt', { count: d }) }))}
+                  ariaLabel={t('wallet.editor.lowAlertAria')}
+                />
+              </Cell>
+            </>
+          )}
+        </Group>
         <Group title={t('wallet.editor.notes')}>
           <div className="cell">
             <span className="cell-r">

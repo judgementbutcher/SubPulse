@@ -771,21 +771,22 @@ private fun MethodEditorSheet(
                     )
                 }
 
-                // Balance group (matching Web Screenshot 2!)
-                if (isBalanceKind || balanceText.isNotBlank()) {
-                    SectionGroup(title = "余额") {
-                        WalletInlineInputCell(
-                            label = "当前余额",
-                            value = balanceText,
-                            placeholder = "可选",
-                            keyboardType = KeyboardType.Decimal,
-                            onValueChange = {
-                                balanceText = it
-                                if (!datePicked) balanceAsOf = calibrationDate(
-                                    initial, it.trim().toDoubleOrNull(), null, BillingEngine.formatDate(today),
-                                ).orEmpty()
-                            },
-                        )
+                // Balance group (all payment method kinds may optionally track balance)
+                SectionGroup(title = "余额") {
+                    WalletInlineInputCell(
+                        label = "当前余额",
+                        value = balanceText,
+                        placeholder = "可选",
+                        keyboardType = KeyboardType.Decimal,
+                        showDivider = isBalanceKind || balanceText.isNotBlank(),
+                        onValueChange = {
+                            balanceText = it
+                            if (!datePicked) balanceAsOf = calibrationDate(
+                                initial, it.trim().toDoubleOrNull(), null, BillingEngine.formatDate(today),
+                            ).orEmpty()
+                        },
+                    )
+                    if (isBalanceKind || balanceText.isNotBlank()) {
                         GroupCell(
                             label = "校准日",
                             trailing = {

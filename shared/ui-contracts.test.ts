@@ -445,3 +445,18 @@ test('自定义合同切换月年单位保留可用数值，并限制目标单�
     assert.equal(contractError(saved.contract, f.cycle as any), undefined);
   }
 });
+
+test('所有类型的支付方式均可编辑与设置余额，概览钱包卡片同步展示带余额的非余额类卡', () => {
+  const wallet = read('../app/src/views/Wallet.tsx');
+  const editor = wallet.slice(wallet.indexOf('function MethodEditor'), wallet.indexOf('function LogoField'));
+  assert.doesNotMatch(editor, /\{balanceKind && \(\s*<Group title=\{t\('wallet\.editor\.balanceGroup'\)/);
+  assert.match(editor, /<Group title=\{t\('wallet\.editor\.balanceGroup'\)\} foot=\{balanceFoot\}>/);
+  assert.match(editor, /const balanceFoot =\s*f\.balance != null/);
+  const sheet = wallet.slice(wallet.indexOf('function MethodSheet'), wallet.indexOf('function calibrationNote'));
+  assert.doesNotMatch(sheet, /\{\(r \|\| BALANCE_KINDS\.includes\(m\.kind\)\) &&/);
+  assert.match(sheet, /onClick=\{\(\) => onTopup\(r\?\.current \?\? 0\)\}/);
+
+  const overview = read('../app/src/views/Overview.tsx');
+  const brief = overview.slice(overview.indexOf('function WalletBrief'), overview.indexOf('function Tips'));
+  assert.match(brief, /m\.balance != null \|\| BALANCE_KINDS\.includes\(m\.kind\)/);
+});

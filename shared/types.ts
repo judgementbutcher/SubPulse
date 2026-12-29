@@ -486,7 +486,7 @@ export interface PaymentMethod {
   name: string;
   kind: MethodKind;
   currency: string;
-  /** 余额类账户才有：asOf 当天的余额 */
+  /** 可选：asOf 当天的余额（设置后追踪余额续航与不足提醒） */
   balance?: number;
   balanceAsOf?: string;
   /** 余额到期日（含当天）：之后剩下的余额作废，如话费余额；早于校准日的视为已失效不再计 */

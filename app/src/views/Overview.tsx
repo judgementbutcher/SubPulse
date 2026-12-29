@@ -553,9 +553,10 @@ function DueSoon({ state, today, onOpen }: { state: AppState; today: string; onO
 /** 钱包小结：余额账户还能撑多久 */
 function WalletBrief({ state, today }: { state: AppState; today: string }) {
   const rows = state.methods
-    .filter((m) => BALANCE_KINDS.includes(m.kind) && state.subscriptions.some((s) => s.methodId === m.id))
+    .filter((m) => (m.balance != null || BALANCE_KINDS.includes(m.kind)) && state.subscriptions.some((s) => s.methodId === m.id))
     .map((m) => ({ m, r: runwayFor(m, state, today) }));
-  const cards = state.methods.filter((m) => !BALANCE_KINDS.includes(m.kind));
+  const rowIds = new Set(rows.map((x) => x.m.id));
+  const cards = state.methods.filter((m) => !rowIds.has(m.id) && !BALANCE_KINDS.includes(m.kind));
   return (
     <div className="card">
       <div className="card-h">
