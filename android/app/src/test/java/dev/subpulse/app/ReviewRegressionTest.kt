@@ -108,4 +108,16 @@ class ReviewRegressionTest {
         assertEquals(listOf("XYZ"), BillingEngine.missingCurrencies(listOf(sub), "USD", FxTableDto()))
         assertTrue(BillingEngine.missingCurrencies(listOf(sub), "XYZ", FxTableDto()).isEmpty())
     }
+
+    @Test fun editingUpcomingOrEndedSinglePhasePriceDoesNotAppendTodayHistoryPoint() {
+        val upcoming = SubscriptionDto("future", "Future", start = "2027-02-01", price = 10.0)
+        val changedFuture = applyPhaseForm(upcoming, upcoming.copy(price = 15.0), LocalDate.of(2026, 12, 29))
+        assertNull(changedFuture.priceHistory)
+        assertEquals(15.0, changedFuture.price, 0.001)
+
+        val ended = SubscriptionDto("ended", "Ended", start = "2025-01-01", end = "2025-12-31", status = "cancelled", price = 10.0)
+        val changedEnded = applyPhaseForm(ended, ended.copy(price = 12.0), LocalDate.of(2026, 12, 29))
+        assertNull(changedEnded.priceHistory)
+        assertEquals(12.0, changedEnded.price, 0.001)
+    }
 }

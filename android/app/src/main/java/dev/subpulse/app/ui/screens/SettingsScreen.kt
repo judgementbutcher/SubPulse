@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -79,6 +81,7 @@ import dev.subpulse.app.ui.components.PickerOption
 import dev.subpulse.app.ui.components.PickerPill
 import dev.subpulse.app.ui.components.PrimaryPillButton
 import dev.subpulse.app.ui.components.SectionGroup
+import dev.subpulse.app.ui.components.SegmentedControl
 import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubIconLoader
 import dev.subpulse.app.ui.components.SubPulseLogoMark
@@ -871,21 +874,18 @@ fun SettingsScreen(
             onSelect = { w -> onUpdateSettings { it.copy(weekStart = w) } },
             onDismiss = { activePicker = null },
         )
-        "remindDays" -> OptionPickerSheet(
-            title = "默认提前提醒天数",
-            options = listOf(
-                PickerOption(-1, "关闭提醒"),
-                PickerOption(0, "扣款当天"),
-                PickerOption(1, "提前 1 天"),
-                PickerOption(3, "提前 3 天"),
-                PickerOption(7, "提前 7 天"),
-                PickerOption(14, "提前 14 天"),
-                PickerOption(30, "提前 30 天"),
-            ),
-            selected = settings.remindDays,
-            onSelect = { d -> onUpdateSettings { it.copy(remindDays = d) } },
-            onDismiss = { activePicker = null },
-        )
+        "remindDays" -> {
+            val leadDays = (listOf(0, 1, 3, 7, 14, 30) + if (settings.remindDays >= 0) listOf(settings.remindDays) else emptyList()).distinct().sorted()
+            OptionPickerSheet(
+                title = "默认提前提醒天数",
+                options = listOf(PickerOption(-1, "关闭提醒")) + leadDays.map { d ->
+                    PickerOption(d, if (d == 0) "扣款当天" else "提前 $d 天")
+                },
+                selected = settings.remindDays,
+                onSelect = { d -> onUpdateSettings { it.copy(remindDays = d) } },
+                onDismiss = { activePicker = null },
+            )
+        }
         "notifyHour" -> OptionPickerSheet(
             title = "每日提醒时间",
             options = (0..23).map { h -> PickerOption(h, "${String.format(java.util.Locale.US, "%02d", h)}:00") },
@@ -904,28 +904,60 @@ fun SettingsScreen(
     }
 
     if (showMultiNodeSheet) {
-        val nodes = listOf(30, 14, 7, 3, 1, 0)
+        val nodes = remember(settings.remindSchedule) {
+            (listOf(90, 60, 30, 14, 7, 3, 1, 0) + (settings.remindSchedule ?: emptyList())).distinct().sortedDescending()
+        }
+        var mode by remember(settings.remindSchedule) {
+            mutableStateOf(
+                when {
+                    settings.remindSchedule == null -> "default"
+                    settings.remindSchedule.isEmpty() -> "off"
+                    else -> "custom"
+                },
+            )
+        }
         var picked by remember(settings.remindSchedule) {
             mutableStateOf((settings.remindSchedule ?: emptyList()).toSet())
         }
         ModalBottomSheet(onDismissRequest = { showMultiNodeSheet = false }, containerColor = sp.card) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("全局多节点提醒", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
-                Text("勾选希望在到期前哪些天收到提醒；全不选则按默认提前天数触发。", style = MaterialTheme.typography.bodySmall, color = sp.label2)
+                Text("选择「跟随默认」将恢复使用上方默认提前天数；勾选节点则按多节点触发。", style = MaterialTheme.typography.bodySmall, color = sp.label2)
+                SegmentedControl(
+                    options = listOf(
+                        "default" to "跟随默认",
+                        "custom" to "多节点",
+                        "off" to "不提醒",
+                    ),
+                    selected = mode,
+                    onSelect = { mode = it },
+                )
                 nodes.forEach { d ->
-                    val checked = d in picked
+                    val checked = mode == "custom" && d in picked
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { picked = if (checked) picked - d else picked + d }
+                            .clickable {
+                                mode = "custom"
+                                picked = if (checked) picked - d else picked + d
+                            }
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = checked, onCheckedChange = { c -> picked = if (c) picked + d else picked - d })
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { c ->
+                                mode = "custom"
+                                picked = if (c) picked + d else picked - d
+                            },
+                        )
                         Text(if (d == 0) "到期当天" else "提前 $d 天", style = MaterialTheme.typography.bodyMedium, color = sp.label)
                     }
                 }
@@ -933,8 +965,12 @@ fun SettingsScreen(
                     TextButton(onClick = { showMultiNodeSheet = false }) { Text("取消") }
                     TextButton(
                         onClick = {
-                            val sorted = picked.sortedDescending()
-                            onUpdateSettings { it.copy(remindSchedule = sorted.ifEmpty { null }) }
+                            val nextSchedule = when (mode) {
+                                "default" -> null
+                                "off" -> emptyList()
+                                else -> picked.sortedDescending().ifEmpty { null }
+                            }
+                            onUpdateSettings { it.copy(remindSchedule = nextSchedule) }
                             showMultiNodeSheet = false
                         },
                     ) {

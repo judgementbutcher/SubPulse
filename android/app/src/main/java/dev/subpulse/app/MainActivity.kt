@@ -749,6 +749,7 @@ class MainActivity : FragmentActivity() {
                                 initial = editingSub,
                                 allSubs = subs,
                                 methods = methods,
+                                categories = settings.categories.orEmpty(),
                                 defaultCurrency = settings.baseCurrency,
                                 defaultMethodId = settings.defaultMethodId,
                                 assistantConfigured = assistantConfigured,

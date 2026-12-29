@@ -9,8 +9,16 @@ import java.time.LocalDate
 internal fun applyPhaseForm(original: SubscriptionDto, form: SubscriptionDto, today: LocalDate): SubscriptionDto {
     val phases = original.phases ?: return if (original.price != form.price && original.currency == form.currency && original.cycle == form.cycle) {
         val date = BillingEngine.formatDate(today)
-        val history = original.priceHistory ?: listOf(PricePointDto(original.start, original.price))
-        form.copy(priceHistory = (history.filter { it.from != date } + PricePointDto(date, form.price)).sortedBy { it.from })
+        if (original.start <= date && (original.end == null || date <= original.end)) {
+            val history = original.priceHistory ?: listOf(PricePointDto(original.start, original.price))
+            form.copy(priceHistory = (history.filter { it.from != date } + PricePointDto(date, form.price)).sortedBy { it.from })
+        } else {
+            val history = original.priceHistory?.let { h ->
+                val latest = h.maxByOrNull { it.from }?.from
+                h.map { if (it.from == latest) it.copy(amount = form.price) else it }
+            }
+            form.copy(priceHistory = history)
+        }
     } else form
     if (phases.isEmpty()) return form
     val current = BillingEngine.currentPhase(original, today)

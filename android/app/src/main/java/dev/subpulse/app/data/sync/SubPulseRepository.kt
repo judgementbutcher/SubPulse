@@ -293,6 +293,7 @@ class SubPulseRepository(
                     put("tags", buildJsonArray { sub.tags.forEach { add(JsonPrimitive(it)) } })
                 }
                 if (sub.planToDrop == true) put("plan_to_drop", true)
+                sub.remindDays?.let { put("remind_days", it) }
                 sub.remindSchedule?.let { list ->
                     put("remind_schedule", buildJsonArray { list.forEach { add(JsonPrimitive(it)) } })
                 }
@@ -423,6 +424,10 @@ class SubPulseRepository(
             setMap["plan_to_drop"] = JsonPrimitive(updated.planToDrop == true)
             expectMap["planToDrop"] = rawField("planToDrop")
         }
+        if (previous.remindDays != updated.remindDays) {
+            setMap["remind_days"] = updated.remindDays?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["remindDays"] = rawField("remindDays")
+        }
         if (previous.remindSchedule != updated.remindSchedule) {
             setMap["remind_schedule"] = updated.remindSchedule?.let { list ->
                 buildJsonArray { list.forEach { add(JsonPrimitive(it)) } }
@@ -439,12 +444,48 @@ class SubPulseRepository(
             expectMap["intro"] = rawField("intro")
         }
 
-        if (!previous.phases.isNullOrEmpty()) {
+        val planKeys = listOf(
+            "price", "currency", "cycle", "billing", "start", "end",
+            "stop", "status", "priceHistory", "phases", "methodId", "region", "planned",
+        )
+        val isMultiPhase = !previous.phases.isNullOrEmpty()
+        val singlePhasePlanEdit = !isMultiPhase && (previous.currency != updated.currency || previous.cycle != updated.cycle)
+        val singlePhasePriceChange = !isMultiPhase && previous.currency == updated.currency && previous.cycle == updated.cycle && previous.price != updated.price
+        val todayInSinglePhase = previous.start <= todayStr && (previous.end == null || todayStr <= previous.end)
+        val needsPhaseEdit = isMultiPhase || singlePhasePlanEdit || (singlePhasePriceChange && !todayInSinglePhase)
+
+        // 若本次要通过 set_status@1 写入 trial_end 或修改已停用/终止订阅的停用日，从 update_subscription@1 中移除避免冲突
+        val statusChanged = previous.status != updated.status
+        val editingStoppedEnd = !statusChanged &&
+            previous.end != updated.end &&
+            updated.status in setOf("cancelled", "terminated") &&
+            (previous.stop != null || updated.status == "terminated")
+        if (statusChanged && updated.status == "trial") {
+            setMap.remove("trial_end")
+            expectMap.remove("trialEnd")
+        }
+        if (editingStoppedEnd) {
+            setMap.remove("end")
+            expectMap.remove("end")
+        }
+
+        if (needsPhaseEdit) {
             val phaseSet = linkedMapOf<String, JsonElement>()
             val beforePhase = json.encodeToJsonElement(SubscriptionDto.serializer(), current).jsonObject
             val form = json.encodeToJsonElement(SubscriptionDto.serializer(), updated).jsonObject
-            val fields = mapOf("price" to "price", "currency" to "currency", "cycle" to "cycle", "billing" to "billing",
-                "renewal" to "renewal", "methodId" to "method", "region" to "region", "nextDue" to "nextDue", "intro" to "intro", "bundle" to "bundle")
+            val fields = buildMap {
+                if (!isMultiPhase) put("start", "start")
+                put("price", "price")
+                put("currency", "currency")
+                put("cycle", "cycle")
+                put("billing", "billing")
+                put("renewal", "renewal")
+                put("methodId", "method")
+                put("region", "region")
+                put("nextDue", "nextDue")
+                put("intro", "intro")
+                put("bundle", "bundle")
+            }
             for ((field, arg) in fields) {
                 if (beforePhase[field] != form[field]) {
                     phaseSet[arg] = if (field == "bundle") updated.bundle?.let { b -> buildJsonObject {
@@ -453,13 +494,15 @@ class SubPulseRepository(
                     } } ?: JsonNull else form[field] ?: JsonNull
                 }
             }
-            for (arg in listOf("billing", "renewal", "method", "region", "next_due", "intro", "bundle")) setMap.remove(arg)
-            for (field in listOf("billing", "renewal", "methodId", "region", "nextDue", "intro", "bundle")) expectMap.remove(field)
+            for (arg in listOf("start", "billing", "renewal", "method", "region", "next_due", "intro", "bundle")) setMap.remove(arg)
+            for (field in listOf("start", "billing", "renewal", "methodId", "region", "nextDue", "intro", "bundle")) expectMap.remove(field)
             if (phaseSet.isNotEmpty()) enqueueOp(buildJsonObject {
                 put("name", "change_plan@1")
                 put("target", "sub/${previous.id}")
                 put("at", buildJsonObject { put("date", todayStr) })
-                put("expect", buildJsonObject { put("phases", rawField("phases")) })
+                put("expect", buildJsonObject {
+                    for (k in planKeys) put(k, rawField(k))
+                })
                 put("args", buildJsonObject {
                     put("subscription", previous.id)
                     put("action", "edit")
@@ -467,99 +510,140 @@ class SubPulseRepository(
                     put("set", JsonObject(phaseSet))
                 })
             })
-        }
-        val descriptiveOp = if (setMap.isNotEmpty()) {
-            buildJsonObject {
-                put("name", "update_subscription@1")
+        } else if (singlePhasePriceChange) {
+            val priceOp = buildJsonObject {
+                put("name", "change_price@1")
                 put("target", "sub/${previous.id}")
                 put("at", buildJsonObject { put("date", todayStr) })
-                put("expect", JsonObject(expectMap))
+                put("expect", buildJsonObject {
+                    put("price", rawField("price"))
+                    put("priceHistory", rawField("priceHistory"))
+                    put("phases", rawField("phases"))
+                })
                 put("args", buildJsonObject {
                     put("subscription", previous.id)
-                    put("create_category", true)
-                    put("set", JsonObject(setMap))
+                    put("amount", updated.price)
+                    put("from", todayStr)
                 })
             }
-        } else null
-
-        if (previous.phases.isNullOrEmpty() && (previous.price != updated.price || previous.currency != updated.currency || previous.cycle != updated.cycle)) {
-            val planKeys = listOf(
-                "price", "currency", "cycle", "billing", "start", "end",
-                "stop", "status", "priceHistory", "phases", "methodId", "region", "planned",
-            )
-            if (previous.currency == updated.currency && previous.cycle == updated.cycle) {
-                val priceOp = buildJsonObject {
-                    put("name", "change_price@1")
-                    put("target", "sub/${previous.id}")
-                    put("at", buildJsonObject { put("date", todayStr) })
-                    put("expect", buildJsonObject {
-                        put("price", rawField("price"))
-                        put("priceHistory", rawField("priceHistory"))
-                        put("phases", rawField("phases"))
-                    })
-                    put("args", buildJsonObject {
-                        put("subscription", previous.id)
-                        put("amount", updated.price)
-                        put("from", todayStr)
-                    })
-                }
-                enqueueOp(priceOp)
-            } else {
-                val planOp = buildJsonObject {
-                    put("name", "change_plan@1")
-                    put("target", "sub/${previous.id}")
-                    put("at", buildJsonObject { put("date", todayStr) })
-                    put("expect", buildJsonObject {
-                        for (k in planKeys) put(k, rawField(k))
-                    })
-                    put("args", buildJsonObject {
-                        put("subscription", previous.id)
-                        put("action", "switch")
-                        put("at", todayStr)
-                        put("plan", buildJsonObject {
-                            put("price", updated.price)
-                            put("currency", updated.currency)
-                            put("cycle", buildJsonObject {
-                                put("unit", updated.cycle.unit)
-                                put("every", updated.cycle.every)
-                            })
-                        })
-                    })
-                }
-                enqueueOp(planOp)
-            }
+            enqueueOp(priceOp)
         }
 
-        descriptiveOp?.let { enqueueOp(it) }
+        if (setMap.isNotEmpty()) {
+            enqueueOp(
+                buildJsonObject {
+                    put("name", "update_subscription@1")
+                    put("target", "sub/${previous.id}")
+                    put("at", buildJsonObject { put("date", todayStr) })
+                    put("expect", JsonObject(expectMap))
+                    put("args", buildJsonObject {
+                        put("subscription", previous.id)
+                        put("create_category", true)
+                        put("set", JsonObject(setMap))
+                    })
+                },
+            )
+        }
 
-        if (previous.status != updated.status) {
-            val action = when (updated.status) {
-                "paused" -> "pause"
-                "cancelled" -> "cancel"
-                "terminated" -> "terminate"
-                "active" -> "reactivate"
-                else -> null
-            }
-            if (action != null) {
-                enqueueOp(
-                    buildJsonObject {
-                        put("name", "set_status@1")
-                        put("target", "sub/${previous.id}")
-                        put("at", buildJsonObject { put("date", todayStr) })
-                        put("expect", buildJsonObject { put("status", rawField("status")) })
-                        put("args", buildJsonObject {
-                            put("subscription", previous.id)
-                            put("action", action)
-                            if (action != "reactivate") {
-                                val atDate = when (action) {
-                                    "pause" -> updated.pausedAt ?: todayStr
-                                    else -> updated.end ?: todayStr
-                                }
-                                put("at", atDate)
+        val wasStopped = previous.status in setOf("cancelled", "terminated") || previous.stop != null
+        val endDate = updated.end
+        suspend fun enqueueStatus(action: String, expectStatus: JsonElement, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) {
+            enqueueOp(
+                buildJsonObject {
+                    put("name", "set_status@1")
+                    put("target", "sub/${previous.id}")
+                    put("at", buildJsonObject { put("date", todayStr) })
+                    put("expect", buildJsonObject { put("status", expectStatus) })
+                    put("args", buildJsonObject {
+                        put("subscription", previous.id)
+                        put("action", action)
+                        extra()
+                    })
+                },
+            )
+        }
+
+        if (statusChanged) {
+            when (updated.status) {
+                "active" -> {
+                    enqueueStatus("reactivate", rawField("status"))
+                    if (endDate != null) {
+                        enqueueOp(
+                            buildJsonObject {
+                                put("name", "update_subscription@1")
+                                put("target", "sub/${previous.id}")
+                                put("at", buildJsonObject { put("date", todayStr) })
+                                put("expect", buildJsonObject { put("end", JsonNull) })
+                                put("args", buildJsonObject {
+                                    put("subscription", previous.id)
+                                    put("set", buildJsonObject { put("end", endDate) })
+                                })
+                            },
+                        )
+                    }
+                }
+                "trial" -> {
+                    if (wasStopped) {
+                        enqueueStatus("reactivate", rawField("status"))
+                        enqueueStatus("trial", JsonPrimitive("active")) {
+                            put("trial_end", updated.trialEnd?.let { JsonPrimitive(it) } ?: JsonNull)
+                        }
+                    } else {
+                        enqueueStatus("trial", rawField("status")) {
+                            put("trial_end", updated.trialEnd?.let { JsonPrimitive(it) } ?: JsonNull)
+                        }
+                    }
+                }
+                "paused" -> {
+                    if (wasStopped) {
+                        enqueueStatus("reactivate", rawField("status"))
+                        enqueueStatus("pause", JsonPrimitive("active")) {
+                            put("at", updated.pausedAt ?: todayStr)
+                        }
+                    } else {
+                        enqueueStatus("pause", rawField("status")) {
+                            put("at", updated.pausedAt ?: todayStr)
+                        }
+                    }
+                }
+                "cancelled", "terminated" -> {
+                    val action = if (updated.status == "terminated") "terminate" else "cancel"
+                    if (wasStopped) {
+                        if (endDate != null) {
+                            enqueueStatus(action, rawField("status")) {
+                                put("edit", true)
+                                put("at", endDate)
                             }
-                        })
-                    },
-                )
+                        } else {
+                            enqueueStatus("reactivate", rawField("status"))
+                            enqueueStatus(action, JsonPrimitive("active")) {
+                                put("at", JsonNull)
+                            }
+                        }
+                    } else {
+                        enqueueStatus(action, rawField("status")) {
+                            put("at", endDate?.let { JsonPrimitive(it) } ?: JsonNull)
+                        }
+                    }
+                }
+            }
+        } else if (updated.status == "paused" && previous.pausedAt != updated.pausedAt) {
+            enqueueStatus("pause", rawField("status")) {
+                put("at", updated.pausedAt ?: todayStr)
+            }
+        } else if (editingStoppedEnd) {
+            val action = if (updated.status == "terminated") "terminate" else "cancel"
+            if (endDate != null) {
+                enqueueStatus(action, rawField("status")) {
+                    put("edit", true)
+                    put("at", endDate)
+                    if (action == "cancel" && previous.stop?.kind == "cancel") put("immediate", true)
+                }
+            } else {
+                enqueueStatus("reactivate", rawField("status"))
+                enqueueStatus(action, JsonPrimitive("active")) {
+                    put("at", JsonNull)
+                }
             }
         }
         true
@@ -883,61 +967,65 @@ class SubPulseRepository(
         val prevRaw = dao.getKv(KV_SETTINGS)?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
         val prev = getSettings()
         val next = transform(prev)
-        dao.putKv(KvEntity(KV_SETTINGS, json.encodeToString(next)))
+        val prevElem = json.encodeToJsonElement(SyncedSettingsDto.serializer(), prev)
+        val nextElem = json.encodeToJsonElement(SyncedSettingsDto.serializer(), next)
+        val merged = mergeJsonChanges(prevRaw, prevElem, nextElem) ?: nextElem
+        dao.putKv(KvEntity(KV_SETTINGS, merged.toString()))
 
         val setMap = linkedMapOf<String, JsonElement>()
         val expectMap = linkedMapOf<String, JsonElement>()
-        fun oldOf(k: String, fallback: JsonElement): JsonElement = prevRaw?.get(k) ?: fallback
+        // 服务端缺省未写入的设置键在 kv/settings 中为 null，expect 必须与原始文档一致，不能填 Kotlin 默认值
+        fun oldOf(k: String): JsonElement = prevRaw?.get(k) ?: JsonNull
 
         if (prev.baseCurrency != next.baseCurrency) {
             setMap["baseCurrency"] = JsonPrimitive(next.baseCurrency)
-            expectMap["baseCurrency"] = oldOf("baseCurrency", JsonPrimitive(prev.baseCurrency))
+            expectMap["baseCurrency"] = oldOf("baseCurrency")
         }
         if (prev.collectCurrency != next.collectCurrency) {
             setMap["collectCurrency"] = next.collectCurrency?.let { JsonPrimitive(it) } ?: JsonNull
-            expectMap["collectCurrency"] = prevRaw?.get("collectCurrency") ?: JsonNull
+            expectMap["collectCurrency"] = oldOf("collectCurrency")
         }
         if (prev.defaultMethodId != next.defaultMethodId) {
             setMap["defaultMethodId"] = next.defaultMethodId?.let { JsonPrimitive(it) } ?: JsonNull
-            expectMap["defaultMethodId"] = prevRaw?.get("defaultMethodId") ?: JsonNull
+            expectMap["defaultMethodId"] = oldOf("defaultMethodId")
         }
         if (prev.timezone != next.timezone) {
             setMap["timezone"] = JsonPrimitive(next.timezone)
-            expectMap["timezone"] = oldOf("timezone", JsonPrimitive(prev.timezone))
+            expectMap["timezone"] = oldOf("timezone")
         }
         if (prev.displayName != next.displayName) {
             setMap["displayName"] = JsonPrimitive(next.displayName)
-            expectMap["displayName"] = oldOf("displayName", JsonPrimitive(prev.displayName))
+            expectMap["displayName"] = oldOf("displayName")
         }
         if (prev.signedAmounts != next.signedAmounts) {
             setMap["signedAmounts"] = JsonPrimitive(next.signedAmounts)
-            expectMap["signedAmounts"] = oldOf("signedAmounts", JsonPrimitive(prev.signedAmounts))
+            expectMap["signedAmounts"] = oldOf("signedAmounts")
         }
         if (prev.gainColor != next.gainColor) {
             setMap["gainColor"] = JsonPrimitive(next.gainColor)
-            expectMap["gainColor"] = oldOf("gainColor", JsonPrimitive(prev.gainColor))
+            expectMap["gainColor"] = oldOf("gainColor")
         }
         if (prev.weekStart != next.weekStart) {
             setMap["weekStart"] = JsonPrimitive(next.weekStart)
-            expectMap["weekStart"] = oldOf("weekStart", JsonPrimitive(prev.weekStart))
+            expectMap["weekStart"] = oldOf("weekStart")
         }
         if (prev.remindDays != next.remindDays) {
             setMap["remindDays"] = JsonPrimitive(next.remindDays)
-            expectMap["remindDays"] = oldOf("remindDays", JsonPrimitive(prev.remindDays))
+            expectMap["remindDays"] = oldOf("remindDays")
         }
         if (prev.remindSchedule != next.remindSchedule) {
             setMap["remindSchedule"] = next.remindSchedule?.let { list ->
                 buildJsonArray { list.forEach { add(JsonPrimitive(it)) } }
             } ?: JsonNull
-            expectMap["remindSchedule"] = prevRaw?.get("remindSchedule") ?: JsonNull
+            expectMap["remindSchedule"] = oldOf("remindSchedule")
         }
         if (prev.notifyHour != next.notifyHour) {
             setMap["notifyHour"] = JsonPrimitive(next.notifyHour)
-            expectMap["notifyHour"] = oldOf("notifyHour", JsonPrimitive(prev.notifyHour))
+            expectMap["notifyHour"] = oldOf("notifyHour")
         }
         if (prev.monthlyDigest != next.monthlyDigest) {
             setMap["monthlyDigest"] = JsonPrimitive(next.monthlyDigest)
-            expectMap["monthlyDigest"] = oldOf("monthlyDigest", JsonPrimitive(prev.monthlyDigest))
+            expectMap["monthlyDigest"] = oldOf("monthlyDigest")
         }
 
         if (setMap.isNotEmpty() && secureStore.isPaired) {

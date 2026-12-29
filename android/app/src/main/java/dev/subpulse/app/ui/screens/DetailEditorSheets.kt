@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,11 +76,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.subpulse.app.data.model.BundleLinkDto
+import dev.subpulse.app.data.model.CategoryDefDto
 import dev.subpulse.app.data.model.CycleDto
 import dev.subpulse.app.data.model.FxHistoryMap
 import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.IntroOfferDto
 import dev.subpulse.app.data.model.PaymentMethodDto
+import dev.subpulse.app.data.model.StopDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
 import dev.subpulse.app.domain.BillingEngine
@@ -290,7 +293,13 @@ fun SubscriptionDetailSheet(
                 val remindText = when {
                     sub.remindSchedule != null && sub.remindSchedule.isEmpty() -> "已关闭"
                     sub.remindSchedule != null -> sub.remindSchedule.joinToString(" / ") + " 天"
-                    else -> "跟随全局 (${BillingEngine.effectiveRemindDays(sub, settings).joinToString("/")} 天)"
+                    sub.remindDays != null && sub.remindDays < 0 -> "已关闭"
+                    sub.remindDays != null && sub.remindDays == 0 -> "到期当天"
+                    sub.remindDays != null -> "提前 ${sub.remindDays} 天"
+                    else -> {
+                        val eff = BillingEngine.effectiveRemindDays(sub, settings)
+                        if (eff.isEmpty()) "跟随全局 (已关闭)" else "跟随全局 (${eff.joinToString("/")} 天)"
+                    }
                 }
                 GroupCell(label = "本地提醒节点", valueText = remindText, showDivider = false)
             }
@@ -463,6 +472,7 @@ fun SubscriptionEditorSheet(
     initial: SubscriptionDto?,
     allSubs: List<SubscriptionDto> = emptyList(),
     methods: List<PaymentMethodDto>,
+    categories: List<CategoryDefDto> = emptyList(),
     defaultCurrency: String,
     defaultMethodId: String?,
     assistantConfigured: Boolean = false,
@@ -474,6 +484,7 @@ fun SubscriptionEditorSheet(
     val sp = LocalSubPulseColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEdit = initial != null
+    val isMultiPhase = !initial?.phases.isNullOrEmpty()
 
     val editorToday = BillingEngine.todayIn(timezone)
     val initialPhase = remember(initial, editorToday) { initial?.let { BillingEngine.currentPhase(it, editorToday) } }
@@ -510,7 +521,7 @@ fun SubscriptionEditorSheet(
     }
     var trialEndText by remember { mutableStateOf(initial?.trialEnd.orEmpty()) }
     var pausedAtText by remember { mutableStateOf(initial?.pausedAt.orEmpty()) }
-    var endDateText by remember { mutableStateOf(initial?.end.orEmpty()) }
+    var endDateText by remember { mutableStateOf(initial?.stop?.date ?: initial?.end.orEmpty()) }
     var planToDrop by remember { mutableStateOf(initial?.planToDrop == true) }
 
     var showMore by remember {
@@ -519,13 +530,16 @@ fun SubscriptionEditorSheet(
                 !initial?.manageUrl.isNullOrBlank() ||
                 !initial?.url.isNullOrBlank() ||
                 !initial?.notes.isNullOrBlank() ||
-                !initial?.tags.isNullOrEmpty(),
+                !initial?.tags.isNullOrEmpty() ||
+                initial?.remindDays != null ||
+                initial?.remindSchedule != null,
         )
     }
     var datacenter by remember { mutableStateOf(initial?.datacenter.orEmpty()) }
     var manageUrl by remember { mutableStateOf(initial?.manageUrl.orEmpty()) }
     var tagsText by remember { mutableStateOf(initial?.tags.orEmpty().joinToString(", ")) }
     var notes by remember { mutableStateOf(initial?.notes.orEmpty()) }
+    var remindDays by remember { mutableStateOf(initial?.remindDays) }
     var remindSchedule by remember { mutableStateOf(initial?.remindSchedule) }
 
     // Modal pickers state
@@ -541,9 +555,18 @@ fun SubscriptionEditorSheet(
     val methodName = methodId?.let { id -> methods.find { it.id == id }?.name } ?: "未指定"
     val regionLabel = if (region.isBlank()) "不区分" else "${BillingEngine.regionFlag(region)} ${BillingEngine.regionNameZh(region)}".trim()
     val remindLabel = when {
-        remindSchedule == null -> "跟随全局"
-        remindSchedule!!.isEmpty() -> "不提醒"
-        else -> remindSchedule!!.joinToString("/") + " 天"
+        remindSchedule != null && remindSchedule!!.isEmpty() -> "不提醒"
+        remindSchedule != null -> remindSchedule!!.joinToString("/") + " 天"
+        remindDays != null && remindDays!! < 0 -> "不提醒"
+        remindDays != null && remindDays == 0 -> "到期当天"
+        remindDays != null -> "提前 $remindDays 天"
+        else -> "跟随全局"
+    }
+    val categoryOptions = remember(categories, allSubs, category) {
+        val synced = categories.map { it.name }.filter { it.isNotBlank() }
+        val base = synced.ifEmpty { EDITOR_CATEGORIES }
+        val fromSubs = allSubs.map { it.category }.filter { it.isNotBlank() }
+        (listOf(category).filter { it.isNotBlank() } + base + fromSubs).distinct()
     }
 
     val previewSub = remember(name, iconText, urlText, category) {
@@ -873,16 +896,24 @@ fun SubscriptionEditorSheet(
                         },
                     )
 
-                    // Start Date Picker
-                    GroupCell(
-                        label = "开始日期",
-                        trailing = {
-                            DatePickerPill(
-                                text = formatDateZh(startDate, startDate),
-                                onClick = { datePickerField = "start" },
-                            )
-                        },
-                    )
+                    // Start Date Picker (multi-phase edits are read-only here to avoid silently discarding changes)
+                    if (isMultiPhase) {
+                        GroupCell(
+                            label = "开始日期",
+                            subtitle = "多阶段订阅请在 Web 端历程中调整各阶段起点",
+                            valueText = formatDateZh(startDate, startDate),
+                        )
+                    } else {
+                        GroupCell(
+                            label = "开始日期",
+                            trailing = {
+                                DatePickerPill(
+                                    text = formatDateZh(startDate, startDate),
+                                    onClick = { datePickerField = "start" },
+                                )
+                            },
+                        )
+                    }
 
                     // Next Due Date Picker (when manual or already present)
                     if (manual || nextDueText.isNotBlank()) {
@@ -935,10 +966,11 @@ fun SubscriptionEditorSheet(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SegmentedControl(
                             options = listOf(
-                                "trial" to "试用中",
-                                "active" to "计费中",
-                                "paused" to "已暂停",
-                                "cancelled" to "停止",
+                                "trial" to "试用",
+                                "active" to "在用",
+                                "paused" to "暂停",
+                                "cancelled" to "退订",
+                                "terminated" to "停用",
                             ),
                             selected = status,
                             onSelect = { status = it },
@@ -954,6 +986,17 @@ fun SubscriptionEditorSheet(
                                 )
                             },
                         )
+                        "active" -> if (cycle.unit != "lifetime") {
+                            GroupCell(
+                                label = "最后服务日（到期不续）",
+                                trailing = {
+                                    DatePickerPill(
+                                        text = formatDateZh(endDateText, "自动续期"),
+                                        onClick = { datePickerField = "end" },
+                                    )
+                                },
+                            )
+                        }
                         "paused" -> GroupCell(
                             label = "暂停日期",
                             trailing = {
@@ -965,6 +1008,15 @@ fun SubscriptionEditorSheet(
                         )
                         "cancelled" -> GroupCell(
                             label = "最后服务日（可选）",
+                            trailing = {
+                                DatePickerPill(
+                                    text = formatDateZh(endDateText, "不填即日期不详"),
+                                    onClick = { datePickerField = "end" },
+                                )
+                            },
+                        )
+                        "terminated" -> GroupCell(
+                            label = "停用日期（可选）",
                             trailing = {
                                 DatePickerPill(
                                     text = formatDateZh(endDateText, "不填即日期不详"),
@@ -1106,8 +1158,23 @@ fun SubscriptionEditorSheet(
                         val intro = if (hasIntro) {
                             introPriceText.toDoubleOrNull()?.let { IntroOfferDto(price = it, until = introUntil) }
                         } else null
-                        val finalNextDue = BillingEngine.parseDate(nextDueText)?.let { BillingEngine.formatDate(it) }
-                            ?: if (manual && cycle.unit != "lifetime") defaultNext else null
+                        // 留空保留 null，不再为手动续订捏造 start + 1 cycle 的过期日期
+                        val finalNextDue = if (cycle.unit == "lifetime") null else BillingEngine.parseDate(nextDueText)?.let { BillingEngine.formatDate(it) }
+                        val parsedEnd = BillingEngine.parseDate(endDateText)?.let { BillingEngine.formatDate(it) }
+                        val finalEnd = when (status) {
+                            "active" -> if (cycle.unit == "lifetime") null else parsedEnd
+                            "cancelled", "terminated" -> parsedEnd
+                            else -> null
+                        }
+                        val finalStop = when (status) {
+                            "terminated" -> if (parsedEnd != null) {
+                                initial?.stop?.copy(date = parsedEnd, kind = "terminate") ?: StopDto(date = parsedEnd, kind = "terminate")
+                            } else null
+                            "cancelled" -> if (initial?.stop?.kind == "cancel" && parsedEnd != null) {
+                                initial.stop.copy(date = parsedEnd)
+                            } else null
+                            else -> null
+                        }
                         val parsedTags = tagsText.split(",", "，").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                         val bundleLink = parentId?.let { BundleLinkDto(it, if (bundleFollow) null else false) }
 
@@ -1126,12 +1193,13 @@ fun SubscriptionEditorSheet(
                             cycle = cycle,
                             billing = if (billing == "postpaid" && cycle.unit != "lifetime") "postpaid" else null,
                             renewal = if (manual && billing != "postpaid" && cycle.unit != "lifetime") "manual" else null,
-                            start = validStart,
+                            start = if (isMultiPhase && initial != null) initial.start else validStart,
                             nextDue = finalNextDue,
                             status = status,
                             trialEnd = if (status == "trial") BillingEngine.parseDate(trialEndText)?.let { BillingEngine.formatDate(it) } else null,
                             pausedAt = if (status == "paused") (BillingEngine.parseDate(pausedAtText)?.let { BillingEngine.formatDate(it) } ?: BillingEngine.formatDate(today)) else null,
-                            end = if (status == initial?.status) initial.end else if (status == "cancelled") BillingEngine.parseDate(endDateText)?.let { BillingEngine.formatDate(it) } else null,
+                            end = finalEnd,
+                            stop = finalStop,
                             methodId = methodId,
                             region = region.trim().ifEmpty { null },
                             icon = iconText.trim().ifEmpty { null },
@@ -1140,7 +1208,8 @@ fun SubscriptionEditorSheet(
                             manageUrl = manageUrl.trim().ifEmpty { null },
                             account = account.trim().ifEmpty { null },
                             notes = notes.trim().ifEmpty { null },
-                            planToDrop = if (planToDrop) true else null,
+                            planToDrop = if (planToDrop && cycle.unit != "lifetime" && status !in setOf("cancelled", "terminated")) true else null,
+                            remindDays = remindDays,
                             remindSchedule = remindSchedule,
                             intro = intro,
                             bundle = bundleLink,
@@ -1184,11 +1253,11 @@ fun SubscriptionEditorSheet(
             onDismiss = { activePicker = null },
         )
         "category" -> {
-            val cats = if (category in EDITOR_CATEGORIES) EDITOR_CATEGORIES else listOf(category) + EDITOR_CATEGORIES
             OptionPickerSheet(
                 title = "选择分类",
-                options = cats.map { c -> PickerOption(c, c, dotColor = categoryColor(c)) },
+                options = categoryOptions.map { c -> PickerOption(c, c, dotColor = categoryColor(c)) },
                 selected = category,
+                searchable = categoryOptions.size > 10,
                 onSelect = { category = it },
                 onDismiss = { activePicker = null },
             )
@@ -1211,19 +1280,120 @@ fun SubscriptionEditorSheet(
             onSelect = { region = it },
             onDismiss = { activePicker = null },
         )
-        "remind" -> OptionPickerSheet(
-            title = "多节点提醒",
-            options = listOf(
-                PickerOption<List<Int>?>(null, "跟随全局默认"),
-                PickerOption<List<Int>?>(listOf(30, 7, 3, 0), "30 / 7 / 3 / 0 天", "适合年付 VPS / 域名"),
-                PickerOption<List<Int>?>(listOf(14, 7, 3, 0), "14 / 7 / 3 / 0 天", "适合 90 天手机卡保活"),
-                PickerOption<List<Int>?>(listOf(7, 3, 1, 0), "7 / 3 / 1 / 0 天", "适合月付订阅"),
-                PickerOption<List<Int>?>(emptyList(), "关闭该订阅提醒"),
-            ),
-            selected = remindSchedule,
-            onSelect = { remindSchedule = it },
-            onDismiss = { activePicker = null },
-        )
+        "remind" -> {
+            val allNodes = remember(remindSchedule) {
+                (listOf(90, 60, 30, 14, 7, 3, 1, 0) + (remindSchedule ?: emptyList())).distinct().sortedDescending()
+            }
+            var draftMode by remember(remindSchedule, remindDays) {
+                mutableStateOf(
+                    when {
+                        remindSchedule != null && remindSchedule!!.isEmpty() -> "off"
+                        remindSchedule != null -> "custom"
+                        remindDays != null && remindDays!! < 0 -> "off"
+                        remindDays != null -> "single"
+                        else -> "global"
+                    },
+                )
+            }
+            var draftDays by remember(remindSchedule) { mutableStateOf((remindSchedule ?: emptyList()).toSet()) }
+            ModalBottomSheet(onDismissRequest = { activePicker = null }, containerColor = sp.card) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("订阅提醒设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                    SegmentedControl(
+                        options = listOf(
+                            "global" to "跟随全局",
+                            "custom" to "多节点",
+                            "off" to "不提醒",
+                        ),
+                        selected = draftMode,
+                        onSelect = { draftMode = it },
+                    )
+                    if (draftMode == "single" && remindDays != null) {
+                        Text(
+                            text = "当前为单次提前提醒（${if (remindDays == 0) "到期当天" else "提前 $remindDays 天"}）；选择「跟随全局」或勾选下方节点即可覆盖。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sp.label2,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            "30/7/3/0" to setOf(30, 7, 3, 0),
+                            "14/7/3/0" to setOf(14, 7, 3, 0),
+                            "7/3/1/0" to setOf(7, 3, 1, 0),
+                        ).forEach { (label, preset) ->
+                            OutlinedButton(
+                                onClick = {
+                                    draftMode = "custom"
+                                    draftDays = preset
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    allNodes.forEach { d ->
+                        val checked = draftMode == "custom" && d in draftDays
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    draftMode = "custom"
+                                    draftDays = if (checked) draftDays - d else draftDays + d
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { c ->
+                                    draftMode = "custom"
+                                    draftDays = if (c) draftDays + d else draftDays - d
+                                },
+                            )
+                            Text(if (d == 0) "到期当天" else "提前 $d 天", style = MaterialTheme.typography.bodyMedium, color = sp.label)
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { activePicker = null }) { Text("取消") }
+                        TextButton(
+                            onClick = {
+                                when (draftMode) {
+                                    "global" -> {
+                                        remindDays = null
+                                        remindSchedule = null
+                                    }
+                                    "off" -> {
+                                        remindDays = null
+                                        remindSchedule = emptyList()
+                                    }
+                                    "custom" -> {
+                                        remindDays = null
+                                        val sorted = draftDays.sortedDescending()
+                                        remindSchedule = sorted.ifEmpty { null }
+                                    }
+                                }
+                                activePicker = null
+                            },
+                        ) {
+                            Text("保存", color = sp.accent, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
     }
 
     // ---- Native Material3 DatePickerDialog ----
