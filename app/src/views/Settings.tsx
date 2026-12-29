@@ -1,4 +1,3 @@
-import { collectCurrencyOf } from '../../../shared/billing.ts';
 import { copyParts } from '../components/copy.tsx';
 import { base } from '../base.ts';
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
@@ -16,8 +15,9 @@ import { normalizeRemindSchedule, REMIND_SCHEDULE_PRESETS } from '../../../share
 import { IconButton, Cell, Group, Toolbar } from '../components/ui.tsx';
 import { Icon } from '../components/icons.tsx';
 import { ask, LoadFailed, Sheet } from '../components/overlays.tsx';
+import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { ClearablePreview, LinkInput, Toggle } from '../components/inputs.tsx';
-import { adoptRestored, api, logout, refreshFx, rotateIcs, saveSettings, saveSub, syncFx } from '../store.ts';
+import { adoptRestored, api, disableIcs, logout, refreshFx, rotateIcs, saveSettings, saveSub, syncFx } from '../store.ts';
 import { copyText, run, toast } from '../toast.ts';
 import { compressSiteAvatar } from '../handoff.ts';
 import { useRemoteImagePaste } from '../remote-icon.ts';
@@ -85,6 +85,7 @@ export function IcsSheet({ state, onClose }: { state: AppState; onClose: () => v
           <>
             <div className="codebox">{url}</div>
             <div className="sheet-actions">
+              <ConfirmButton onConfirm={() => run(disableIcs, t('app.ics.disabled'))}>{t('app.ics.disable')}</ConfirmButton>
               <button className="btn" onClick={() => void copyText(url, t('app.ics.copied'))}>
                 {t('app.ics.copy')}
               </button>
@@ -320,11 +321,11 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           />
           <Cell label={t('settings.general.startPage')}>
             <Picker
-              value={s.startPage ?? ''}
+              value={s.startPage === 'overview' ? '' : (s.startPage ?? '')}
               onChange={(v) => run(() => saveSettings({ startPage: v || undefined }))}
               options={[
                 { value: '', label: t('app.nav.overview') },
-                ...modules.filter((m) => m.nav.startOption).map((m) => ({ value: m.id, label: t(`app.nav.${m.nav.label}`) })),
+                ...modules.filter((m) => m.id !== 'overview').map((m) => ({ value: m.id, label: t(`app.nav.${m.nav.label}`) })),
               ]}
               ariaLabel={t('settings.general.startPageAria')}
             />
@@ -424,7 +425,9 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
                 onChange={(n) => run(() => saveSettings({ upcomingDays: n }))}
                 options={[
                   { value: 0, label: t('settings.sidebar.thisMonth') },
-                  ...[3, 7, 14, 30, 45, 60, 90, 180].map((n) => ({ value: n, label: t('settings.days', { count: n }) })),
+                  ...[...new Set([3, 7, 14, 30, 45, 60, 90, 180, ...(s.upcomingDays != null && s.upcomingDays > 0 ? [s.upcomingDays] : [])])]
+                    .sort((a, b) => a - b)
+                    .map((n) => ({ value: n, label: t('settings.days', { count: n }) })),
                 ]}
                 ariaLabel={t('settings.sidebar.lookAheadAria')}
                 search={false}
@@ -434,12 +437,17 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
         </Group>
 
         <Group title={t('settings.remind.title')} foot={t('settings.remind.scheduleFoot')}>
-          <Cell label={t('settings.remind.lead')}>
+          <Cell
+            label={t('settings.remind.lead')}
+            sub={s.remindSchedule != null ? (s.remindSchedule.length === 0 ? t('settings.remind.never') : t('settings.remind.schedule')) : undefined}
+          >
             <Picker
               value={s.remindDays}
               onChange={(n) => run(() => saveSettings({ remindDays: n }))}
               options={[
-                ...REMIND_DAYS.map((n) => ({ value: n as number, label: n === 0 ? t('settings.remind.sameDay') : t('settings.days', { count: n }) })),
+                ...[...new Set([...REMIND_DAYS, ...(s.remindDays >= 0 ? [s.remindDays] : [])])]
+                  .sort((a, b) => a - b)
+                  .map((n) => ({ value: n as number, label: n === 0 ? t('settings.remind.sameDay') : t('settings.days', { count: n }) })),
                 { value: -1, label: t('settings.remind.never') },
               ]}
               ariaLabel={t('settings.remind.lead')}
@@ -453,6 +461,13 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
                 onClick={() => run(() => saveSettings({ remindSchedule: undefined }))}
               >
                 {t('settings.remind.scheduleOff')}
+              </button>
+              <button
+                type="button"
+                className={`chip-btn ${s.remindSchedule != null && s.remindSchedule.length === 0 ? 'on' : ''}`}
+                onClick={() => run(() => saveSettings({ remindSchedule: [] }))}
+              >
+                {t('settings.remind.never')}
               </button>
               {(
                 [
@@ -471,23 +486,25 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
             </div>
           </Cell>
           <div className="cell bonus-quick">
-            {REMIND_SCHEDULE_NODES.map((day) => {
-              const active = s.remindSchedule?.includes(day) ?? false;
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  className={`chip-btn ${active ? 'on' : ''}`}
-                  onClick={() => {
-                    const base = s.remindSchedule ?? [];
-                    const next = active ? base.filter((x) => x !== day) : (normalizeRemindSchedule([...base, day]) ?? []);
-                    run(() => saveSettings({ remindSchedule: next.length ? next : undefined }));
-                  }}
-                >
-                  {day === 0 ? t('editor.remind.dayChipZero') : t('editor.remind.dayChip', { count: day })}
-                </button>
-              );
-            })}
+            {[...new Set([...REMIND_SCHEDULE_NODES, ...(s.remindSchedule ?? [])])]
+              .sort((a, b) => b - a)
+              .map((day) => {
+                const active = s.remindSchedule?.includes(day) ?? false;
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    className={`chip-btn ${active ? 'on' : ''}`}
+                    onClick={() => {
+                      const base = s.remindSchedule ?? [];
+                      const next = active ? base.filter((x) => x !== day) : (normalizeRemindSchedule([...base, day]) ?? []);
+                      run(() => saveSettings({ remindSchedule: next.length ? next : undefined }));
+                    }}
+                  >
+                    {day === 0 ? t('editor.remind.dayChipZero') : t('editor.remind.dayChip', { count: day })}
+                  </button>
+                );
+              })}
           </div>
           <Cell label={t('settings.remind.hour')}>
             <Picker
@@ -575,8 +592,10 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
           )}
           <Cell label={t('settings.books.collectCurrency')}>
             <CurrencySelect
-              value={collectCurrencyOf(s)}
-              onChange={(c) => run(() => saveSettings({ collectCurrency: c }))}
+              value={s.collectCurrency ?? ''}
+              emptyLabel={t('settings.books.collectFollowBase')}
+              emptyHint={s.baseCurrency}
+              onChange={(c) => run(() => saveSettings({ collectCurrency: c || undefined }))}
               ariaLabel={t('settings.books.collectCurrency')}
             />
           </Cell>

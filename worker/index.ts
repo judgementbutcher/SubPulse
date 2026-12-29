@@ -673,6 +673,12 @@ async function routes(req: Request, env: Env, path: string): Promise<Response> {
     const rev = await putKv(env, 'settings', next);
     return json(next, 200, rev);
   }
+  if (path === '/api/ics' && method === 'DELETE') {
+    const cur = await getSettings(env);
+    const { icsToken: _removed, ...next } = cur;
+    const rev = await putKv(env, 'settings', next);
+    return json(next, 200, rev);
+  }
   // 完整备份：导出文件可在全新部署（CF Workers ↔ Docker）上原样恢复
   if (path === '/api/backup' && method === 'GET') {
     const b = await exportAll(env);

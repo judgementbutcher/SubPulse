@@ -309,11 +309,16 @@ function ChannelSheet({
           ? t('settings.channels.kind.email.invalid', { error: mail.error })
           : k.help
       : k.help;
+  const cleaned = (ch: Channel): Channel => ({
+    ...ch,
+    name: ch.name.trim() || k.name,
+    config: Object.fromEntries(Object.entries(ch.config).map(([key, v]) => [key, v.trim()])),
+  });
   const enableTgBot = () =>
     run(async () => {
       setTgBusy(true);
       try {
-        if (onPersist) await onPersist(f);
+        if (onPersist) await onPersist(cleaned(f));
         const next = await api<TelegramBotStatus>('/api/integrations/telegram/setup', { method: 'POST', body: JSON.stringify({ channelId: f.id }) });
         onTgBotChange?.(next);
       } finally {
@@ -339,10 +344,10 @@ function ChannelSheet({
         <>
           {!isNew && <ConfirmButton onConfirm={onDelete}>{t('settings.channels.delete')}</ConfirmButton>}
           <span className="grow" />
-          <button className="btn" disabled={missing.length > 0} onClick={() => test(f)}>
+          <button className="btn" disabled={missing.length > 0} onClick={() => test(cleaned(f))}>
             {t('settings.channels.test')}
           </button>
-          <button className="btn primary" disabled={missing.length > 0} onClick={() => onSave(f)}>
+          <button className="btn primary" disabled={missing.length > 0} onClick={() => onSave(cleaned(f))}>
             {t('settings.channels.save')}
           </button>
         </>
@@ -361,7 +366,7 @@ function ChannelSheet({
                 autoCapitalize="off"
                 value={f.config[x.key] ?? ''}
                 placeholder={x.placeholder ?? (x.optional ? t('settings.channels.optional') : '')}
-                onChange={(e) => setF({ ...f, config: { ...f.config, [x.key]: (e.target as HTMLInputElement).value.trim() } })}
+                onChange={(e) => setF({ ...f, config: { ...f.config, [x.key]: (e.target as HTMLInputElement).value } })}
               />
             </Cell>
           ))}

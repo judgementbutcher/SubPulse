@@ -252,7 +252,9 @@ export function SecurityGroup({ state }: { state: AppState }) {
           <Picker
             value={max}
             onChange={(n) => run(() => saveSettings({ maxSessions: n }).then(load), t('settings.security.maxSessionsSaved', { count: n }))}
-            options={[1, 2, 3, 5, 10, 20].map((n) => ({ value: n, label: t('settings.security.deviceCount', { count: n }) }))}
+            options={[...new Set([1, 2, 3, 5, 10, 20, ...(max >= 1 ? [max] : [])])]
+              .sort((a, b) => a - b)
+              .map((n) => ({ value: n, label: t('settings.security.deviceCount', { count: n }) }))}
             ariaLabel={t('settings.security.maxSessions')}
           />
         </Cell>

@@ -500,3 +500,24 @@ test('详情页子弹窗：用量读数列表可点编辑、扣款补差支持�
   assert.match(perk, /const isLinked = !!linkedSub;/);
   assert.match(perk, /\['lt', \{ unit: 'lifetime', every: 1 \}\]/);
 });
+
+test('设置、渠道、分类与安全：收款币种可回跟随本位币、多节点提醒展示自定义天数及不提醒、渠道允许空格、分类支持自动与自定义颜色、ICS 支持停用', () => {
+  const settings = read('../app/src/views/Settings.tsx');
+  assert.match(settings, /emptyLabel=\{t\('settings\.books\.collectFollowBase'\)\}/);
+  assert.match(settings, /collectCurrency: c \|\| undefined/);
+  assert.match(settings, /REMIND_SCHEDULE_NODES, \.\.\.\(s\.remindSchedule \?\? \[\]\)/);
+  assert.match(settings, /remindSchedule: \[\]/);
+  assert.match(settings, /disableIcs/);
+
+  const channels = read('../app/src/views/Channels.tsx');
+  assert.doesNotMatch(channels, /value\.trim\(\)\s*\}\s*\}\)/);
+  assert.match(channels, /const cleaned = \(ch: Channel\)/);
+
+  const cats = read('../app/src/views/Categories.tsx');
+  assert.match(cats, /useState<string \| undefined>\(cat \? cat\.icon : 'tag'\)/);
+  assert.match(cats, /ColorPop/);
+  assert.match(cats, /setColor\(undefined\)/);
+
+  const security = read('../app/src/views/Security.tsx');
+  assert.match(security, /1, 2, 3, 5, 10, 20, \.\.\.\(max >= 1 \? \[max\] : \[\]\)/);
+});

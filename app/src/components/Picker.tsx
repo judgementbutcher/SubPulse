@@ -186,9 +186,22 @@ function CcyFlag({ code }: { code: string }) {
 }
 
 /** 货币选择：国旗 + 名称 + 代码；与侧边栏同一份清单：常用在前，其余为汇率接口支持的全部货币 */
-export function CurrencySelect({ value, onChange, ariaLabel = t('picker.currency') }: { value: string; onChange: (v: string) => void; ariaLabel?: string }) {
+export function CurrencySelect({
+  value,
+  onChange,
+  ariaLabel = t('picker.currency'),
+  emptyLabel,
+  emptyHint,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  ariaLabel?: string;
+  /** 可选空值文案（如「跟随本位币」）：传入后支持清空回空字符串 */
+  emptyLabel?: string;
+  emptyHint?: string;
+}) {
   const { state } = useStore();
-  const list = [...new Set([...(state ? usedCurrencies(state) : ['USD', 'CNY']), value, ...allCurrencies(state?.fx.rates)])];
+  const list = [...new Set([...(state ? usedCurrencies(state) : ['USD', 'CNY']), ...(value ? [value] : []), ...allCurrencies(state?.fx.rates)])];
   return (
     <Picker
       value={value}
@@ -196,12 +209,19 @@ export function CurrencySelect({ value, onChange, ariaLabel = t('picker.currency
       ariaLabel={ariaLabel}
       search
       display={
-        <>
-          <CcyFlag code={value} />
-          <span>{value}</span>
-        </>
+        value ? (
+          <>
+            <CcyFlag code={value} />
+            <span>{value}</span>
+          </>
+        ) : (
+          <span>{emptyLabel ?? ''}</span>
+        )
       }
-      options={list.map((c) => ({ value: c, label: ccyName(c), hint: c, icon: <CcyFlag code={c} /> }))}
+      options={[
+        ...(emptyLabel ? [{ value: '', label: emptyLabel, hint: emptyHint }] : []),
+        ...list.map((c) => ({ value: c, label: ccyName(c), hint: c, icon: <CcyFlag code={c} /> })),
+      ]}
     />
   );
 }

@@ -2,11 +2,12 @@ import { ConfirmButton } from '../components/ConfirmButton.tsx';
 // 分类管理：设置里的「分类」列表（拖动排序、改名、换图标和颜色、删除并移走订阅），以及新建 / 编辑分类的弹层（订阅表单里「新建分类…」也用它）
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CAT_COLORS, categoryColor, categoryCounts, type Category } from '../../../shared/categories.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { AppState } from '../../../shared/types.ts';
 import { CatGlyph } from '../components/CatGlyph.tsx';
+import { ColorPop } from '../components/ColorPop.tsx';
 import { CAT_ICON_GROUPS } from '../components/cat-icons.gen.ts';
 import { Picker } from '../components/Picker.tsx';
 import { IconButton, Cell, Group } from '../components/ui.tsx';
@@ -176,7 +177,7 @@ function IconPicker({ value, onChange, tint }: { value?: string; onChange: (v: s
 export function CategorySheet({ state, cat, onClose, onSaved }: { state: AppState; cat?: Category; onClose: () => void; onSaved?: (name: string) => void }) {
   const list = categories();
   const [name, setName] = useState(cat?.name ?? '');
-  const [icon, setIcon] = useState(cat?.icon ?? 'tag');
+  const [icon, setIcon] = useState<string | undefined>(cat ? cat.icon : 'tag');
   // 新分类默认取一个还没怎么用过的颜色
   const [color, setColor] = useState<string | undefined>(() => {
     if (cat) return cat.color;
@@ -184,6 +185,9 @@ export function CategorySheet({ state, cat, onClose, onSaved }: { state: AppStat
     for (const c of list) if (c.color && used.has(c.color)) used.set(c.color, used.get(c.color)! + 1);
     return [...used.entries()].sort((a, b) => a[1] - b[1])[0][0];
   });
+  const [colorOpen, setColorOpen] = useState(false);
+  const colorBtn = useRef<HTMLButtonElement>(null);
+  const isHexColor = !!color && /^#[0-9a-f]{6}$/i.test(color);
   const n = cat ? state.subscriptions.filter((s) => s.category === cat.name).length : 0;
   const others = list.filter((c) => c.name !== cat?.name);
   const [deleting, setDeleting] = useState(false);
@@ -241,7 +245,38 @@ export function CategorySheet({ state, cat, onClose, onSaved }: { state: AppStat
             onChange={(e) => setName((e.target as HTMLInputElement).value)}
           />
         </div>
-        <Group title={t('settings.cat.color')}>
+        <Group
+          title={t('settings.cat.color')}
+          action={
+            <span className="row" style={{ gap: 6 }}>
+              <button type="button" className={`chip-btn ${color == null ? 'on' : ''}`} onClick={() => setColor(undefined)}>
+                {t('editor.field.auto')}
+              </button>
+              <button
+                ref={colorBtn}
+                type="button"
+                className={`chip-btn ${isHexColor ? 'on' : ''}`}
+                aria-label={t('people.sheet.customColor')}
+                onClick={() => setColorOpen((v) => !v)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                {isHexColor && (
+                  <span style={{ width: 12, height: 12, borderRadius: 99, background: color, border: '1px solid var(--line)', display: 'inline-block' }} />
+                )}
+                {isHexColor ? color : t('people.sheet.customColor')}
+              </button>
+              {colorOpen && (
+                <ColorPop
+                  triggerRef={colorBtn}
+                  value={isHexColor ? color! : '#3a7afe'}
+                  label={t('people.sheet.customColor')}
+                  onChange={(hex) => setColor(hex)}
+                  onClose={() => setColorOpen(false)}
+                />
+              )}
+            </span>
+          }
+        >
           <div className="cat-swatches" role="radiogroup" aria-label={t('settings.cat.color')}>
             {CAT_COLORS.map((c, i) => (
               <button

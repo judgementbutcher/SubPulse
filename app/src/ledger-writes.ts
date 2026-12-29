@@ -211,6 +211,11 @@ export function createLedgerWrites(
     patchState((s) => ({ ...s, settings }));
   }
 
+  async function disableIcs() {
+    const settings = await api<Settings>('/api/ics', { method: 'DELETE' });
+    patchState((s) => ({ ...s, settings }));
+  }
+
   async function importData(body: { subscriptions: Subscription[]; methods: PaymentMethod[]; mode: 'merge' | 'replace' }) {
     const state = await api<unknown>('/api/import', { method: 'POST', body: JSON.stringify(body) });
     if (!isLedger(state)) throw new Error(t('ui.error.requestFailed', { status: 200 }));
@@ -235,6 +240,7 @@ export function createLedgerWrites(
     saveSettings,
     saveCategories,
     rotateIcs,
+    disableIcs,
     importData,
     refreshFx,
   };

@@ -508,6 +508,7 @@ export const {
   saveSettings,
   saveCategories,
   rotateIcs,
+  disableIcs,
   importData,
   refreshFx,
 } = createLedgerWrites({ api, getState, syncFx, write, patchState, replaceSyncedState, isLedger, upsertById });

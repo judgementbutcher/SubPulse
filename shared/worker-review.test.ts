@@ -586,3 +586,17 @@ test('W-退款 日历订阅与月报：退款写明类型、不提醒，失败�
   assert.equal(rows.length, 1, rows.map((r) => r.amount).join(','));
   assert.equal(rows[0].amount, '$10.00');
 });
+
+test('DELETE /api/ics 清除日历订阅令牌，旧订阅链接立即失效', async () => {
+  const f = fixture();
+  const rotated = await f.request('/api/ics/rotate', { method: 'POST' });
+  assert.equal(rotated.status, 200);
+  const { icsToken } = (await rotated.json()) as { icsToken?: string };
+  assert.ok(icsToken);
+  assert.equal((await f.request(`/cal/${icsToken}.ics`)).status, 200);
+
+  const disabled = await f.request('/api/ics', { method: 'DELETE' });
+  assert.equal(disabled.status, 200);
+  assert.equal(((await disabled.json()) as { icsToken?: string }).icsToken, undefined);
+  assert.equal((await f.request(`/cal/${icsToken}.ics`)).status, 404);
+});

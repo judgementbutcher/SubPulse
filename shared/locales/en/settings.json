@@ -81,7 +81,8 @@
       "other": "Set {count} subscriptions to the default payment method"
     },
     "assignAll": "Use default for all",
-    "collectCurrency": "Shared plan currency"
+    "collectCurrency": "Shared plan currency",
+    "collectFollowBase": "Follow base currency"
   },
   "fx": {
     "title": "Exchange rates",
