@@ -345,6 +345,15 @@ data class SubscriptionDto(
 )
 
 @Serializable
+data class TopUpDto(
+    val date: String = "",
+    val amount: Double = 0.0,
+    val cost: Double? = null,
+    val costCurrency: String? = null,
+    val note: String? = null,
+)
+
+@Serializable
 data class PaymentMethodDto(
     val id: String,
     val name: String,
@@ -353,6 +362,7 @@ data class PaymentMethodDto(
     val balance: Double? = null,
     val balanceAsOf: String? = null,
     val balanceExpires: String? = null,
+    val topUps: List<TopUpDto>? = null,
     val last4: String? = null,
     val color: String? = null,
     val region: String? = null,

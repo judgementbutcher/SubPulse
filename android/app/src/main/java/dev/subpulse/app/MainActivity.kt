@@ -575,6 +575,26 @@ class MainActivity : FragmentActivity() {
                                                     snackbar.showSnackbar("已删除支付方式")
                                                 }
                                             },
+                                            onAddTopUp = { methodId, topUp, newBalance, expires ->
+                                                scope.launch {
+                                                    if (!app.repository.addTopUpOffline(methodId, topUp, newBalance, expires)) {
+                                                        snackbar.showSnackbar("账户已变更，请重试")
+                                                        return@launch
+                                                    }
+                                                    if (app.secureStore.isPaired) SyncWorker.enqueueImmediate(this@MainActivity)
+                                                    snackbar.showSnackbar(if (topUp != null) "已记入充值" else "余额已校准")
+                                                }
+                                            },
+                                            onDeleteTopUp = { methodId, index ->
+                                                scope.launch {
+                                                    if (!app.repository.deleteTopUpOffline(methodId, index)) {
+                                                        snackbar.showSnackbar("充值记录已变更，请重试")
+                                                        return@launch
+                                                    }
+                                                    if (app.secureStore.isPaired) SyncWorker.enqueueImmediate(this@MainActivity)
+                                                    snackbar.showSnackbar("已删除充值记录")
+                                                }
+                                            },
                                         )
                                         NavRoute.FAMILY -> FamilyScreen(
                                             subs = subs,
@@ -750,6 +770,7 @@ class MainActivity : FragmentActivity() {
                                 allSubs = subs,
                                 methods = methods,
                                 categories = settings.categories.orEmpty(),
+                                fx = fx,
                                 defaultCurrency = settings.baseCurrency,
                                 defaultMethodId = settings.defaultMethodId,
                                 assistantConfigured = assistantConfigured,

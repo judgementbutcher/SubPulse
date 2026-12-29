@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -81,6 +83,7 @@ import dev.subpulse.app.data.model.FxTableDto
 import dev.subpulse.app.data.model.PaymentMethodDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
+import dev.subpulse.app.data.model.TopUpDto
 import dev.subpulse.app.domain.BillingEngine
 import dev.subpulse.app.domain.calibrationDate
 import dev.subpulse.app.domain.walletInputError
@@ -98,6 +101,7 @@ import dev.subpulse.app.ui.components.PickerOption
 import dev.subpulse.app.ui.components.PickerPill
 import dev.subpulse.app.ui.components.PrimaryPillButton
 import dev.subpulse.app.ui.components.SectionGroup
+import dev.subpulse.app.ui.components.SegmentedControl
 import dev.subpulse.app.ui.components.StatusPill
 import dev.subpulse.app.ui.components.SubAvatar
 import dev.subpulse.app.ui.components.SubPulseCard
@@ -167,6 +171,8 @@ fun WalletScreen(
     onOpenFamily: () -> Unit = {},
     onSaveMethod: (previous: PaymentMethodDto?, updated: PaymentMethodDto) -> Unit,
     onDeleteMethod: (String) -> Unit,
+    onAddTopUp: (methodId: String, topUp: TopUpDto?, newBalance: Double, balanceExpires: String?) -> Unit = { _, _, _, _ -> },
+    onDeleteTopUp: (methodId: String, index: Int) -> Unit = { _, _ -> },
 ) {
     val sp = LocalSubPulseColors.current
     val uriHandler = LocalUriHandler.current
@@ -176,7 +182,10 @@ fun WalletScreen(
 
     var editingMethod by remember { mutableStateOf<PaymentMethodDto?>(null) }
     var addingMethod by remember { mutableStateOf(false) }
-    var viewingMethod by remember { mutableStateOf<PaymentMethodDto?>(null) }
+    var viewingMethodId by remember { mutableStateOf<String?>(null) }
+    var topUpMethodId by remember { mutableStateOf<String?>(null) }
+    val viewingMethod = viewingMethodId?.let { id -> methods.find { it.id == id } }
+    val topUpMethod = topUpMethodId?.let { id -> methods.find { it.id == id } }
 
     val runways = remember(methods, subs, fx, today, fxHistory) {
         methods.associate { it.id to BillingEngine.runwayFor(it, subs, fx, today, fxHistory) }
@@ -265,7 +274,7 @@ fun WalletScreen(
                                                 right = cardRight,
                                                 rightSub = cardRightSub,
                                                 modifier = Modifier.weight(1f),
-                                                onClick = { viewingMethod = m },
+                                                onClick = { viewingMethodId = m.id },
                                             )
                                         } else {
                                             // Web mobile dashed "+ 添加" card placeholder
@@ -327,7 +336,7 @@ fun WalletScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { viewingMethod = rw.method }
+                                    .clickable { viewingMethodId = rw.method.id }
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -414,10 +423,10 @@ fun WalletScreen(
         val rw = runways[m.id]
         val liveCount = live.count { paysWith(it, m, today) }
         val allLinked = current
-            .filter { it.methodId == m.id }
+            .filter { it.proxy == null && it.methodId == m.id }
             .sortedBy { if (BillingEngine.isActive(it, today)) 0 else 1 }
 
-        ModalBottomSheet(onDismissRequest = { viewingMethod = null }, containerColor = sp.bg) {
+        ModalBottomSheet(onDismissRequest = { viewingMethodId = null }, containerColor = sp.bg) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -446,8 +455,13 @@ fun WalletScreen(
                         }
                     }
                     CircleActionButton(
+                        onClick = { topUpMethodId = m.id },
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "充值或校准余额", tint = sp.label, modifier = Modifier.size(18.dp))
+                    }
+                    CircleActionButton(
                         onClick = {
-                            viewingMethod = null
+                            viewingMethodId = null
                             editingMethod = m
                         },
                     ) {
@@ -509,8 +523,40 @@ fun WalletScreen(
                                 valueColor = if (isActiveSub) sp.label2 else sp.label3,
                                 showDivider = idx < allLinked.lastIndex,
                                 onClick = {
-                                    viewingMethod = null
+                                    viewingMethodId = null
                                     onOpenSubDetail(sub)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                val tops = m.topUps.orEmpty()
+                if (tops.isNotEmpty()) {
+                    SectionGroup(title = "充值记录  ${tops.size}") {
+                        tops.withIndex().reversed().forEachIndexed { rowIdx, (origIdx, tp) ->
+                            val costSub = listOfNotNull(
+                                tp.cost?.let { c -> "花费 ${BillingEngine.formatMoneyFixed2(c, tp.costCurrency ?: base, hideAmounts)}" },
+                                tp.note?.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ").ifBlank { null }
+                            GroupCell(
+                                label = tp.date.ifBlank { "未填日期" },
+                                subtitle = costSub,
+                                showDivider = rowIdx < tops.lastIndex,
+                                trailing = {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "+${BillingEngine.formatMoneyFixed2(tp.amount, m.currency, hideAmounts)}",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = sp.gain,
+                                        )
+                                        IconButton(
+                                            onClick = { onDeleteTopUp(m.id, origIdx) },
+                                            modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "删除充值记录", tint = sp.label3, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
                                 },
                             )
                         }
@@ -528,10 +574,29 @@ fun WalletScreen(
         }
     }
 
+    topUpMethod?.let { m ->
+        val rw = runways[m.id]
+        TopUpSheet(
+            method = m,
+            currentBalance = rw?.currentBalance ?: (m.balance ?: 0.0),
+            defaultCostCurrency = base,
+            fx = fx,
+            today = today,
+            hideAmounts = hideAmounts,
+            onDismiss = { topUpMethodId = null },
+            onSubmit = { topUp, newBalance, expires ->
+                topUpMethodId = null
+                onAddTopUp(m.id, topUp, newBalance, expires)
+            },
+            onDeleteTopUp = { idx -> onDeleteTopUp(m.id, idx) },
+        )
+    }
+
     if (addingMethod || editingMethod != null) {
         MethodEditorSheet(
             initial = editingMethod,
             defaultCurrency = base,
+            fx = fx,
             today = today,
             onDismiss = {
                 addingMethod = false
@@ -553,6 +618,228 @@ fun WalletScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TopUpSheet(
+    method: PaymentMethodDto,
+    currentBalance: Double,
+    defaultCostCurrency: String,
+    fx: FxTableDto,
+    today: LocalDate,
+    hideAmounts: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (topUp: TopUpDto?, newBalance: Double, balanceExpires: String?) -> Unit,
+    onDeleteTopUp: (Int) -> Unit,
+) {
+    val sp = LocalSubPulseColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val todayStr = BillingEngine.formatDate(today)
+    var mode by remember { mutableStateOf("add") }
+    var amountText by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(todayStr) }
+    var costText by remember { mutableStateOf("") }
+    var costCurrency by remember { mutableStateOf(defaultCostCurrency) }
+    var note by remember { mutableStateOf("") }
+    var expires by remember { mutableStateOf(method.balanceExpires.orEmpty()) }
+    var dateTarget by remember { mutableStateOf<String?>(null) }
+    var pickingCostCcy by remember { mutableStateOf(false) }
+
+    val parsedAmount = amountText.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+    val parsedCost = if (costText.isBlank()) null else costText.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val costInvalid = costText.isNotBlank() && parsedCost == null
+    val nextBalance = when {
+        parsedAmount == null -> currentBalance
+        mode == "add" -> kotlin.math.round((currentBalance + parsedAmount) * 100.0) / 100.0
+        else -> parsedAmount
+    }
+    val canSave = parsedAmount != null && (mode == "set" || parsedAmount > 0.0) && !costInvalid && nextBalance.isFinite()
+    val currencyList = remember(fx, costCurrency) {
+        (WALLET_COMMON_CURRENCIES + listOf(costCurrency) + fx.rates.keys.sorted()).filter { it.isNotBlank() }.distinct()
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = sp.bg, dragHandle = null) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(method.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = sp.label)
+                CircleActionButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = sp.label, modifier = Modifier.size(18.dp))
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                SegmentedControl(
+                    options = listOf("add" to "充值", "set" to "校准余额"),
+                    selected = mode,
+                    onSelect = { mode = it },
+                )
+                SectionGroup {
+                    WalletInlineInputCell(
+                        label = if (mode == "add") "充值金额 (${method.currency})" else "实际余额 (${method.currency})",
+                        value = amountText,
+                        placeholder = "0.00",
+                        keyboardType = KeyboardType.Decimal,
+                        onValueChange = { amountText = it },
+                    )
+                    GroupCell(label = "当前估算", valueText = BillingEngine.formatMoneyFixed2(currentBalance, method.currency, hideAmounts))
+                    GroupCell(
+                        label = "保存后余额",
+                        valueText = BillingEngine.formatMoneyFixed2(nextBalance, method.currency, hideAmounts),
+                        valueColor = sp.label,
+                    )
+                    GroupCell(
+                        label = "余额到期",
+                        showDivider = false,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (expires.isNotBlank()) {
+                                    Text(
+                                        "清除",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = sp.label3,
+                                        modifier = Modifier.clickable { expires = "" }.padding(4.dp),
+                                    )
+                                }
+                                PickerPill(text = expires.ifBlank { "可选" }, onClick = { dateTarget = "expires" })
+                            }
+                        },
+                    )
+                }
+                if (mode == "add") {
+                    SectionGroup(title = "充值明细（可选）") {
+                        GroupCell(
+                            label = "日期",
+                            trailing = { PickerPill(text = date, onClick = { dateTarget = "date" }) },
+                        )
+                        WalletInlineInputCell(
+                            label = "实际花费",
+                            value = costText,
+                            placeholder = "可选（用于折算购汇成本）",
+                            keyboardType = KeyboardType.Decimal,
+                            onValueChange = { costText = it },
+                        )
+                        GroupCell(
+                            label = "花费币种",
+                            trailing = {
+                                PickerPill(
+                                    text = "${BillingEngine.currencyFlag(costCurrency)} $costCurrency",
+                                    onClick = { pickingCostCcy = true },
+                                )
+                            },
+                        )
+                        WalletInlineInputCell(
+                            label = "备注",
+                            value = note,
+                            placeholder = "如 礼品卡 / 优惠渠道",
+                            showDivider = false,
+                            onValueChange = { note = it },
+                        )
+                    }
+                }
+                val tops = method.topUps.orEmpty()
+                if (tops.isNotEmpty()) {
+                    SectionGroup(title = "历史充值  ${tops.size}") {
+                        tops.withIndex().reversed().forEachIndexed { rowIdx, (origIdx, tp) ->
+                            val sub = listOfNotNull(
+                                tp.cost?.let { c -> "花费 ${BillingEngine.formatMoneyFixed2(c, tp.costCurrency ?: defaultCostCurrency, hideAmounts)}" },
+                                tp.note?.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ").ifBlank { null }
+                            GroupCell(
+                                label = tp.date.ifBlank { "未填日期" },
+                                subtitle = sub,
+                                showDivider = rowIdx < tops.lastIndex,
+                                trailing = {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            "+${BillingEngine.formatMoneyFixed2(tp.amount, method.currency, hideAmounts)}",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = sp.gain,
+                                        )
+                                        IconButton(onClick = { onDeleteTopUp(origIdx) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "删除", tint = sp.label3, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            HorizontalDivider(thickness = 0.6.dp, color = sp.sep)
+            Row(
+                modifier = Modifier.fillMaxWidth().background(sp.bg).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(999.dp), border = BorderStroke(0.8.dp, sp.border)) {
+                    Text("取消", color = sp.label)
+                }
+                Spacer(Modifier.width(8.dp))
+                PrimaryPillButton(
+                    text = if (mode == "add") "记入充值" else "保存余额",
+                    enabled = canSave,
+                    onClick = {
+                        val top = if (mode == "add" && parsedAmount != null && parsedAmount > 0.0) {
+                            TopUpDto(
+                                date = date,
+                                amount = parsedAmount,
+                                cost = parsedCost,
+                                costCurrency = if (parsedCost != null) costCurrency else null,
+                                note = note.trim().ifEmpty { null },
+                            )
+                        } else null
+                        onSubmit(top, nextBalance, expires.trim().ifEmpty { null })
+                    },
+                )
+            }
+        }
+    }
+
+    if (pickingCostCcy) {
+        OptionPickerSheet(
+            title = "花费币种",
+            options = currencyList.map { code ->
+                PickerOption(code, code, subtitle = BillingEngine.currencyNameZh(code), leadingText = BillingEngine.currencyFlag(code))
+            },
+            selected = costCurrency,
+            searchable = true,
+            searchPlaceholder = "搜索币种...",
+            onSelect = { costCurrency = it },
+            onDismiss = { pickingCostCcy = false },
+        )
+    }
+
+    dateTarget?.let { target ->
+        val initialIso = if (target == "date") date else expires
+        val initialMillis = (BillingEngine.parseDate(initialIso) ?: today)
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        val dpState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { dateTarget = null },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        dpState.selectedDateMillis?.let { ms ->
+                            val iso = BillingEngine.formatDate(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate())
+                            if (target == "date") date = iso else expires = iso
+                        }
+                        dateTarget = null
+                    },
+                ) { Text("确定") }
+            },
+            dismissButton = { TextButton(onClick = { dateTarget = null }) { Text("取消") } },
+        ) { DatePicker(state = dpState) }
+    }
+}
+
 /**
  * Web-aligned Add / Edit Payment Method Sheet (`app/src/views/Wallet.tsx` `MethodEditor`):
  * - Live `PayCardFace` preview at top
@@ -565,6 +852,7 @@ fun WalletScreen(
 private fun MethodEditorSheet(
     initial: PaymentMethodDto?,
     defaultCurrency: String,
+    fx: FxTableDto = FxTableDto(),
     today: LocalDate,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)?,
@@ -583,6 +871,9 @@ private fun MethodEditorSheet(
     var last4 by remember { mutableStateOf(initial?.last4.orEmpty()) }
     var region by remember { mutableStateOf(initial?.region.orEmpty()) }
     var phone by remember { mutableStateOf(initial?.phone.orEmpty()) }
+    var logo by remember { mutableStateOf(initial?.logo.orEmpty()) }
+    var logoWide by remember { mutableStateOf(initial?.logoWide == true) }
+    var color by remember { mutableStateOf(initial?.color.orEmpty()) }
     var cashbackText by remember { mutableStateOf(initial?.cashback?.let { walletNumber(it) }.orEmpty()) }
     var balanceText by remember { mutableStateOf(initial?.balance?.let { walletNumber(it) }.orEmpty()) }
     var balanceAsOf by remember { mutableStateOf(initial?.balanceAsOf.orEmpty()) }
@@ -595,33 +886,38 @@ private fun MethodEditorSheet(
     var activePicker by remember { mutableStateOf<String?>(null) }
     var datePickerTarget by remember { mutableStateOf<String?>(null) } // "asOf" | "expires"
 
+    val isCardKind = kind.lowercase() in WalletBrandCatalog.CARD_KINDS
+    val isBankKind = kind.lowercase() == "debit" || kind.lowercase() == "credit"
+    val isBalanceKind = kind.lowercase() in WalletBrandCatalog.BALANCE_KINDS
+    val isSimKind = kind.lowercase() == "phone" || kind.lowercase() == "carrier"
+
     val previewDto = remember(
-        name, url, kind, bank, currency, network, last4, region, phone, cashbackText, initial,
+        name, url, kind, bank, currency, network, last4, region, phone, logo, logoWide, color, cashbackText, initial,
     ) {
         PaymentMethodDto(
             id = initial?.id ?: "preview",
             name = name.ifBlank { "新的支付方式" },
             kind = kind,
             currency = currency,
-            bank = bank.ifBlank { null },
-            network = network.ifBlank { null },
-            last4 = last4.ifBlank { null },
-            region = region.ifBlank { null },
-            phone = phone.ifBlank { null },
-            url = url.ifBlank { null },
-            logo = initial?.logo,
-            logoWide = initial?.logoWide,
+            bank = bank.trim().ifEmpty { null },
+            network = network.trim().ifEmpty { null },
+            last4 = last4.trim().ifEmpty { null },
+            region = region.trim().ifEmpty { null },
+            phone = phone.trim().ifEmpty { null },
+            url = url.trim().ifEmpty { null },
+            logo = logo.trim().ifEmpty { null },
+            logoWide = if (logo.isNotBlank() && logoWide) true else null,
+            color = color.trim().takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) },
             cashback = cashbackText.toDoubleOrNull()?.takeIf { it.isFinite() },
         )
     }
 
     val inputError = walletInputError(balanceText, cashbackText)
-    val isCardKind = kind.lowercase() in WalletBrandCatalog.CARD_KINDS
-    val isBankKind = kind.lowercase() == "debit" || kind.lowercase() == "credit"
-    val isBalanceKind = kind.lowercase() in WalletBrandCatalog.BALANCE_KINDS
-    val isSimKind = kind.lowercase() == "phone" || kind.lowercase() == "carrier"
     val hasBuiltInBrand = WalletBrandCatalog.brandOf(previewDto) != null
     val detectedBank = WalletBrandCatalog.bankOf(previewDto)
+    val currencyOptions = remember(fx, currency) {
+        (WALLET_COMMON_CURRENCIES + listOf(currency) + fx.rates.keys.sorted()).filter { it.isNotBlank() }.distinct()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -691,7 +987,7 @@ private fun MethodEditorSheet(
                             )
                         },
                     )
-                    if (isBankKind) {
+                    if (isBankKind || bank.isNotBlank()) {
                         val bankName = if (bank.isNotBlank()) {
                             WalletBrandCatalog.BANKS.firstOrNull { it.second == bank }?.first ?: bank
                         } else if (detectedBank != null) {
@@ -708,14 +1004,45 @@ private fun MethodEditorSheet(
                     GroupCell(
                         label = "Logo",
                         subtitle = when {
-                            hasBuiltInBrand -> "${BillingEngine.methodKindLabelZh(kind)} 自带官方标"
+                            hasBuiltInBrand && logo.isBlank() -> "${BillingEngine.methodKindLabelZh(kind)} 自带官方标"
+                            logo.isNotBlank() -> "已自定义图标"
                             detectedBank != null -> "已匹配银行图标"
                             else -> "未设置，显示名称首字"
                         },
                         trailing = {
-                            MethodMarkIcon(method = previewDto, size = 28.dp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (logo.isNotBlank()) {
+                                    Text(
+                                        "清除",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = sp.label3,
+                                        modifier = Modifier.clickable {
+                                            logo = ""
+                                            logoWide = false
+                                        }.padding(4.dp),
+                                    )
+                                }
+                                MethodMarkIcon(method = previewDto, size = 28.dp)
+                            }
                         },
                     )
+                    if (!hasBuiltInBrand || logo.isNotBlank()) {
+                        WalletInlineInputCell(
+                            label = "图标链接 / Emoji",
+                            value = logo,
+                            placeholder = "可选，图片链接或 Emoji",
+                            onValueChange = {
+                                logo = it
+                                if (it.isBlank()) logoWide = false
+                            },
+                        )
+                        if (logo.isNotBlank()) {
+                            GroupCell(
+                                label = "宽标（横幅图标）",
+                                trailing = { Switch(checked = logoWide, onCheckedChange = { logoWide = it }) },
+                            )
+                        }
+                    }
                     GroupCell(
                         label = "币种",
                         trailing = {
@@ -725,7 +1052,7 @@ private fun MethodEditorSheet(
                             )
                         },
                     )
-                    if (isCardKind) {
+                    if (isCardKind || network.isNotBlank()) {
                         GroupCell(
                             label = "卡组织",
                             trailing = {
@@ -735,6 +1062,8 @@ private fun MethodEditorSheet(
                                 )
                             },
                         )
+                    }
+                    if (isCardKind || last4.isNotBlank()) {
                         WalletInlineInputCell(
                             label = "卡号尾号",
                             value = last4,
@@ -752,7 +1081,7 @@ private fun MethodEditorSheet(
                             PickerPill(text = regionLabel, onClick = { activePicker = "region" })
                         },
                     )
-                    if (isSimKind) {
+                    if (isSimKind || phone.isNotBlank()) {
                         WalletInlineInputCell(
                             label = "手机号",
                             value = phone,
@@ -766,8 +1095,42 @@ private fun MethodEditorSheet(
                         value = cashbackText,
                         placeholder = "% 可选",
                         keyboardType = KeyboardType.Decimal,
-                        showDivider = false,
                         onValueChange = { cashbackText = it },
+                    )
+                    GroupCell(
+                        label = "卡面颜色",
+                        showDivider = false,
+                        trailing = {
+                            val presetColors = listOf("#1f2937", "#1e3a8a", "#0f766e", "#047857", "#7c2d12", "#6d28d9", "#9f1239")
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    "默认",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (color.isBlank()) sp.accent else sp.label3,
+                                    fontWeight = if (color.isBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.clickable { color = "" }.padding(horizontal = 4.dp, vertical = 2.dp),
+                                )
+                                presetColors.forEach { hex ->
+                                    val selected = color.equals(hex, ignoreCase = true)
+                                    val swatchColor = Color(android.graphics.Color.parseColor(hex))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                            .border(if (selected) 2.dp else 0.7.dp, if (selected) sp.accent else sp.border, CircleShape)
+                                            .clickable { color = hex },
+                                    )
+                                }
+                                if (color.isNotBlank() && presetColors.none { it.equals(color, true) }) {
+                                    Text(color, style = MaterialTheme.typography.labelSmall, color = sp.label2)
+                                }
+                            }
+                        },
                     )
                 }
 
@@ -886,12 +1249,15 @@ private fun MethodEditorSheet(
                                 name = name.trim(),
                                 url = url.trim().ifEmpty { null },
                                 kind = kind,
-                                bank = if (isBankKind || kind == initial?.kind) bank.trim().ifEmpty { null } else null,
+                                bank = bank.trim().ifEmpty { null },
                                 currency = currency,
-                                network = if (isCardKind || kind == initial?.kind) network.trim().ifEmpty { null } else null,
-                                last4 = if (isCardKind || kind == initial?.kind) last4.trim().ifEmpty { null } else null,
+                                network = network.trim().ifEmpty { null },
+                                last4 = last4.trim().ifEmpty { null },
                                 region = region.trim().uppercase().ifEmpty { null },
-                                phone = if (isSimKind || kind == initial?.kind) phone.trim().ifEmpty { null } else null,
+                                phone = phone.trim().ifEmpty { null },
+                                logo = logo.trim().ifEmpty { null },
+                                logoWide = if (logo.isNotBlank() && logoWide) true else null,
+                                color = color.trim().takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) },
                                 cashback = cb,
                                 balance = bal,
                                 balanceAsOf = calibrationDate(initial, bal, balanceAsOf.takeIf { datePicked }, todayStr),
@@ -922,7 +1288,20 @@ private fun MethodEditorSheet(
             title = "选择类型",
             options = WalletBrandCatalog.METHOD_KINDS.map { (k, label) -> PickerOption(k, label) },
             selected = kind,
-            onSelect = { kind = it },
+            onSelect = { newKind ->
+                kind = newKind
+                val nk = newKind.lowercase()
+                if (nk != "debit" && nk != "credit") bank = ""
+                if (nk !in WalletBrandCatalog.CARD_KINDS) {
+                    network = ""
+                    last4 = ""
+                }
+                if (nk != "phone" && nk != "carrier") phone = ""
+                if (WalletBrandCatalog.brandOf(PaymentMethodDto(id = "", name = "", kind = newKind)) != null) {
+                    logo = ""
+                    logoWide = false
+                }
+            },
             onDismiss = { activePicker = null },
         )
         "bank" -> OptionPickerSheet(
@@ -937,7 +1316,7 @@ private fun MethodEditorSheet(
         )
         "currency" -> OptionPickerSheet(
             title = "选择币种",
-            options = WALLET_COMMON_CURRENCIES.map { code ->
+            options = currencyOptions.map { code ->
                 PickerOption(code, code, subtitle = BillingEngine.currencyNameZh(code), leadingText = BillingEngine.currencyFlag(code))
             },
             selected = currency,
@@ -965,13 +1344,16 @@ private fun MethodEditorSheet(
             onSelect = { region = it },
             onDismiss = { activePicker = null },
         )
-        "lowAlert" -> OptionPickerSheet(
-            title = "余额不足提醒",
-            options = listOf(7, 14, 30, 60).map { d -> PickerOption(d, "提前 $d 天") },
-            selected = lowRunwayDays,
-            onSelect = { lowRunwayDays = it },
-            onDismiss = { activePicker = null },
-        )
+        "lowAlert" -> {
+            val alertDays = (listOf(7, 14, 30, 60) + listOf(lowRunwayDays).filter { it >= 0 }).distinct().sorted()
+            OptionPickerSheet(
+                title = "余额不足提醒",
+                options = alertDays.map { d -> PickerOption(d, if (d == 0) "不提醒" else "提前 $d 天") },
+                selected = lowRunwayDays,
+                onSelect = { lowRunwayDays = it },
+                onDismiss = { activePicker = null },
+            )
+        }
     }
 
     // Native Material3 DatePickerDialog for balanceAsOf / balanceExpires

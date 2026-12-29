@@ -16,6 +16,7 @@ import dev.subpulse.app.data.model.PersonDto
 import dev.subpulse.app.data.model.SubscriptionDto
 import dev.subpulse.app.data.model.SyncCookieDto
 import dev.subpulse.app.data.model.SyncedSettingsDto
+import dev.subpulse.app.data.model.TopUpDto
 import dev.subpulse.app.domain.BillingEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -906,9 +908,9 @@ class SubPulseRepository(
                 setMap["logo"] = finalMethod.logo?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
                 expectMap["logo"] = previous.logo?.let { JsonPrimitive(it) } ?: JsonNull
             }
-            if (previous.logoWide != finalMethod.logoWide) {
-                setMap["logoWide"] = finalMethod.logoWide?.let { JsonPrimitive(it) } ?: JsonNull
-                expectMap["logoWide"] = previous.logoWide?.let { JsonPrimitive(it) } ?: JsonNull
+            if ((previous.logoWide == true) != (finalMethod.logoWide == true)) {
+                setMap["logoWide"] = JsonPrimitive(finalMethod.logoWide == true)
+                expectMap["logoWide"] = rawObj?.get("logoWide") ?: JsonNull
             }
             if (previous.color != finalMethod.color) {
                 setMap["color"] = finalMethod.color?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
@@ -934,6 +936,107 @@ class SubPulseRepository(
                 )
             }
         }
+    }
+
+    suspend fun addTopUpOffline(
+        methodId: String,
+        topUp: TopUpDto?,
+        newBalance: Double,
+        balanceExpires: String?,
+    ): Boolean = syncMutex.withLock {
+        val existing = dao.getAllMethods().find { it.id == methodId } ?: return@withLock false
+        val previous = runCatching { json.decodeFromString<PaymentMethodDto>(existing.json) }.getOrNull() ?: return@withLock false
+        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
+        val cleanExpires = balanceExpires?.trim()?.ifEmpty { null }
+        val nextTopUps = if (topUp != null) (previous.topUps.orEmpty() + topUp) else previous.topUps
+        val finalMethod = previous.copy(
+            balance = newBalance,
+            balanceAsOf = todayStr,
+            balanceExpires = cleanExpires,
+            topUps = nextTopUps,
+        )
+        val rawObj = runCatching { json.parseToJsonElement(existing.json).jsonObject }.getOrNull()
+        val merged = mergeJsonChanges(
+            rawObj,
+            json.encodeToJsonElement(PaymentMethodDto.serializer(), previous),
+            json.encodeToJsonElement(PaymentMethodDto.serializer(), finalMethod),
+        )
+        val entity = finalMethod.toEntity().copy(json = merged?.toString() ?: json.encodeToString(finalMethod))
+
+        val setMap = linkedMapOf<String, JsonElement>(
+            "balance" to JsonPrimitive(newBalance),
+            "balanceAsOf" to JsonPrimitive(todayStr),
+        )
+        val expectMap = linkedMapOf<String, JsonElement>(
+            "balance" to (rawObj?.get("balance") ?: JsonNull),
+            "balanceAsOf" to (rawObj?.get("balanceAsOf") ?: JsonNull),
+        )
+        if (previous.balanceExpires != cleanExpires) {
+            setMap["balanceExpires"] = cleanExpires?.let { JsonPrimitive(it) } ?: JsonNull
+            expectMap["balanceExpires"] = rawObj?.get("balanceExpires") ?: JsonNull
+        }
+
+        enqueueOp(
+            finalMethod.id,
+            entity,
+            buildJsonObject {
+                put("name", "update_payment_method@1")
+                put("target", "method/$methodId")
+                put("at", buildJsonObject { put("date", todayStr) })
+                put("expect", JsonObject(expectMap))
+                put("args", buildJsonObject {
+                    put("action", "update")
+                    put("method", methodId)
+                    put("set", JsonObject(setMap))
+                    if (topUp != null) {
+                        put("top_up", buildJsonObject {
+                            put("date", topUp.date.ifBlank { todayStr })
+                            put("amount", topUp.amount)
+                            topUp.cost?.let { put("cost", it) }
+                            topUp.costCurrency?.takeIf { it.isNotBlank() }?.let { put("costCurrency", it) }
+                            topUp.note?.takeIf { it.isNotBlank() }?.let { put("note", it) }
+                        })
+                    }
+                })
+            },
+        )
+        true
+    }
+
+    suspend fun deleteTopUpOffline(methodId: String, index: Int): Boolean = syncMutex.withLock {
+        val existing = dao.getAllMethods().find { it.id == methodId } ?: return@withLock false
+        val previous = runCatching { json.decodeFromString<PaymentMethodDto>(existing.json) }.getOrNull() ?: return@withLock false
+        val tops = previous.topUps.orEmpty()
+        if (index !in tops.indices) return@withLock false
+        val todayStr = BillingEngine.formatDate(BillingEngine.todayIn(getSettings().timezone))
+        val remaining = tops.filterIndexed { i, _ -> i != index }.ifEmpty { null }
+        val finalMethod = previous.copy(topUps = remaining)
+        val rawObj = runCatching { json.parseToJsonElement(existing.json).jsonObject }.getOrNull()
+        val expectedRaw = rawObj?.get("topUps")?.jsonArray?.getOrNull(index)
+            ?: json.encodeToJsonElement(TopUpDto.serializer(), tops[index])
+        val merged = mergeJsonChanges(
+            rawObj,
+            json.encodeToJsonElement(PaymentMethodDto.serializer(), previous),
+            json.encodeToJsonElement(PaymentMethodDto.serializer(), finalMethod),
+        )
+        val entity = finalMethod.toEntity().copy(json = merged?.toString() ?: json.encodeToString(finalMethod))
+        enqueueOp(
+            finalMethod.id,
+            entity,
+            buildJsonObject {
+                put("name", "update_payment_method@1")
+                put("target", "method/$methodId")
+                put("at", buildJsonObject { put("date", todayStr) })
+                put("args", buildJsonObject {
+                    put("action", "update")
+                    put("method", methodId)
+                    put("top_up_action", "delete")
+                    put("top_up_index", index)
+                    put("expected_top_up", expectedRaw)
+                })
+            },
+        )
+        true
     }
 
     suspend fun deleteMethodOffline(methodId: String): Boolean = syncMutex.withLock {

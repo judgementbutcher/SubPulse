@@ -828,26 +828,36 @@ fun SettingsScreen(
             onSelect = onChangeStartPage,
             onDismiss = { activePicker = null },
         )
-        "baseCurrency" -> OptionPickerSheet(
-            title = "选择本位币",
-            options = SETTINGS_CURRENCIES.map { c ->
-                PickerOption(c, c, BillingEngine.currencyNameZh(c), BillingEngine.currencyFlag(c))
-            },
-            selected = settings.baseCurrency,
-            searchable = true,
-            searchPlaceholder = "搜索货币代码或名称...",
-            onSelect = { code -> onUpdateSettings { it.copy(baseCurrency = code) } },
-            onDismiss = { activePicker = null },
-        )
-        "collectCurrency" -> OptionPickerSheet(
-            title = "合租默认收款币种",
-            options = listOf(PickerOption<String?>(null, "跟随本位币", "默认使用 ${settings.baseCurrency}")) +
-                SETTINGS_CURRENCIES.map { c -> PickerOption<String?>(c, c, BillingEngine.currencyNameZh(c), BillingEngine.currencyFlag(c)) },
-            selected = settings.collectCurrency,
-            searchable = true,
-            onSelect = { code -> onUpdateSettings { it.copy(collectCurrency = code) } },
-            onDismiss = { activePicker = null },
-        )
+        "baseCurrency" -> {
+            val allCurrencies = remember(fx, settings.baseCurrency) {
+                (SETTINGS_CURRENCIES + listOf(settings.baseCurrency) + fx.rates.keys.sorted()).filter { it.isNotBlank() }.distinct()
+            }
+            OptionPickerSheet(
+                title = "选择本位币",
+                options = allCurrencies.map { c ->
+                    PickerOption(c, c, BillingEngine.currencyNameZh(c), BillingEngine.currencyFlag(c))
+                },
+                selected = settings.baseCurrency,
+                searchable = true,
+                searchPlaceholder = "搜索货币代码或名称...",
+                onSelect = { code -> onUpdateSettings { it.copy(baseCurrency = code) } },
+                onDismiss = { activePicker = null },
+            )
+        }
+        "collectCurrency" -> {
+            val allCurrencies = remember(fx, settings.baseCurrency, settings.collectCurrency) {
+                (SETTINGS_CURRENCIES + listOfNotNull(settings.baseCurrency, settings.collectCurrency) + fx.rates.keys.sorted()).filter { it.isNotBlank() }.distinct()
+            }
+            OptionPickerSheet(
+                title = "合租默认收款币种",
+                options = listOf(PickerOption<String?>(null, "跟随本位币", "默认使用 ${settings.baseCurrency}")) +
+                    allCurrencies.map { c -> PickerOption<String?>(c, c, BillingEngine.currencyNameZh(c), BillingEngine.currencyFlag(c)) },
+                selected = settings.collectCurrency,
+                searchable = true,
+                onSelect = { code -> onUpdateSettings { it.copy(collectCurrency = code) } },
+                onDismiss = { activePicker = null },
+            )
+        }
         "gainColor" -> OptionPickerSheet(
             title = "盈亏颜色",
             options = listOf(
@@ -858,15 +868,28 @@ fun SettingsScreen(
             onSelect = { v -> onUpdateSettings { it.copy(gainColor = v) } },
             onDismiss = { activePicker = null },
         )
-        "timezone" -> OptionPickerSheet(
-            title = "选择时区",
-            options = SETTINGS_TIMEZONES.map { (id, lbl) -> PickerOption(id, lbl, id) },
-            selected = settings.timezone,
-            searchable = true,
-            searchPlaceholder = "搜索城市或时区...",
-            onSelect = { tz -> onUpdateSettings { it.copy(timezone = tz) } },
-            onDismiss = { activePicker = null },
-        )
+        "timezone" -> {
+            val allZones = remember(settings.timezone) {
+                val presetIds = SETTINGS_TIMEZONES.map { it.first }.toSet()
+                val extra = ZoneId.getAvailableZoneIds()
+                    .filter { it !in presetIds && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
+                    .sorted()
+                    .map { it to it }
+                val currentExtra = if (settings.timezone !in presetIds && extra.none { it.first == settings.timezone }) {
+                    listOf(settings.timezone to settings.timezone)
+                } else emptyList()
+                currentExtra + SETTINGS_TIMEZONES + extra
+            }
+            OptionPickerSheet(
+                title = "选择时区",
+                options = allZones.map { (id, lbl) -> PickerOption(id, lbl, id) },
+                selected = settings.timezone,
+                searchable = true,
+                searchPlaceholder = "搜索城市或时区...",
+                onSelect = { tz -> onUpdateSettings { it.copy(timezone = tz) } },
+                onDismiss = { activePicker = null },
+            )
+        }
         "weekStart" -> OptionPickerSheet(
             title = "每周起始日",
             options = listOf(PickerOption(1, "周一开始"), PickerOption(0, "周日开始")),

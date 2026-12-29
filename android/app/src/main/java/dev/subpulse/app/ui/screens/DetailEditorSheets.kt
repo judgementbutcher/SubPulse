@@ -473,6 +473,7 @@ fun SubscriptionEditorSheet(
     allSubs: List<SubscriptionDto> = emptyList(),
     methods: List<PaymentMethodDto>,
     categories: List<CategoryDefDto> = emptyList(),
+    fx: FxTableDto = FxTableDto(),
     defaultCurrency: String,
     defaultMethodId: String?,
     assistantConfigured: Boolean = false,
@@ -567,6 +568,9 @@ fun SubscriptionEditorSheet(
         val base = synced.ifEmpty { EDITOR_CATEGORIES }
         val fromSubs = allSubs.map { it.category }.filter { it.isNotBlank() }
         (listOf(category).filter { it.isNotBlank() } + base + fromSubs).distinct()
+    }
+    val currencyOptions = remember(fx, currency) {
+        (EDITOR_CURRENCIES + listOf(currency) + fx.rates.keys.sorted()).filter { it.isNotBlank() }.distinct()
     }
 
     val previewSub = remember(name, iconText, urlText, category) {
@@ -1237,7 +1241,7 @@ fun SubscriptionEditorSheet(
         )
         "currency" -> OptionPickerSheet(
             title = "选择币种",
-            options = EDITOR_CURRENCIES.map { c ->
+            options = currencyOptions.map { c ->
                 PickerOption(c, c, BillingEngine.currencyNameZh(c), BillingEngine.currencyFlag(c))
             },
             selected = currency,
@@ -1245,13 +1249,63 @@ fun SubscriptionEditorSheet(
             onSelect = { currency = it },
             onDismiss = { activePicker = null },
         )
-        "cycle" -> OptionPickerSheet(
-            title = "选择计费周期",
-            options = EDITOR_CYCLES.map { (lbl, c) -> PickerOption(c, lbl) },
-            selected = cycle,
-            onSelect = { cycle = it },
-            onDismiss = { activePicker = null },
-        )
+        "cycle" -> {
+            val isPreset = EDITOR_CYCLES.any { it.second == cycle }
+            val presetOptions = EDITOR_CYCLES.map { (lbl, c) -> PickerOption<CycleDto?>(c, lbl) } +
+                listOf(PickerOption<CycleDto?>(null, if (isPreset) "自定义周期…" else "自定义（${BillingEngine.cycleShortLabel(cycle, true)}）"))
+            OptionPickerSheet(
+                title = "选择计费周期",
+                options = presetOptions,
+                selected = if (isPreset) cycle else null,
+                onSelect = { picked ->
+                    if (picked != null) {
+                        cycle = picked
+                    } else {
+                        activePicker = "customCycle"
+                    }
+                },
+                onDismiss = { if (activePicker == "cycle") activePicker = null },
+            )
+        }
+        "customCycle" -> {
+            var everyText by remember(cycle) { mutableStateOf(cycle.every.coerceAtLeast(1).toString()) }
+            var unit by remember(cycle) { mutableStateOf(if (cycle.unit == "lifetime") "month" else cycle.unit) }
+            val parsedEvery = everyText.trim().toIntOrNull()?.takeIf { it in 1..3650 }
+            ModalBottomSheet(onDismissRequest = { activePicker = null }, containerColor = sp.card) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("自定义周期", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = sp.label)
+                    OutlinedTextField(
+                        value = everyText,
+                        onValueChange = { everyText = it.filter(Char::isDigit).take(4) },
+                        label = { Text("间隔数量") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SegmentedControl(
+                        options = listOf("day" to "天", "week" to "周", "month" to "月", "year" to "年"),
+                        selected = unit,
+                        onSelect = { unit = it },
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { activePicker = null }) { Text("取消") }
+                        TextButton(
+                            enabled = parsedEvery != null,
+                            onClick = {
+                                if (parsedEvery != null) cycle = CycleDto(unit, parsedEvery)
+                                activePicker = null
+                            },
+                        ) {
+                            Text("确定", color = sp.accent, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
         "category" -> {
             OptionPickerSheet(
                 title = "选择分类",
