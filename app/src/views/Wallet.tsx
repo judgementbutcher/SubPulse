@@ -1,3 +1,4 @@
+import { ColorPop } from '../components/ColorPop.tsx';
 import { ConfirmButton } from '../components/ConfirmButton.tsx';
 import { formatTotal, sumTotals, totalNote } from '../../../shared/fx-total.ts';
 import { FxAmount } from '../components/FxAmount.tsx';
@@ -201,13 +202,17 @@ function SortableCard({ m, onOpen, children }: { m: PaymentMethod; onOpen: () =>
 
 export function Wallet({ state, today, onOpen }: { state: AppState; today: string; onOpen: (s: Subscription) => void }) {
   const [edit, setEdit] = useState<PaymentMethod | null>(null);
-  const [topup, setTopup] = useState<{ m: PaymentMethod; current: number } | null>(null);
+  const [topupId, setTopupId] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const ro = !!state.readonly;
   const live = liveSubs(state, today);
-  const unassigned = live.filter((s) => !s.methodId || !state.methods.some((m) => m.id === s.methodId));
+  const unassigned = live.filter((s) => {
+    const mid = currentPhase(s, today).methodId;
+    return !mid || !state.methods.some((m) => m.id === mid);
+  });
   const sharedCount = state.subscriptions.filter((s) => s.share).length;
   const opened = state.methods.find((m) => m.id === open);
+  const topupMethod = state.methods.find((m) => m.id === topupId);
   const [dragging, setDragging] = useState(false);
   // 鼠标拖 6px 才算拖动，单击仍是打开；触屏长按 250ms 再拖，不影响滚动
   const sensors = useSensors(
@@ -357,7 +362,7 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
           today={today}
           onClose={() => setOpen(null)}
           onEdit={() => setEdit(opened)}
-          onTopup={(current) => setTopup({ m: opened, current })}
+          onTopup={() => setTopupId(opened.id)}
           onOpen={(s) => {
             setOpen(null);
             onOpen(s);
@@ -365,7 +370,9 @@ export function Wallet({ state, today, onOpen }: { state: AppState; today: strin
         />
       )}
       {edit && <MethodEditor m={edit} state={state} onClose={() => setEdit(null)} />}
-      {topup && <TopupSheet m={topup.m} current={topup.current} today={today} onClose={() => setTopup(null)} />}
+      {topupMethod && (
+        <TopupSheet m={topupMethod} state={state} current={runwayFor(topupMethod, state, today)?.current ?? 0} today={today} onClose={() => setTopupId(null)} />
+      )}
     </>
   );
 }
@@ -384,13 +391,17 @@ function MethodSheet({
   today: string;
   onClose: () => void;
   onEdit: () => void;
-  onTopup: (current: number) => void;
+  onTopup: () => void;
   onOpen: (s: Subscription) => void;
 }) {
   const r = runwayFor(m, state, today);
   // 关联订阅：还在用的（含买断）在前，已退订、被停用的排到后面；同组内保持原有顺序
   const stopped = (s: Subscription) => isStopped(effectiveStatus(bundleView(s, state.subscriptions), today));
-  const subs = state.subscriptions.filter((s) => s.methodId === m.id).sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
+  const linked = (s: Subscription) => {
+    const vs = bundleView(s, state.subscriptions);
+    return !s.proxy && (paysWith(vs, m, today) || (stopped(s) && currentPhase(vs, today).methodId === m.id));
+  };
+  const subs = state.subscriptions.filter(linked).sort((a, b) => Number(stopped(a)) - Number(stopped(b)));
   const ro = !!state.readonly;
   return (
     <Sheet
@@ -403,14 +414,21 @@ function MethodSheet({
             <IconButton onClick={onEdit} title={t('wallet.sheet.edit')} aria-label={t('wallet.sheet.edit')}>
               <Icon name="edit" />
             </IconButton>
-            {m.url && !BALANCE_KINDS.includes(m.kind) && (
-              <a className="icon-btn" href={m.url} target="_blank" rel="noreferrer" title={t('wallet.sheet.site')} aria-label={t('wallet.sheet.site')}>
+            {m.url && (
+              <a
+                className="icon-btn"
+                href={m.url}
+                target="_blank"
+                rel="noreferrer"
+                title={t(BALANCE_KINDS.includes(m.kind) ? 'wallet.sheet.goTopup' : 'wallet.sheet.site')}
+                aria-label={t(BALANCE_KINDS.includes(m.kind) ? 'wallet.sheet.goTopup' : 'wallet.sheet.site')}
+              >
                 <Icon name="link" />
               </a>
             )}
             <IconButton
               className="accent"
-              onClick={() => onTopup(r?.current ?? 0)}
+              onClick={onTopup}
               title={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
               aria-label={r ? t('wallet.sheet.topup') : t('wallet.sheet.setBalance')}
             >
@@ -544,8 +562,7 @@ function calibrationNote(after: Runway | undefined, m: PaymentMethod, today: str
 const dueTodayOf = (m: PaymentMethod, balance: number, state: AppState, today: string) =>
   runwayFor({ ...m, balance, balanceAsOf: addDays(today, -1) }, state, today)?.dueToday;
 
-function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current: number; today: string; onClose: () => void }) {
-  const state = getState();
+function TopupSheet({ m, state, current, today, onClose }: { m: PaymentMethod; state: AppState; current: number; today: string; onClose: () => void }) {
   const [mode, setMode] = useState<'add' | 'set'>(m.balance == null || !Number.isFinite(current) ? 'set' : 'add');
   const [val, setVal] = useState('');
   const [date, setDate] = useState(today);
@@ -553,9 +570,12 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   const [costCcy, setCostCcy] = useState(state.settings.baseCurrency);
   const [note, setNote] = useState('');
   const [expires, setExpires] = useState(liveExpiry(m, today));
+  // 正在编辑的历史充值记录下标（在 m.topUps 中的原始下标）
+  const [editIdx, setEditIdx] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState<{ date: string; amount: string; cost: string; costCcy: string; note: string } | null>(null);
   const n = Number(val);
   const next = mode === 'add' ? current + (n || 0) : n || 0;
-  const tops = (m.topUps ?? []).slice().sort((a, b) => b.date.localeCompare(a.date));
+  const tops = (m.topUps ?? []).map((tp, idx) => ({ tp, idx })).sort((a, b) => b.tp.date.localeCompare(a.tp.date));
   const saved = Math.round(next * 100) / 100;
   // 汇率缺失时 next 是 NaN，不能预览也不能保存（存下去就成了空余额）
   const balanceNote =
@@ -573,16 +593,61 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
   const save = () =>
     run(
       async () => {
+        const latest = getState().methods.find((x) => x.id === m.id) ?? m;
         const top: TopUp | undefined =
           mode === 'add' && n > 0
             ? { date, amount: n, cost: cost === '' ? undefined : Number(cost), costCurrency: cost === '' ? undefined : costCcy, note: note.trim() || undefined }
             : undefined;
-        await saveMethod({ ...m, balance: saved, balanceAsOf: today, balanceExpires: expires, topUps: top ? [...(m.topUps ?? []), top] : m.topUps });
+        await saveMethod({
+          ...latest,
+          balance: saved,
+          balanceAsOf: today,
+          balanceExpires: expires,
+          topUps: top ? [...(latest.topUps ?? []), top] : latest.topUps,
+        });
         onClose();
       },
       mode === 'add' ? t('wallet.topup.toastAdd') : t('wallet.topup.toastSet'),
     );
-  const removeTop = (tp: TopUp) => run(() => saveMethod({ ...m, topUps: (m.topUps ?? []).filter((x) => x !== tp) }), t('wallet.topup.removed'));
+  const removeTop = (idx: number) =>
+    run(async () => {
+      const latest = getState().methods.find((x) => x.id === m.id) ?? m;
+      await saveMethod({ ...latest, topUps: (latest.topUps ?? []).filter((_, i) => i !== idx) });
+      if (editIdx === idx) {
+        setEditIdx(null);
+        setEditDraft(null);
+      }
+    }, t('wallet.topup.removed'));
+  const startEditTop = (idx: number, tp: TopUp) => {
+    setEditIdx(idx);
+    setEditDraft({
+      date: tp.date,
+      amount: String(tp.amount),
+      cost: tp.cost == null ? '' : String(tp.cost),
+      costCcy: tp.costCurrency ?? state.settings.baseCurrency,
+      note: tp.note ?? '',
+    });
+  };
+  const saveEditTop = () => {
+    if (editIdx == null || !editDraft) return;
+    const amt = Number(editDraft.amount);
+    if (!editDraft.amount.trim() || !Number.isFinite(amt) || amt < 0) return;
+    const c = editDraft.cost.trim() === '' ? undefined : Number(editDraft.cost);
+    if (c != null && (!Number.isFinite(c) || c < 0)) return;
+    return run(async () => {
+      const latest = getState().methods.find((x) => x.id === m.id) ?? m;
+      const updated: TopUp = {
+        date: editDraft.date,
+        amount: amt,
+        cost: c,
+        costCurrency: c == null ? undefined : editDraft.costCcy,
+        note: editDraft.note.trim() || undefined,
+      };
+      await saveMethod({ ...latest, topUps: (latest.topUps ?? []).map((x, i) => (i === editIdx ? updated : x)) });
+      setEditIdx(null);
+      setEditDraft(null);
+    }, t('wallet.editor.saved'));
+  };
   return (
     <Sheet
       narrow
@@ -628,7 +693,7 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
             <b style={{ color: 'var(--label)' }}>{money(next, m.currency)}</b>
           </Cell>
           <Cell label={t('wallet.editor.expires')}>
-            <DatePicker value={expires} onChange={setExpires} clearable />
+            <DatePicker value={expires} min={today} onChange={setExpires} clearable />
           </Cell>
         </Group>
         {mode === 'add' && (
@@ -653,14 +718,70 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
             </Cell>
           </Group>
         )}
+        {editIdx != null && editDraft && (
+          <Group
+            title={t('wallet.sheet.edit')}
+            action={
+              <span className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn plain"
+                  onClick={() => {
+                    setEditIdx(null);
+                    setEditDraft(null);
+                  }}
+                >
+                  {t('wallet.topup.cancel')}
+                </button>
+                <button type="button" className="btn plain" onClick={saveEditTop}>
+                  {t('wallet.topup.save')}
+                </button>
+              </span>
+            }
+          >
+            <Cell label={t('wallet.topup.amount')}>
+              <span className="contact-field">
+                <MoneyInput
+                  ccy={m.currency}
+                  className="num"
+                  value={editDraft.amount}
+                  onChange={(e) => setEditDraft({ ...editDraft, amount: (e.target as HTMLInputElement).value })}
+                />
+                <CurrencyTag code={m.currency} />
+              </span>
+            </Cell>
+            <Cell label={t('wallet.topup.date')}>
+              <DatePicker value={editDraft.date} onChange={(v) => v && setEditDraft({ ...editDraft, date: v })} />
+            </Cell>
+            <Cell label={t('wallet.topup.cost')}>
+              <span className="contact-field">
+                <MoneyInput
+                  ccy={editDraft.costCcy}
+                  className="num"
+                  value={editDraft.cost}
+                  placeholder={t('wallet.topup.costPh')}
+                  onChange={(e) => setEditDraft({ ...editDraft, cost: (e.target as HTMLInputElement).value })}
+                />
+                <CurrencySelect
+                  value={editDraft.costCcy}
+                  onChange={(costCcy) => setEditDraft({ ...editDraft, costCcy })}
+                  ariaLabel={t('wallet.topup.costCcy')}
+                />
+              </span>
+            </Cell>
+            <Cell label={t('wallet.topup.note')}>
+              <NoteInput value={editDraft.note} placeholder={t('wallet.topup.notePh')} onValue={(note) => setEditDraft({ ...editDraft, note })} />
+            </Cell>
+          </Group>
+        )}
         {tops.length > 0 && (
           <Group title={t('wallet.topup.history', { count: tops.length })}>
-            {tops.map((tp, i) => {
+            {tops.map(({ tp, idx }) => {
               const r = rateOf(tp);
               const mk = market(tp);
               const premium = r && mk ? r / mk - 1 : undefined;
               return (
-                <div key={i} className="cell topup-row">
+                <div key={idx} className="cell topup-row">
                   <span className="cell-l">
                     <span className="green">{flow(tp.amount, m.currency)}</span>
                     <small>
@@ -684,7 +805,10 @@ function TopupSheet({ m, current, today, onClose }: { m: PaymentMethod; current:
                         )}
                       </span>
                     )}
-                    <IconButton aria-label={t('wallet.topup.removeAria')} onClick={() => removeTop(tp)}>
+                    <IconButton aria-label={t('wallet.sheet.edit')} onClick={() => startEditTop(idx, tp)}>
+                      <Icon name="edit" />
+                    </IconButton>
+                    <IconButton aria-label={t('wallet.topup.removeAria')} onClick={() => removeTop(idx)}>
                       <Icon name="x" />
                     </IconButton>
                   </span>
@@ -775,9 +899,13 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
   // 打开时决定：编辑期间这张卡在别处被删，保存时报错而不是当新卡建回来
   const [isNew] = useState(() => !state.methods.some((x) => x.id === m.id));
   const [logoBusy, setLogoBusy] = useState(false);
+  const [colorOpen, setColorOpen] = useState(false);
+  const colorBtn = useRef<HTMLButtonElement>(null);
   const up = (p: Partial<PaymentMethod>) => setF((prev) => ({ ...prev, ...p }));
   const balanceKind = BALANCE_KINDS.includes(f.kind);
   const day = today();
+  const minExpires = f.balanceAsOf && f.balanceAsOf < day ? f.balanceAsOf : day;
+  const lowAlertOptions = [...new Set([7, 14, 30, 60, ...(f.lowRunwayDays != null ? [f.lowRunwayDays] : [])])].sort((a, b) => a - b);
   const recalibrated = f.balanceAsOf === day && (f.balance !== m.balance || m.balanceAsOf !== day);
   const balanceFoot =
     f.balance != null ? calibrationNote(runwayFor(f, state, day), f, day, recalibrated ? dueTodayOf(f, f.balance, state, day) : undefined) : undefined;
@@ -852,12 +980,27 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
             <input value={f.name} placeholder={t('wallet.editor.namePh')} onChange={(e) => up({ name: val(e) })} />
           </Cell>
           <Cell label={t('wallet.editor.url')}>
-            <input value={f.url ?? ''} placeholder={t('wallet.editor.urlPh')} onChange={(e) => up({ url: val(e).trim() || undefined })} />
+            <input
+              value={f.url ?? ''}
+              placeholder={t('wallet.editor.urlPh')}
+              onChange={(e) => {
+                const url = val(e).trim() || undefined;
+                up({ url, ...(!f.logo && !domainOf(url) ? { logoWide: undefined } : {}) });
+              }}
+            />
           </Cell>
           <Cell label={t('wallet.editor.kind')}>
             <Picker
               value={f.kind}
-              onChange={(k) => up({ kind: k })}
+              onChange={(k) =>
+                up({
+                  kind: k,
+                  ...(k !== 'debit' && k !== 'credit' ? { bank: undefined } : {}),
+                  ...(!CARD_KINDS.includes(k) ? { network: undefined, last4: undefined } : {}),
+                  ...(k !== 'phone' ? { phone: undefined } : {}),
+                  ...(brandOf({ kind: k }) ? { logo: undefined, logoWide: undefined } : {}),
+                })
+              }
               options={(Object.keys(KIND_LABEL) as MethodKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
               ariaLabel={t('wallet.editor.kind')}
             />
@@ -940,6 +1083,44 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           <Cell label={t('wallet.editor.cashback')}>
             <NumInput className="num" value={f.cashback} placeholder={t('wallet.editor.cashbackPh')} onValue={(n) => up({ cashback: n || undefined })} />
           </Cell>
+          <Cell label={t('people.field.color')}>
+            <span className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              {f.color && (
+                <button type="button" className="chip-btn" onClick={() => up({ color: undefined })}>
+                  {t('wallet.logo.clear')}
+                </button>
+              )}
+              <button
+                ref={colorBtn}
+                type="button"
+                className="chip-btn"
+                aria-label={t('people.field.color')}
+                onClick={() => setColorOpen((v) => !v)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <span
+                  style={{
+                    width: 14,
+                    height: 14,
+                    borderRadius: 99,
+                    background: f.color || KIND_BG[f.kind],
+                    border: '1px solid var(--line)',
+                    display: 'inline-block',
+                  }}
+                />
+                {f.color ?? t('wallet.editor.optional')}
+              </button>
+              {colorOpen && (
+                <ColorPop
+                  triggerRef={colorBtn}
+                  value={/^#[0-9a-f]{3,6}$/i.test(f.color ?? '') ? f.color! : '#3a3f47'}
+                  label={t('people.field.color')}
+                  onChange={(hex) => up({ color: hex })}
+                  onClose={() => setColorOpen(false)}
+                />
+              )}
+            </span>
+          </Cell>
         </Group>
         <Group title={t('wallet.editor.balanceGroup')} foot={balanceFoot}>
           <Cell label={t('wallet.editor.balance')}>
@@ -959,20 +1140,22 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
                   max={day}
                   onChange={(v) => {
                     setPickedAsOf(v);
-                    up({ balanceAsOf: v ?? (f.balance == null ? undefined : day) });
+                    const nextAsOf = v ?? (f.balance == null ? undefined : day);
+                    const floor = nextAsOf && nextAsOf < day ? nextAsOf : day;
+                    up({ balanceAsOf: nextAsOf, ...(f.balanceExpires && f.balanceExpires < floor ? { balanceExpires: undefined } : {}) });
                   }}
                 />
               </Cell>
               {f.balance != null && (
                 <Cell label={t('wallet.editor.expires')}>
-                  <DatePicker value={liveExpiry(f, day)} onChange={(v) => up({ balanceExpires: v })} clearable />
+                  <DatePicker value={liveExpiry(f, day)} min={minExpires} onChange={(v) => up({ balanceExpires: v })} clearable />
                 </Cell>
               )}
               <Cell label={t('wallet.editor.lowAlert')}>
                 <Picker
                   value={f.lowRunwayDays ?? 30}
                   onChange={(d) => up({ lowRunwayDays: d })}
-                  options={[7, 14, 30, 60].map((d) => ({ value: d, label: t('wallet.editor.lowAlertOpt', { count: d }) }))}
+                  options={lowAlertOptions.map((d) => ({ value: d, label: t('wallet.editor.lowAlertOpt', { count: d }) }))}
                   ariaLabel={t('wallet.editor.lowAlertAria')}
                 />
               </Cell>
@@ -1066,7 +1249,8 @@ function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<Paymen
             onChange={(e) => {
               remote.cancel();
               sessionRef.current = null;
-              up({ logo: (e.target as HTMLInputElement).value.trim() || undefined });
+              const logo = (e.target as HTMLInputElement).value.trim() || undefined;
+              up({ logo, ...(!logo && !favicon ? { logoWide: undefined } : {}) });
             }}
             onPaste={remote.onPaste}
           />
@@ -1086,7 +1270,7 @@ function LogoField({ f, up, onBusy }: { f: PaymentMethod; up: (p: Partial<Paymen
                 ? () => {
                     remote.cancel();
                     sessionRef.current = null;
-                    up({ logo: undefined });
+                    up({ logo: undefined, ...(!favicon ? { logoWide: undefined } : {}) });
                   }
                 : undefined
             }

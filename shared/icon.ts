@@ -99,8 +99,8 @@ export const METHOD_BRAND_LOGO: Partial<Record<MethodKind, string>> = {
 
 /** 银行卡对应的银行图标：手动指定优先，否则按名称里的银行名识别（招商银行 → cmbchina） */
 export function bankOf(m: Pick<PaymentMethod, 'name' | 'kind' | 'bank'>): string | undefined {
-  if (m.bank) return m.bank;
   if (m.kind !== 'debit' && m.kind !== 'credit') return undefined;
+  if (m.bank) return m.bank;
   return BANKS.find(([name]) => m.name.includes(name))?.[1];
 }
 

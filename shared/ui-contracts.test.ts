@@ -454,7 +454,7 @@ test('所有类型的支付方式均可编辑与设置余额，概览钱包卡�
   assert.match(editor, /const balanceFoot =\s*f\.balance != null/);
   const sheet = wallet.slice(wallet.indexOf('function MethodSheet'), wallet.indexOf('function calibrationNote'));
   assert.doesNotMatch(sheet, /\{\(r \|\| BALANCE_KINDS\.includes\(m\.kind\)\) &&/);
-  assert.match(sheet, /onClick=\{\(\) => onTopup\(r\?\.current \?\? 0\)\}/);
+  assert.match(sheet, /onClick=\{onTopup\}/);
 
   const overview = read('../app/src/views/Overview.tsx');
   const brief = overview.slice(overview.indexOf('function WalletBrief'), overview.indexOf('function Tips'));
@@ -464,4 +464,17 @@ test('所有类型的支付方式均可编辑与设置余额，概览钱包卡�
 test('Google Play 搜索结果不自动写入 App Store 的提前 1 天取消规则', () => {
   const form = read('../app/src/views/editor/Form.tsx');
   assert.match(form, /isNew && h\.source !== 'googleplay' && f\.cancelLeadDays == null \? \{ cancelLeadDays: 1 \}/);
+});
+
+test('钱包详情与编辑：所有类型显示官网/充值页，切换类型清理不适用字段，充值弹窗读取最新状态并支持编辑记录', () => {
+  const wallet = read('../app/src/views/Wallet.tsx');
+  const sheet = wallet.slice(wallet.indexOf('function MethodSheet'), wallet.indexOf('function calibrationNote'));
+  assert.doesNotMatch(sheet, /m\.url && !BALANCE_KINDS\.includes\(m\.kind\)/);
+  assert.match(sheet, /wallet\.sheet\.goTopup/);
+  assert.doesNotMatch(wallet, /useState<\{ m: PaymentMethod; current: number \} \| null>/);
+  const editor = wallet.slice(wallet.indexOf('function MethodEditor'), wallet.indexOf('function LogoField'));
+  assert.match(editor, /brandOf\(\{ kind: k \}\) \? \{ logo: undefined, logoWide: undefined \}/);
+  assert.match(editor, /ColorPop/);
+  assert.match(editor, /min=\{minExpires\}/);
+  assert.match(editor, /lowAlertOptions/);
 });

@@ -183,11 +183,11 @@ export function brandOf(m: Pick<PaymentMethod, 'kind'>): string | undefined {
   return BRANDS.find((b) => b.kinds.includes(m.kind))?.key;
 }
 
-/** 支付方式的 logo：自定义 > 平台品牌 > 官网图标；银行卡没设自定义时用银行图标集（见 bankOf） */
+/** 支付方式的 logo：平台自带标 > 自定义 > 官网图标；银行卡没设自定义时用银行图标集（见 bankOf） */
 export function methodLogo(m: Pick<PaymentMethod, 'logo' | 'kind' | 'url' | 'bank' | 'name'>): string | undefined {
-  if (m.logo) return m.logo;
   const b = brandOf(m);
   if (b) return BRAND_LOGO[b];
+  if (m.logo) return m.logo;
   if (bankOf(m)) return undefined;
   return faviconOf(m.url);
 }
