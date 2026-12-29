@@ -18,7 +18,7 @@ import { getState } from '../store.ts';
 import { useIconUpload } from '../views/editor/icon-upload.tsx';
 import { NameField } from '../views/editor/NameField.tsx';
 
-const PERK_CYCLES: Array<[string, Cycle]> = [...RENEW_CYCLES];
+const PERK_CYCLES: Array<[string, Cycle]> = [...RENEW_CYCLES, ['lt', { unit: 'lifetime', every: 1 }]];
 const matchPreset = (c?: Cycle) => (c ? PERK_CYCLES.find(([, p]) => p.unit === c.unit && p.every === c.every)?.[0] : undefined);
 
 /**
@@ -61,7 +61,8 @@ export function PerkSheet({
   onToggleUsed?: (used: boolean) => unknown;
 }) {
   const edit = perkId ? list.find((x) => x.id === perkId) : undefined;
-  const isLinked = !!edit?.linkedSubId;
+  // 仅当关联的子订阅确实仍存在且有效关联时才视为已关联；已删或已解绑的失效引用允许修改 used 或重新开通
+  const isLinked = !!linkedSub;
   const startInView = !!edit && initialView;
   const [editing, setEditing] = useState(!startInView);
   const [name, setName] = useState(edit?.name ?? '');
@@ -115,7 +116,7 @@ export function PerkSheet({
       ...(until ? { until } : {}),
       ...(cycle ? { cycle: { ...cycle } } : {}),
       ...(isLinked || used ? { used: true } : {}),
-      ...(edit?.linkedSubId ? { linkedSubId: edit.linkedSubId } : {}),
+      ...(isLinked && edit?.linkedSubId ? { linkedSubId: edit.linkedSubId } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
     };
     return submit(() => onSave(edit ? list.map((x) => (x.id === edit.id ? item : x)) : [...list, item]));

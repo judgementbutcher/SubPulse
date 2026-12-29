@@ -1,6 +1,6 @@
 import { CopyImageButton } from '../components/CopyImageButton.tsx';
 import { isStopped, pauseDay } from '../../../shared/billing.ts';
-import { bundleSource, bundleView, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
+import { bundleSource, bundleView, childrenOf, displayCycle, followsParent, hasFinancialHistory, isFreeBundlePhase } from '../../../shared/bundle.ts';
 import { amountTotal, formatTotal, sumTotals } from '../../../shared/fx-total.ts';
 import { perkStatus, resalesForPerk, resaleValue } from '../../../shared/perks.ts';
 import { meterView } from '../../../shared/meters.ts';
@@ -154,11 +154,13 @@ export function Detail({
   const [member, setMember] = useState<{ m?: ShareMember; editId?: string } | null>(null);
   const [transfer, setTransfer] = useState<{ index?: number } | null>(null);
   const [perkSheet, setPerkSheet] = useState<{ perkId?: string } | null>(null);
-  const [resaleSheet, setResaleSheet] = useState<{ resaleId?: string; perk?: Perk } | null>(null);
+  const [resaleSheet, setResaleSheet] = useState<{ resaleId?: string; perk?: Perk; defaultItem?: string } | null>(null);
   const [activatePerk, setActivatePerk] = useState<Perk | null>(null);
   const editingPerk = perkSheet?.perkId ? (sub.perks ?? []).find((p) => p.id === perkSheet.perkId) : undefined;
-  const editingLinkedSub = editingPerk?.linkedSubId ? state.subscriptions.find((x) => x.id === editingPerk.linkedSubId) : undefined;
-  const canActivateEditing = !!editingPerk && !editingPerk.linkedSubId && !isStopped(st) && (!editingPerk.until || editingPerk.until >= today);
+  const editingLinkedSub = editingPerk?.linkedSubId
+    ? childrenOf(sub.id, state.subscriptions, today).find((x) => x.sub.id === editingPerk.linkedSubId)?.sub
+    : undefined;
+  const canActivateEditing = !!editingPerk && !editingLinkedSub && !isStopped(st) && (!editingPerk.until || editingPerk.until >= today);
   const editingPerkSales = editingPerk ? resalesForPerk(sub, editingPerk.id).filter((r) => r.date <= today) : [];
   const editingPerkRecovered = editingPerkSales.length
     ? formatTotal(
@@ -335,7 +337,13 @@ export function Detail({
         */}
       <div className="dt-body dt-flow">
         {/* 附属订阅：先写明由谁附赠 / 是谁的加购，再看自己的指标 */}
-        <ParentCard sub={sub} state={state} today={today} onOpen={onOpen} />
+        <ParentCard
+          sub={sub}
+          state={state}
+          today={today}
+          onOpen={onOpen}
+          onResale={!state.readonly && !sub.proxy ? () => setResaleSheet({ defaultItem: sub.name }) : undefined}
+        />
         <Kpis sub={view} state={state} today={today} history={paid} usage={meter && usageMetrics(usageSub, meter, today)} />
         {/* 指标下面：本期进度与属性（不加标题），然后是扣款走势、提醒和记录 */}
         <Summary key={sub.id} sub={view} state={state} today={today} />
@@ -358,7 +366,7 @@ export function Detail({
         <Notices sub={sub} state={state} today={today} onOpen={onOpen} />
         {/* 合租、关联订阅比扣款记录重要，放在前面 */}
         <ShareCard sub={view} state={state} today={today} onCar={() => setCar(true)} onMember={(m) => setMember({ m })} />
-        <BundleCard sub={sub} state={state} today={today} onOpen={onOpen} />
+        <BundleCard sub={sub} state={state} today={today} onOpen={onOpen} onResale={!state.readonly && !sub.proxy ? () => setResaleSheet({}) : undefined} />
         <PerksCard sub={sub} state={state} today={today} onEdit={(perkId) => setPerkSheet({ perkId })} />
         {charges}
         <Resales
@@ -428,9 +436,9 @@ export function Detail({
                 : undefined
             }
             onToggleUsed={
-              editingPerk && !editingPerk.linkedSubId && !state.readonly && !sub.proxy
+              editingPerk && !editingLinkedSub && !state.readonly && !sub.proxy
                 ? (nextUsed) => {
-                    const next = (sub.perks ?? []).map((p) => (p.id === editingPerk.id ? { ...p, used: nextUsed || undefined } : p));
+                    const next = (sub.perks ?? []).map((p) => (p.id === editingPerk.id ? { ...p, used: nextUsed || undefined, linkedSubId: undefined } : p));
                     return run(() => saveSub({ ...sub, perks: next }), t('detail.perk.saved'));
                   }
                 : undefined
@@ -470,7 +478,7 @@ export function Detail({
             resaleId={resaleSheet.resaleId}
             perks={sub.perks ?? []}
             defaultPerkId={resaleSheet.perk?.id}
-            defaultItem={resaleSheet.perk?.name}
+            defaultItem={resaleSheet.perk?.name ?? resaleSheet.defaultItem}
             currency={cur.currency}
             today={today}
             onSave={(next: Resale[], targetSubId: string, markPerkUsedId?: string) =>

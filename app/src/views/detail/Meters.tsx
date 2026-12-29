@@ -139,6 +139,7 @@ export function Meters({
   const [manage, setManage] = useState(false);
   const [reading, setReading] = useState<{ id?: string } | null>(null);
   const [bucket, setBucket] = useState(0);
+  const [listOpenFor, setListOpenFor] = useState<{ id: string; open: boolean }>();
   const cur = meters.find((m) => m.id === meterId) ?? meters[0];
   const setPicked = (id: string) => onMeter?.(id);
   // 关联指标的记录写回来源订阅，一次只写一个订阅；来源不在了就没有可写的地方
@@ -366,6 +367,61 @@ export function Meters({
         )}
         {/* 指标在顶部，这里只有走势；画不出时留一句说明，不留空卡 */}
         {trend.length <= 1 && <p className="muted dt-meters-none">{t(gone ? 'detail.meters.linkGone' : 'detail.meters.noTrend')}</p>}
+        {/* 全部读数列表：确保首条、累计读数基准值、输错回退值、合并柱及同日多条记录都能直接点开修改或删除 */}
+        {summary.rows.length > 0 &&
+          (() => {
+            const showList = listOpenFor?.id === cur.id ? listOpenFor.open : trend.length <= 1;
+            return (
+              <div className="dt-meters-records">
+                <button type="button" className="btn plain" aria-expanded={showList} onClick={() => setListOpenFor({ id: cur.id, open: !showList })}>
+                  {t('detail.meters.readingsCount', { n: summary.rows.length })}
+                </button>
+                {showList && (
+                  <div className="dt-bundle-list">
+                    {summary.rows
+                      .slice()
+                      .reverse()
+                      .map((r) => {
+                        const editable = !ro && !gone;
+                        const body = (
+                          <>
+                            <span className="dt-bundle-main">
+                              <span className="dt-bundle-name">
+                                <b>{cnDateFull(r.reading.date)}</b>
+                              </span>
+                              {r.reading.note && <small className="muted">{r.reading.note}</small>}
+                            </span>
+                            <span className="dt-bundle-price">
+                              {cur.kind === 'reading' ? (
+                                r.usage != null ? (
+                                  <>
+                                    <span className="num">{withUnit(r.usage, cur.unit, q)}</span>
+                                    <small className="num">{t('detail.meters.readingValue', { v: withUnit(r.value, cur.unit, q) })}</small>
+                                  </>
+                                ) : (
+                                  <span className="num">{t('detail.meters.readingValue', { v: withUnit(r.value, cur.unit, q) })}</span>
+                                )
+                              ) : (
+                                <span className="num">{withUnit(r.value, cur.unit, q)}</span>
+                              )}
+                            </span>
+                          </>
+                        );
+                        return editable ? (
+                          <button key={r.reading.id} type="button" className="dt-bundle-row" onClick={() => setReading({ id: r.reading.id })}>
+                            {body}
+                          </button>
+                        ) : (
+                          <div key={r.reading.id} className="dt-bundle-row">
+                            {body}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
       </div>
       {sheets}
     </Panel>

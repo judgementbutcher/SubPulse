@@ -123,10 +123,13 @@ export function PerksView({ state, today, query, onOpen }: { state: AppState; to
 
   const modalParent = perkModal ? state.subscriptions.find((s) => s.id === perkModal.parentId) : undefined;
   const modalPerk = modalParent && perkModal ? (modalParent.perks ?? []).find((p) => p.id === perkModal.perkId) : undefined;
-  const modalLinkedSub = modalPerk?.linkedSubId ? state.subscriptions.find((x) => x.id === modalPerk.linkedSubId) : undefined;
+  const modalLinkedSub =
+    modalParent && modalPerk?.linkedSubId
+      ? childrenOf(modalParent.id, state.subscriptions, today).find((x) => x.sub.id === modalPerk.linkedSubId)?.sub
+      : undefined;
   const modalParentSt = modalParent ? effectiveStatus(bundleView(modalParent, state.subscriptions), today) : undefined;
   const modalCanActivate =
-    !!modalParent && !!modalPerk && !modalPerk.linkedSubId && !!modalParentSt && !isStopped(modalParentSt) && (!modalPerk.until || modalPerk.until >= today);
+    !!modalParent && !!modalPerk && !modalLinkedSub && !!modalParentSt && !isStopped(modalParentSt) && (!modalPerk.until || modalPerk.until >= today);
   const modalSales = modalParent && modalPerk ? resalesForPerk(modalParent, modalPerk.id).filter((r) => r.date <= today) : [];
   const modalRecovered = modalSales.length
     ? formatTotal(sumTotals(modalSales.map((r) => amountTotal(r.amount, r.currency, resaleValue(state, r, base)))), base, { direction: 1, compact: true })
@@ -265,9 +268,11 @@ export function PerksView({ state, today, query, onOpen }: { state: AppState; to
               onOpen(target);
             }}
             onToggleUsed={
-              !modalPerk.linkedSubId && !state.readonly && !modalParent.proxy
+              !modalLinkedSub && !state.readonly && !modalParent.proxy
                 ? (nextUsed) => {
-                    const next = (modalParent.perks ?? []).map((p) => (p.id === modalPerk.id ? { ...p, used: nextUsed || undefined } : p));
+                    const next = (modalParent.perks ?? []).map((p) =>
+                      p.id === modalPerk.id ? { ...p, used: nextUsed || undefined, linkedSubId: undefined } : p,
+                    );
                     return run(() => saveSub({ ...modalParent, perks: next }), t('detail.perk.saved'));
                   }
                 : undefined

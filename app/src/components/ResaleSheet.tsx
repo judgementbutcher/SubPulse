@@ -1,7 +1,7 @@
 import { ConfirmButton } from './ConfirmButton.tsx';
 import { useState } from 'react';
 import { uid } from '../../../shared/billing.ts';
-import { hasAnyBundleLink } from '../../../shared/bundle.ts';
+import { allChildrenOf, hasAnyBundleLink } from '../../../shared/bundle.ts';
 import { t } from '../../../shared/i18n.ts';
 import { resolveResaleOwner } from '../../../shared/perks.ts';
 import type { Perk, Resale, Subscription } from '../../../shared/types.ts';
@@ -54,17 +54,43 @@ export function ResaleSheet({
   const [forDate, setForDate] = useState(edit?.forDate ?? '');
   const [ccy, setCcy] = useState(edit?.currency ?? currency);
   const [amount, setAmount] = useState(edit ? String(edit.amount) : '');
-  const [perkId, setPerkId] = useState(edit?.perkId ?? defaultPerkId ?? '');
-  const showPerkPicker = !edit && perks.length > 0 && !defaultSubId;
-  const pickedPerk = showPerkPicker && perkId ? perks.find((p) => p.id === perkId) : undefined;
+  const perkSources: Array<{ id: string; name: string }> = [
+    ...perks.map((p) => ({ id: p.id, name: p.name })),
+    ...(edit?.perkId && !perks.some((p) => p.id === edit.perkId) ? [{ id: edit.perkId, name: edit.item }] : []),
+  ];
+  const baseChildren = allChildrenOf(sub.id, subs).map((c) => ({ id: c.id, name: c.name }));
+  const childSources: Array<{ id: string; name: string }> = [
+    ...baseChildren,
+    ...(edit?.subId && !baseChildren.some((c) => c.id === edit.subId)
+      ? [{ id: edit.subId, name: subs.find((x) => x.id === edit.subId)?.name ?? edit.item }]
+      : []),
+  ];
+  const initialSource = edit
+    ? edit.perkId
+      ? `perk:${edit.perkId}`
+      : edit.subId
+        ? `sub:${edit.subId}`
+        : ''
+    : defaultPerkId
+      ? `perk:${defaultPerkId}`
+      : defaultSubId
+        ? `sub:${defaultSubId}`
+        : '';
+  const [source, setSource] = useState(initialSource);
+  const showSourcePicker = (perkSources.length > 0 || childSources.length > 0) && !(!edit && defaultSubId);
+  const pickedPerkId = source.startsWith('perk:') ? source.slice(5) : '';
+  const pickedSubId = source.startsWith('sub:') ? source.slice(4) : '';
+  const pickedPerk = showSourcePicker && pickedPerkId ? perks.find((p) => p.id === pickedPerkId) : undefined;
+  const pickedPerkLabel = showSourcePicker && pickedPerkId ? perkSources.find((p) => p.id === pickedPerkId)?.name : undefined;
+  const pickedChildLabel = showSourcePicker && pickedSubId ? childSources.find((c) => c.id === pickedSubId)?.name : undefined;
   const [markUsed, setMarkUsed] = useState(() => !edit && !!pickedPerk && !pickedPerk.used && !pickedPerk.cycle);
-  const [item, setItem] = useState(edit?.item ?? defaultItem ?? pickedPerk?.name ?? (defaultSubId ? sub.name : ''));
-  const resolvedItem = pickedPerk ? pickedPerk.name : item.trim();
+  const [item, setItem] = useState(edit?.item ?? defaultItem ?? pickedPerkLabel ?? pickedChildLabel ?? (defaultSubId ? sub.name : ''));
+  const resolvedItem = showSourcePicker && source ? (pickedPerkLabel ?? pickedChildLabel ?? item.trim()) : item.trim();
   const [note, setNote] = useState(edit?.note ?? '');
   const showForDate = hasAnyBundleLink(sub) || !!edit?.forDate;
 
-  // 新增且未锁定为本订阅 perk、且存在父子关联时，做归属解析（子订阅入口自动识别免费附赠归父卡；独立订阅直接归自身）
-  const resolution = !edit && !perkId && hasAnyBundleLink(sub) ? resolveResaleOwner(sub, subs, date, forDate || undefined) : undefined;
+  // 新增且未锁定为本订阅 perk/子订阅、且存在父子关联时，做归属解析（子订阅入口自动识别免费附赠归父卡；独立订阅直接归自身）
+  const resolution = !edit && !pickedPerkId && !pickedSubId && hasAnyBundleLink(sub) ? resolveResaleOwner(sub, subs, date, forDate || undefined) : undefined;
   const needsManualOwner = resolution?.kind === 'ambiguous' || (resolution && resolution.crossPhase);
   const autoOwner = resolution && resolution.kind !== 'ambiguous' ? resolution.owner : sub;
   const [pickedOwnerId, setPickedOwnerId] = useState<string>('');
@@ -91,8 +117,8 @@ export function ResaleSheet({
   const save = () => {
     if (!valid || !targetOwner) return;
     const isParentFromChild = !edit && targetOwner.id !== sub.id;
-    const finalSubId = edit ? edit.subId : isParentFromChild ? sub.id : defaultSubId;
-    const finalPerkId = finalSubId ? undefined : perkId || undefined;
+    const finalSubId = isParentFromChild ? sub.id : !edit && defaultSubId ? defaultSubId : pickedSubId || undefined;
+    const finalPerkId = finalSubId ? undefined : pickedPerkId || undefined;
     const entry: Resale = {
       id: edit?.id ?? uid(),
       date,
@@ -144,23 +170,38 @@ export function ResaleSheet({
     >
       <div className="stack">
         <Group>
-          {showPerkPicker && (
+          {showSourcePicker && (
             <Cell label={t('detail.resale.item')}>
               <Picker
-                value={perkId}
+                value={source}
                 onChange={(v) => {
-                  setPerkId(v);
-                  const hit = perks.find((p) => p.id === v);
-                  setItem(hit ? hit.name : '');
-                  setMarkUsed(!!hit && !hit.used && !hit.cycle);
+                  setSource(v);
+                  if (v.startsWith('perk:')) {
+                    const id = v.slice(5);
+                    const hit = perkSources.find((p) => p.id === id);
+                    if (hit) setItem(hit.name);
+                    const live = perks.find((p) => p.id === id);
+                    setMarkUsed(!edit && !!live && !live.used && !live.cycle);
+                  } else if (v.startsWith('sub:')) {
+                    const hit = childSources.find((c) => c.id === v.slice(4));
+                    if (hit) setItem(hit.name);
+                    setMarkUsed(false);
+                  } else {
+                    if (!edit) setItem('');
+                    setMarkUsed(false);
+                  }
                 }}
-                options={[...perks.map((p) => ({ value: p.id, label: p.name })), { value: '', label: t('detail.resale.customItem') }]}
+                options={[
+                  ...perkSources.map((p) => ({ value: `perk:${p.id}`, label: p.name })),
+                  ...childSources.map((c) => ({ value: `sub:${c.id}`, label: c.name })),
+                  { value: '', label: t('detail.resale.customItem') },
+                ]}
                 ariaLabel={t('detail.resale.item')}
               />
             </Cell>
           )}
-          {(!showPerkPicker || !perkId) && (
-            <Cell label={t(showPerkPicker ? 'detail.resale.customItem' : 'detail.resale.item')}>
+          {(!showSourcePicker || !source) && (
+            <Cell label={t(showSourcePicker ? 'detail.resale.customItem' : 'detail.resale.item')}>
               <input value={item} placeholder={t('detail.resale.itemPlaceholder')} onChange={(e) => setItem((e.target as HTMLInputElement).value)} />
             </Cell>
           )}

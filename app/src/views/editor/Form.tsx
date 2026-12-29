@@ -210,6 +210,11 @@ export function Form({
         <PerkSheet
           list={f.perks ?? []}
           perkId={perk.perkId}
+          linkedSub={(() => {
+            const curPerk = perk.perkId ? (f.perks ?? []).find((p) => p.id === perk.perkId) : undefined;
+            if (!curPerk?.linkedSubId || linked.unlink.includes(curPerk.linkedSubId)) return undefined;
+            return childrenOf(f.id, state.subscriptions, today).find((x) => x.sub.id === curPerk.linkedSubId)?.sub;
+          })()}
           onSave={(next) => {
             up({ perks: next.length ? next : undefined });
             setPerk(null);

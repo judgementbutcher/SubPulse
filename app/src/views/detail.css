@@ -1630,6 +1630,15 @@
 .dt-parent .dt-bundle-name b {
   font-size: var(--fs-3);
 }
+.dt-parent-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dt-parent-bar > .dt-bundle-row {
+  flex: 1;
+  min-width: 0;
+}
 .dt-parent-go {
   flex: none;
   color: var(--label-3);

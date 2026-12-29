@@ -478,3 +478,25 @@ test('钱包详情与编辑：所有类型显示官网/充值页，切换类型�
   assert.match(editor, /min=\{minExpires\}/);
   assert.match(editor, /lowAlertOptions/);
 });
+
+test('详情页子弹窗：用量读数列表可点编辑、扣款补差支持实扣与失败禁用拆分、转卖支持编辑关联来源及子订阅入口、失效权益可解锁', () => {
+  const meters = read('../app/src/views/detail/Meters.tsx');
+  assert.match(meters, /dt-meters-records/);
+  assert.match(meters, /setReading\(\{ id: r\.reading\.id \}\)/);
+
+  const pay = read('../app/src/views/PaymentSheet.tsx');
+  assert.match(pay, /kind === 'charge' \|\| kind === 'refund' \|\| kind === 'adjust'/);
+  assert.match(pay, /if \(k === 'failed'\) setSplit\(null\)/);
+  assert.match(pay, /kind !== 'failed' \?/);
+  assert.match(pay, /selected\.has\(b\.date\) \|\|/);
+
+  const resale = read('../app/src/components/ResaleSheet.tsx');
+  assert.match(resale, /perk:\$\{p\.id\}/);
+  assert.match(resale, /sub:\$\{c\.id\}/);
+  const bundleCard = read('../app/src/views/detail/BundleCard.tsx');
+  assert.match(bundleCard, /onResale &&/);
+
+  const perk = read('../app/src/components/PerkSheet.tsx');
+  assert.match(perk, /const isLinked = !!linkedSub;/);
+  assert.match(perk, /\['lt', \{ unit: 'lifetime', every: 1 \}\]/);
+});

@@ -99,7 +99,7 @@ export function PaymentSheet({
   const amountValid = amount.trim() !== '' && Number(amount) >= 0;
   // 卡上换币种结算（USD 卡订日元套餐）：要填的是卡上扣了多少，订单金额是套餐价，只展示、点了才改（优惠、补差另说）
   const cardCcy = getState().methods.find((m) => m.id === method)?.currency;
-  const showCard = !split && (kind === 'charge' || kind === 'refund');
+  const showCard = !split && (kind === 'charge' || kind === 'refund' || kind === 'adjust');
   const cross = kind === 'charge' && !split && ((!!cardCcy && cardCcy !== ccy) || (!!existingPay?.settled && existingPay.settled.currency !== ccy));
   const [amountOpen, setAmountOpen] = useState(false);
   // 没填时用订单金额按当日汇率折出的卡币种金额做占位
@@ -169,8 +169,12 @@ export function PaymentSheet({
   const [ahead, setAhead] = useState(1);
   const future = open.filter((b) => b.date > today && !selected.has(b.date) && pieceOf(b.date) <= 0.004);
   const futureDates = new Set(future.slice(0, ahead).map((b) => b.date));
-  const shown = open
-    .filter((b) => b.date <= today || selected.has(b.date) || pieceOf(b.date) > 0.004 || futureDates.has(b.date))
+  const shown = before
+    .filter(
+      (b) =>
+        selected.has(b.date) ||
+        ((b.status === 'due' || b.status === 'overdue' || b.status === 'partial') && (b.date <= today || pieceOf(b.date) > 0.004 || futureDates.has(b.date))),
+    )
     .slice(0, PREVIEW_PERIOD_LIMIT);
   const previewLimited =
     separate &&
@@ -202,16 +206,25 @@ export function PaymentSheet({
       amount: sign * n,
       currency: ccy,
       kind: kind === 'charge' ? undefined : kind,
-      // 卡上实扣一行只在扣款、退款且不拆分来源时显示；隐藏时原样保留已记的值，不写入看不见的输入
-      settled: !showCard ? existingPay?.settled : settled !== '' && Number(settled) >= 0 ? { amount: sign * Number(settled), currency: settledCcy } : undefined,
+      // 卡上实扣在未拆分且非扣款失败时按当前表单保存；开启拆分或切换为扣款失败时清空旧值（避免残留退款负数），编辑既有失败记录且未改类型时原样保留
+      settled: showCard
+        ? settled !== '' && Number(settled) >= 0
+          ? { amount: sign * Number(settled), currency: settledCcy }
+          : undefined
+        : !split && existingPay?.kind === kind
+          ? existingPay.settled
+          : undefined,
       note: note.trim() || undefined,
       methodId: split ? undefined : changed ? (scope === 'one' && method !== phase.methodId ? method : undefined) : existingPay?.methodId,
       // 只剩一个来源没填金额时，它补上差额；其余校验（来源不同、合计相等）由 savePayment 统一做
       // 没选来源也没填金额的空行直接忽略
       ...(separate ? { periods: picked ?? (track ? keys : undefined) } : {}),
-      funding: split
-        ?.filter((x) => x.methodId || x.amount !== '')
-        .map((x) => ({ methodId: x.methodId ?? '', amount: sign * (x.amount === '' && blanks === 1 ? left : Number(x.amount)) })),
+      funding:
+        kind === 'failed'
+          ? undefined
+          : split
+              ?.filter((x) => x.methodId || x.amount !== '')
+              .map((x) => ({ methodId: x.methodId ?? '', amount: sign * (x.amount === '' && blanks === 1 ? left : Number(x.amount)) })),
     };
     return submit(() =>
       run(
@@ -326,6 +339,7 @@ export function PaymentSheet({
               value={kind}
               onChange={(k) => {
                 setKind(k);
+                if (k === 'failed') setSplit(null);
                 untrack();
               }}
               options={kindOptions.map((k) => ({ value: k, label: t(`editor.payment.kind.${k}`) }))}
@@ -336,22 +350,24 @@ export function PaymentSheet({
         <Group
           title={split ? t('editor.payment.sources') : undefined}
           action={
-            <button
-              type="button"
-              className="btn plain"
-              onClick={() =>
-                setSplit(
-                  split
-                    ? null
-                    : [
-                        { methodId: method, amount },
-                        { methodId: undefined, amount: '' },
-                      ],
-                )
-              }
-            >
-              {t(split ? 'editor.payment.unsplit' : 'editor.payment.split')}
-            </button>
+            kind !== 'failed' ? (
+              <button
+                type="button"
+                className="btn plain"
+                onClick={() =>
+                  setSplit(
+                    split
+                      ? null
+                      : [
+                          { methodId: method, amount },
+                          { methodId: undefined, amount: '' },
+                        ],
+                  )
+                }
+              >
+                {t(split ? 'editor.payment.unsplit' : 'editor.payment.split')}
+              </button>
+            ) : undefined
           }
           foot={
             split
@@ -464,7 +480,7 @@ export function PaymentSheet({
             </Group>
           );
         })()}
-        {separate && (open.length > 0 || previewLimited) && (
+        {separate && (open.length > 0 || shown.length > 0 || previewLimited) && (
           <Group
             title={t('receivable.periods')}
             foot={previewLimited ? t('editor.payment.previewLimit') : undefined}
@@ -481,6 +497,7 @@ export function PaymentSheet({
               const owed = b.due - b.paid;
               const full = piece >= owed - 0.004;
               const late = b.date < today && owed > 0.005;
+              const statusText = b.status === 'paid' || b.status === 'inferred' ? t('family.timeline.paid') : t(`detail.settlement.${b.status}`);
               return (
                 <label key={b.date} className={`cell rv-period ${selected.has(b.date) ? 'on' : ''}`}>
                   <input type="checkbox" checked={selected.has(b.date)} onChange={() => togglePeriod(b.date)} />
@@ -490,7 +507,7 @@ export function PaymentSheet({
                     <small className={late ? 'due' : undefined}>
                       {(piece > 0.004
                         ? [late && t('detail.settlement.overdue'), t(full ? 'detail.settlement.this' : 'detail.settlement.partial')]
-                        : [t(`detail.settlement.${b.status}`), late && b.status !== 'overdue' && t('detail.settlement.overdue')]
+                        : [statusText, late && b.status !== 'overdue' && t('detail.settlement.overdue')]
                       )
                         .filter(Boolean)
                         .join(' ')}
