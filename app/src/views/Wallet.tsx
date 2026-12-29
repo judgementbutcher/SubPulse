@@ -722,7 +722,7 @@ function TopupSheet({ m, state, current, today, onClose }: { m: PaymentMethod; s
           <Group
             title={t('wallet.sheet.edit')}
             action={
-              <span className="row" style={{ gap: 6 }}>
+              <span className="sheet-actions">
                 <button
                   type="button"
                   className="btn plain"
@@ -1083,7 +1083,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
           <Cell label={t('wallet.editor.cashback')}>
             <NumInput className="num" value={f.cashback} placeholder={t('wallet.editor.cashbackPh')} onValue={(n) => up({ cashback: n || undefined })} />
           </Cell>
-          <Cell label={t('people.field.color')}>
+          <Cell label={t('people.sheet.color')}>
             <span className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
               {f.color && (
                 <button type="button" className="chip-btn" onClick={() => up({ color: undefined })}>
@@ -1094,7 +1094,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
                 ref={colorBtn}
                 type="button"
                 className="chip-btn"
-                aria-label={t('people.field.color')}
+                aria-label={t('people.sheet.color')}
                 onClick={() => setColorOpen((v) => !v)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
@@ -1114,7 +1114,7 @@ function MethodEditor({ m, state, onClose }: { m: PaymentMethod; state: AppState
                 <ColorPop
                   triggerRef={colorBtn}
                   value={/^#[0-9a-f]{3,6}$/i.test(f.color ?? '') ? f.color! : '#3a3f47'}
-                  label={t('people.field.color')}
+                  label={t('people.sheet.color')}
                   onChange={(hex) => up({ color: hex })}
                   onClose={() => setColorOpen(false)}
                 />
