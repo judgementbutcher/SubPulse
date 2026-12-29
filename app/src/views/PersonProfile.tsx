@@ -74,7 +74,9 @@ export function PersonSheet({
   const profile = (p: Person) => JSON.stringify([p.name, p.contact ? p.contactVia : undefined, p.contact, p.note, p.color, p.avatar]);
   const [saving, setSaving] = useState(false);
   const dirty = !!stored && profile(stored) !== profile(f);
-  const refs = l.person.id ? refsFor(state.subscriptions, l.person.id).length : l.items.length;
+  const personRefs = l.person.id ? refsFor(state.subscriptions, l.person.id) : [];
+  const refs = l.person.id ? personRefs.length : l.items.length;
+  const proxyRefs = personRefs.filter((r): r is { kind: 'proxy'; sub: Subscription } => r.kind === 'proxy');
   const others = (state.people ?? []).filter((p) => p.id !== l.person.id).sort((a, b) => a.name.localeCompare(b.name));
   const [member, setMember] = useState<{ s: Subscription; m: ShareMember } | null>(null);
   const ro = !!state.readonly;
@@ -100,6 +102,8 @@ export function PersonSheet({
     if (i.kind === 'share') {
       const m = s.share?.members.find((x) => x.id === i.member!.id);
       if (m) setMember({ s, m });
+    } else if (i.kind === 'proxy') {
+      onOpen(s);
     }
   };
 
@@ -171,8 +175,22 @@ export function PersonSheet({
           </Group>
         )}
 
-        {/* 参与的项目：一项一行，点开进成员弹窗（代付进账目），账号、记一笔都在那里 */}
-        <Group title={t('people.sheet.in', { count: l.items.length })} foot={l.items.length ? undefined : t('people.sheet.inEmpty')}>
+        {/* 参与的项目：一项一行，点开进成员弹窗（代付进订阅详情），账号、记一笔都在那里 */}
+        <Group
+          title={t('people.sheet.in', { count: l.items.length + proxyRefs.length })}
+          foot={l.items.length + proxyRefs.length ? undefined : t('people.sheet.inEmpty')}
+        >
+          {proxyRefs.map(({ sub }) => (
+            <button key={`proxy-${sub.id}`} type="button" className="cell tap pp-head" disabled={ro || saving} onClick={() => onOpen(live(sub))}>
+              <span className="pp-item-l">
+                <SubIcon sub={sub} size={30} />
+                <span>
+                  {sub.name}
+                  <small>{t('people.kind.proxy')}</small>
+                </span>
+              </span>
+            </button>
+          ))}
           {l.items.map((i) => {
             const gone = !!i.member?.left && i.member.left <= today;
             const detail =

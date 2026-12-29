@@ -8,12 +8,12 @@ import { calendarSpan, collectionAnchor } from '../../../shared/billing.ts';
 import { cnDate, cnDateFull, money } from '../../../shared/format.ts';
 import type { AppState, Person, ShareMember, Subscription } from '../../../shared/types.ts';
 import type { LedgerPeriod } from '../../../shared/receivables.ts';
-import { PeriodStrip } from './Receivable.tsx';
+import { isReceipt, PeriodStrip, recordPeriods } from './Receivable.tsx';
 import { DatePicker } from '../components/DatePicker.tsx';
-import { Cell, Group } from '../components/ui.tsx';
+import { Cell, Group, IconButton } from '../components/ui.tsx';
 import { Sheet } from '../components/overlays.tsx';
 import { Icon } from '../components/icons.tsx';
-import { NumInput, Seg, Toggle } from '../components/inputs.tsx';
+import { NoteInput, NumInput, Seg, Toggle } from '../components/inputs.tsx';
 import { getState, saveSub } from '../store.ts';
 import { run } from '../toast.ts';
 
@@ -164,6 +164,8 @@ export function MemberForm({
     profile,
     setProfile,
     st,
+    records,
+    removeWholeRecord,
     receipt,
     setReceipt,
     paidUntil,
@@ -257,11 +259,26 @@ export function MemberForm({
   // 收费：一行选跟随车 / 自定义 / 不分摊，跟随车时标签下写车的标准；自定义才展开金额和周期，改了才问从哪天生效
   // 已有成员的调价记录按时间往下排：之前的标准灰字，现行的一条接在最后；自定义时现行的就是下面的输入框
   const carFee = perBill('family.pool.perFee', rule.billEvery, { fee: money(rule.fee, rule.currency) });
-  const history = member?.feeHistory ?? [];
+  const history = f.feeHistory ?? [];
   const current = history.filter((p) => p.from <= today).at(-1);
+  // 未来调价尚未生效时，当前标准以 <= today 的最后一条为准，不提前显示新价
+  const currentFollowFee = current ? perBill('family.pool.perFee', current.billEvery, { fee: money(current.fee, current.currency) }) : carFee;
+  const removeFuturePoint = (from: string) => {
+    const rest = history.filter((p) => p.from !== from);
+    up({ feeHistory: rest.length ? rest : undefined });
+  };
   const pointRow = (point: (typeof history)[number]) => (
     <Cell key={point.from} label={cnDateFull(point.from)}>
-      <span className="muted">{perBill('family.pool.perFee', point.billEvery, { fee: money(point.fee, point.currency) })}</span>
+      {point.from > today ? (
+        <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+          <span className="muted">{perBill('family.pool.perFee', point.billEvery, { fee: money(point.fee, point.currency) })}</span>
+          <IconButton aria-label={t('common.delete')} onClick={() => removeFuturePoint(point.from)}>
+            <Icon name="x" />
+          </IconButton>
+        </span>
+      ) : (
+        <span className="muted">{perBill('family.pool.perFee', point.billEvery, { fee: money(point.fee, point.currency) })}</span>
+      )}
     </Cell>
   );
   // 收费方式三选一，平铺出来一眼看清当前是哪种
@@ -281,7 +298,7 @@ export function MemberForm({
     <>
       <Cell label={t('family.member.feeGroup')}>{modeSeg(setMode)}</Cell>
       {!isNew && history.filter((p) => p.from <= today && p !== current).map(pointRow)}
-      {!isNew && mode === 'follow' && !rateChanged && <Cell label={cnDateFull(current?.from ?? joinedOn)}>{carFee}</Cell>}
+      {!isNew && mode === 'follow' && !rateChanged && <Cell label={cnDateFull(current?.from ?? joinedOn)}>{currentFollowFee}</Cell>}
       {mode === 'custom' && (
         <FeeRuleFields
           value={{ billEvery: fee.billEvery, fee: fee.amount, currency: fee.currency }}
@@ -397,7 +414,7 @@ export function MemberForm({
       ? t('family.member.exempt')
       : mode === 'custom'
         ? perBill('family.pool.perFee', fee.billEvery, { fee: money(fee.amount, fee.currency) })
-        : carFee;
+        : currentFollowFee;
   const refund = f.leaveRefund;
   // 已付至（从第一期起连续结清到哪天）和加入时长两种状态都显示，改退出、退款时要看
   const paidCell = !once && mode !== 'exempt' && (
@@ -432,8 +449,48 @@ export function MemberForm({
           {feeFields}
           {paidCell}
           {joinedField}
+          {canOwnDay && (
+            <Cell label={t('family.member.collectDay')} sub={t('family.member.nextCollect', { date: cnDate(first.next) })}>
+              <Picker
+                value={ownDay ? 'own' : 'car'}
+                onChange={(v) => setOwnDay(v === 'own')}
+                options={[
+                  { value: 'car', label: t('family.member.collectDayCar') },
+                  { value: 'own', label: t('family.member.collectDayOwn') },
+                ]}
+              />
+            </Cell>
+          )}
+          {(first.partial || f.firstPeriod != null || f.firstAmount != null) &&
+            mode !== 'exempt' &&
+            bridge?.from !== first.from &&
+            !ledger.periods.some((p) => p.key === first.from && p.status === 'paid') && (
+              <>
+                <Cell label={t('family.member.firstPeriod')} sub={`${cnDate(first.from)} – ${cnDate(first.until)}`}>
+                  <Picker
+                    value={f.firstPeriod ?? 'prorate'}
+                    onChange={(v) => up({ firstPeriod: v as ShareMember['firstPeriod'], firstAmount: undefined })}
+                    options={['prorate', 'full', 'free'].map((value) => ({ value, label: t(`family.member.firstMode.${value}`) }))}
+                  />
+                </Cell>
+                {f.firstPeriod !== 'free' && (
+                  <Cell label={t('family.member.firstAmount')}>
+                    <NumInput
+                      ccy={first.currency}
+                      className="num"
+                      value={f.firstAmount}
+                      placeholder={money(first.amount, first.currency)}
+                      onValue={(n) => up({ firstAmount: n })}
+                    />
+                  </Cell>
+                )}
+              </>
+            )}
           {tenureCell}
           <MemberLeaveFields state={state} s={s} member={f} onChange={up} />
+          <Cell label={t('family.member.note')}>
+            <NoteInput value={f.note ?? ''} placeholder={t('editor.field.optional')} onValue={(v) => up({ note: v || undefined })} />
+          </Cell>
           {/* 来源这类说明属于人员（人员资料里的备注）；只给已经填过的旧数据留着，可改可清空 */}
           {member?.source && (
             <Cell label={t('family.member.source')}>
@@ -449,6 +506,7 @@ export function MemberForm({
           {tenureCell}
           <Cell label={t('family.member.left')}>{f.left ? cnDateFull(f.left) : <span className="muted">{t('family.member.leftPh')}</span>}</Cell>
           {refund && <Cell label={t('family.refund.title')}>{money(refund.amount, refund.currency)}</Cell>}
+          {f.note && <Cell label={t('family.member.note')}>{f.note}</Cell>}
         </>
       )}
     </Group>
@@ -525,13 +583,13 @@ export function MemberForm({
         ) : (
           <>
             {memberWho}
-            {/* 收款格子在人员下面：一格一期，点已收的格子看明细；欠款默认勾欠的期，结清了默认勾下一期（预收） */}
-            {mode !== 'exempt' && (
+            {/* 收款格子在人员下面：一格一期，点已收的格子看明细；买断、错期或曾记过账的不分摊成员列出可点击记录 */}
+            {(mode !== 'exempt' || records.length > 0) && (
               <Group
                 foot={
                   [
-                    st.gone || !st.owe
-                      ? once && !st.gone
+                    mode === 'exempt' || st.gone || !st.owe
+                      ? once && mode !== 'exempt' && !st.gone
                         ? t('family.pool.settled')
                         : ''
                       : `${st.late > 0 ? `${t('family.quick.late', { count: st.late })}\n` : ''}${once ? t('family.quick.owe', { amount: st.owed, date: cnDateFull(st.next.from) }) : t('family.pool.owedAmount', { amount: st.owed })}`,
@@ -541,12 +599,32 @@ export function MemberForm({
                     .join('\n') || undefined
                 }
               >
-                {!once && (
+                {mode !== 'exempt' && !once && (
                   <div className="cell">
                     <PeriodStrip mode="months" periods={ledger.periods} today={today} onPick={(p, anchor) => setCell({ period: p, anchor })} />
                   </div>
                 )}
-                {!st.gone && (
+                {/* 买断、错期记录或不分摊成员的历史记录：直接点开进收款/免收表单修改或删除 */}
+                {(once || mode === 'exempt' ? records : ledger.unmatched).map((rec) => {
+                  const opening = isReceipt(rec) && !!rec.opening;
+                  return (
+                    <Cell
+                      key={rec.id}
+                      label={opening ? t('receivable.opening') : isReceipt(rec) ? money(rec.amount, rec.currency) : t('receivable.waive')}
+                      sub={`${cnDateFull(rec.date)} ${recordPeriods(rec, ledger.periods)}`}
+                      onClick={!opening ? () => setReceipt({ edit: rec.id }) : undefined}
+                    >
+                      {opening ? (
+                        <IconButton aria-label={t('common.delete')} onClick={() => void removeWholeRecord(rec.id)}>
+                          <Icon name="x" />
+                        </IconButton>
+                      ) : (
+                        <span className="muted">{t('detail.action.edit')}</span>
+                      )}
+                    </Cell>
+                  );
+                })}
+                {mode !== 'exempt' && !st.gone && (
                   <button type="button" className="cell tap member-pay-add" onClick={() => setReceipt({})}>
                     <Icon name="plus" /> {t('family.quick.backCollect')}
                   </button>

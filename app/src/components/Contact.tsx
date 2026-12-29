@@ -38,9 +38,10 @@ export function contactText(m: Pick<ShareMember, 'contactVia' | 'contact' | 'tg'
 export function ContactField({ via, value, onVia, onChange }: { via: string; value?: string; onVia: (v: string) => void; onChange: (id: string) => void }) {
   const at = AT_VIA.has(via);
   const url = contactUrl(via, value);
+  const viaOptions = [...new Set([...CONTACT_VIA, ...(via ? [via] : [])])];
   return (
     <span className="contact-field">
-      <Picker value={via} onChange={onVia} options={CONTACT_VIA.map((c) => ({ value: c, label: viaLabel(c) }))} ariaLabel={t('family.contact.viaAria')} />
+      <Picker value={via} onChange={onVia} options={viaOptions.map((c) => ({ value: c, label: viaLabel(c) }))} ariaLabel={t('family.contact.viaAria')} />
       {at && <span className="contact-at">@</span>}
       <input
         value={at ? bare(value ?? '') : (value ?? '')}

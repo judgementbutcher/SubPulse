@@ -286,3 +286,12 @@ test('namesInQuery 从整句查询里认出称呼，单字与 ASCII 半词不误
   assert.deepEqual(pick('小柏和阿岚'), ['小柏', '阿岚']);
   assert.deepEqual(pick('陈叔'), []);
 });
+
+test('refsFor 忽略 role === member 合租上残留的隐藏 members', () => {
+  const joinedSub = sub({
+    id: 'joined',
+    name: 'Joined',
+    share: { role: 'member', seats: 6, ownerName: 'Host', members: [{ id: 'm1', personId: 'p1', name: 'Ghost', share: 10 }] },
+  });
+  assert.deepEqual(refsFor([joinedSub], 'p1'), []);
+});

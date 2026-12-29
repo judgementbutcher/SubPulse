@@ -28,6 +28,7 @@ import {
   memberFlowValue,
   moveCollectFrom,
   nextCollectionDay,
+  sameRule,
 } from '../../../../shared/carpool.ts';
 import type { CarRule } from '../../../../shared/types.ts';
 import { DatePicker } from '../../components/DatePicker.tsx';
@@ -403,7 +404,9 @@ export function CarFacts({ book, base, owed, owedCount = 0 }: { book: ReturnType
 export function CarRuleSheet({ state, s, today, rule, onClose }: { state: AppState; s: Subscription; today: string; rule: CarRule; onClose: () => void }) {
   const [draft, setDraft] = useState<CarRule>(rule);
   // 下期收款日：新标准从这天起执行，也是全车往后的收款节奏；默认按现在的节奏算出的下一次
-  const [next, setNext] = useState(nextCollectionDay(s, rule.billEvery, today));
+  const initialNext = nextCollectionDay(s, rule.billEvery, today);
+  const [next, setNext] = useState(initialNext);
+  const [since, setSince] = useState<string | undefined>(s.share?.since);
   const followers = (s.share?.members ?? []).filter((m) => followsCar(state, s, m, today) && (!m.left || m.left > today)).length;
   // 席位不能少于车上现有的人（含自己）
   const taken = carpoolRoster(s, today).taken;
@@ -411,9 +414,11 @@ export function CarRuleSheet({ state, s, today, rule, onClose }: { state: AppSta
   const [busy, submit] = useSubmit();
   const save = () =>
     run(async () => {
-      // 改了收款日：已有成员钉住原基准，历史不重切，从这天起按新节奏收
-      const out = moveCollectFrom(applyCarRule(state, s, draft, next, today), next);
-      await saveSub({ ...out, share: { ...out.share!, seats } });
+      // 仅当收费规则或收款日确实被改动时才调价/移动收款日；只改席位或开始合租日不触碰成员节奏
+      let out = s;
+      if (!sameRule(draft, rule)) out = applyCarRule(state, out, draft, next, today);
+      if (next !== initialNext) out = moveCollectFrom(out, next);
+      await saveSub({ ...out, share: { ...out.share!, seats, since: since || undefined } });
       onClose();
     }, t('family.member.saved'));
   return (
@@ -450,6 +455,9 @@ export function CarRuleSheet({ state, s, today, rule, onClose }: { state: AppSta
               unit={(n) => t('family.convert.seatUnit', { count: n })}
               onChange={setSeats}
             />
+          </Cell>
+          <Cell label={t('detail.ev.shareStart')}>
+            <DatePicker value={since} clearable onChange={setSince} />
           </Cell>
         </Group>
       </div>

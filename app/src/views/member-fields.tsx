@@ -18,32 +18,35 @@ const PRESETS = [1, 3, 6, 12];
  */
 export function FeeRuleFields({ value, onChange }: { value: CarRule; onChange: (r: CarRule) => void }) {
   const months = value.billEvery;
+  const once = months >= LIFETIME_BILL_MONTHS;
   // 在自定义里输到 3、12 这类常用值也不跳回按季、按年（记下自定义时的月数）；外面把周期改成别的（如跟随合租）就收起
   const [customAt, setCustomAt] = useState<number | null>(null);
-  const custom = !PRESETS.includes(months) || customAt === months;
+  const custom = !once && (!PRESETS.includes(months) || customAt === months);
   const setMonths = (n: number, keepCustom: boolean) => {
     setCustomAt(keepCustom ? n : null);
     onChange({ ...value, billEvery: n });
   };
   return (
     <>
-      <div className="cell">
-        <Seg
-          value={custom ? 'custom' : String(months)}
-          onChange={(v) => {
-            // 从常用周期切到自定义先给两个月，再按需改
-            if (v !== 'custom') setMonths(Number(v), false);
-            else if (!custom) setMonths(2, true);
-          }}
-          options={[
-            ['1', t('family.member.seg.m1')],
-            ['3', t('family.member.seg.m3')],
-            ['6', t('family.member.seg.m6')],
-            ['12', t('family.member.seg.m12')],
-            ['custom', t('family.rule.custom')],
-          ]}
-        />
-      </div>
+      {!once && (
+        <div className="cell">
+          <Seg
+            value={custom ? 'custom' : String(months)}
+            onChange={(v) => {
+              // 从常用周期切到自定义先给两个月，再按需改
+              if (v !== 'custom') setMonths(Number(v), false);
+              else if (!custom) setMonths(2, true);
+            }}
+            options={[
+              ['1', t('family.member.seg.m1')],
+              ['3', t('family.member.seg.m3')],
+              ['6', t('family.member.seg.m6')],
+              ['12', t('family.member.seg.m12')],
+              ['custom', t('family.rule.custom')],
+            ]}
+          />
+        </div>
+      )}
       {custom && (
         <Cell label={t('family.member.billMonths')}>
           <span className="contact-field">

@@ -4436,14 +4436,18 @@ test('成员弹窗分三段：人员账号在上、收款格子居中、收费�
   const receipt = render().find((n) => typeof n.type === 'function' && (n.type as Function).name === 'ReceiptForm')!;
   assert.ok(receipt);
   assert.equal(receipt.props.preset, undefined);
-  // 不分摊的成员没有收款格子，只有资料
+  // 不分摊且无历史记录的成员没有收款格子，只有资料；留有历史记录时仍可见可改
   const exempt = make()
-    .render('MemberForm', { state: st, s: sub, member: { ...member, exempt: true }, onClose() {} })
+    .render('MemberForm', { state: st, s: sub, member: { ...member, exempt: true, receipts: undefined, waivers: undefined }, onClose() {} })
     .filter((n) => n.type === 'Group');
   assert.deepEqual(
     exempt.map((n) => n.props.title),
     ['family.member.group', undefined],
   );
+  const exemptWithHistory = make()
+    .render('MemberForm', { state: st, s: sub, member: { ...member, exempt: true }, onClose() {} })
+    .filter((n) => n.type === 'Group');
+  assert.equal(exemptWithHistory.length, 3);
 });
 
 test('跨年各段悬停一起高亮，点击仍返回同一期；触屏按下和键盘聚焦能预览', () => {

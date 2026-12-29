@@ -70,7 +70,9 @@ export type PersonRef = { kind: 'member'; sub: Subscription; member: ShareMember
 function refsOf(subs: Subscription[]): PersonRef[] {
   const out: PersonRef[] = [];
   for (const s of subs) {
-    for (const m of s.share?.members ?? []) out.push({ kind: 'member', sub: s, member: m });
+    if (s.share?.role === 'owner') {
+      for (const m of s.share.members ?? []) out.push({ kind: 'member', sub: s, member: m });
+    }
     if (s.proxy) out.push({ kind: 'proxy', sub: s });
   }
   return out;

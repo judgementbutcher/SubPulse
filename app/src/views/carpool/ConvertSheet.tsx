@@ -7,6 +7,7 @@ import { FeeRuleFields } from '../member-fields.tsx';
 import { carRule } from '../../../../shared/carpool.ts';
 import type { CarRule } from '../../../../shared/types.ts';
 import { Cell, Group } from '../../components/ui.tsx';
+import { DatePicker } from '../../components/DatePicker.tsx';
 import { Seg, Stepper, useSubmit } from '../../components/inputs.tsx';
 import { Sheet } from '../../components/overlays.tsx';
 import { run } from '../../toast.ts';
@@ -22,6 +23,7 @@ export function ConvertSheet({ state, s, today, onClose }: { state: AppState; s:
   const [role, setRole] = useState<'owner' | 'member'>('owner');
   const [seats, setSeats] = useState(defaultSeats(s.name));
   const [ownerName, setOwnerName] = useState('');
+  const [since, setSince] = useState<string | undefined>(today);
   const cur = currentPhase(s, today);
   const nowPrice = currentPrice(s, today);
   const perHead = seats > 0 ? nowPrice / seats : nowPrice;
@@ -51,8 +53,8 @@ export function ConvertSheet({ state, s, today, onClose }: { state: AppState; s:
                       ...s,
                       share:
                         role === 'owner'
-                          ? { role, seats, members: [], since: today, rule: shown }
-                          : { role, seats, members: [], ownerName: ownerName.trim() || undefined, since: today },
+                          ? { role, seats, members: [], since: since || undefined, rule: shown }
+                          : { role, seats, members: [], ownerName: ownerName.trim() || undefined, since: since || undefined },
                     });
                     onClose();
                   },
@@ -85,6 +87,9 @@ export function ConvertSheet({ state, s, today, onClose }: { state: AppState; s:
               unit={(n) => t('family.convert.seatUnit', { count: n })}
               onChange={setSeats}
             />
+          </Cell>
+          <Cell label={t('detail.ev.shareStart')}>
+            <DatePicker value={since} clearable onChange={setSince} />
           </Cell>
           {role === 'owner' && <FeeRuleFields value={shown} onChange={setRule} />}
           {role === 'member' && (

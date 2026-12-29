@@ -39,9 +39,15 @@ export function editConflicts(base: Subscription, local: Subscription, latest: S
 export function mergeEditorSave(sub: Subscription, out: Subscription, latest: Subscription | undefined, isNew: boolean): Subscription {
   let final = isNew ? out : mergeEdits(sub, out, latest);
   if (!isNew && latest && editConflicts(sub, out, latest).length) final = { ...final, updatedAt: sub.updatedAt };
-  // 合租：编辑器只管身份和付给谁；席位、收费标准、成员与收款都在合租详情里改，以账本里最新的为准
+  // 合租：编辑器只管身份和付给谁；切到 member 时不回填 owner 的成员与收款规则，切到 owner 时清空 ownerName
   if (!isNew && out.share && latest?.share && JSON.stringify(sub.share) !== JSON.stringify(out.share)) {
-    final = { ...final, share: { ...latest.share, role: out.share.role, ownerName: out.share.ownerName } };
+    final = {
+      ...final,
+      share:
+        out.share.role === 'member'
+          ? { role: 'member', seats: out.share.seats, members: [], ownerName: out.share.ownerName, since: latest.share.since }
+          : { ...latest.share, role: 'owner', ownerName: undefined },
+    };
   }
 
   return final;

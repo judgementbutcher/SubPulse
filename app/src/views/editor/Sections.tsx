@@ -418,8 +418,9 @@ export function StatusFields({ context }: { context: ReturnType<typeof useEditor
 }
 
 export function SharingFields({ context }: { context: ReturnType<typeof useEditorFields> }) {
-  const { f, up, state, today, proxyLinked, proxyProfile, setProxyProfile, share, setShare, perHead, val, hasChildren } = context;
-  const allowProxy = !f.bundle?.parentId && !hasChildren;
+  const { f, up, state, today, proxyLinked, proxyProfile, setProxyProfile, share, setShare, perHead, val } = context;
+  // 已有代付记录保留可见以便修改或迁出，不再允许新建孤立代付入口
+  const allowProxy = !!f.proxy;
   return (
     <Group
       title={t('editor.group.who')}
@@ -439,7 +440,15 @@ export function SharingFields({ context }: { context: ReturnType<typeof useEdito
           onChange={(v) =>
             v === 'proxy'
               ? up({ share: undefined, proxy: { ...f.proxy, forName: f.proxy?.forName ?? '' } })
-              : up({ proxy: undefined, share: v === 'none' ? undefined : { seats: 6, members: [], ...share, role: v as 'owner' | 'member' } })
+              : up({
+                  proxy: undefined,
+                  share:
+                    v === 'none'
+                      ? undefined
+                      : v === 'member'
+                        ? { seats: share?.seats ?? 6, members: [], role: 'member', ownerName: share?.ownerName, since: share?.since }
+                        : { seats: 6, members: [], ...share, role: 'owner', ownerName: undefined },
+                })
           }
           options={[
             ['none', t('editor.share.none')],

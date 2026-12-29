@@ -359,7 +359,16 @@ export function periodFields(
   const e = edit?.editing ? edit : undefined;
   const r = data.receipt;
   const rec = p.receipt ?? p.waiver;
-  const batch = r && r.count > 1 && !r.opening ? t('receivable.batch', { amount: money(r.amount, r.currency), count: r.count }) : undefined;
+  const batch =
+    rec && !r?.opening
+      ? rec.periods.length > 1
+        ? r
+          ? t('receivable.batch', { amount: money(r.amount, r.currency), count: r.count })
+          : t('receivable.periodsSpan', { count: rec.periods.length, from: cnDate(rec.periods[0]), until: cnDate(rec.periods.at(-1)!) })
+        : onBatch
+          ? periodRange(p)
+          : undefined
+      : undefined;
   return [
     ...(due
       ? [

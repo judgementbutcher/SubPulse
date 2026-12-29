@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { todayIn, uid, addDays, memberBillMonths, memberCollection, memberRate, collectionAnchor, collectCurrencyOf } from '../../../../shared/billing.ts';
 import { bundleView } from '../../../../shared/bundle.ts';
 import type { AppState, Receipt, ShareMember, Subscription } from '../../../../shared/types.ts';
-import { editRecordPeriod, isSettled, putRecord, removeRecordPeriod, resolveKey, type LedgerPeriod } from '../../../../shared/receivables.ts';
+import { editRecordPeriod, isSettled, putRecord, removeRecord, removeRecordPeriod, resolveKey, type LedgerPeriod } from '../../../../shared/receivables.ts';
 
 import { useSubmit } from '../../components/inputs.tsx';
 import { getState, savePerson, saveSub } from '../../store.ts';
@@ -101,8 +101,10 @@ export function useMemberForm({
     setFee({ amount: r.fee, currency: r.currency, billEvery: r.billEvery });
     setMode(sameRule(r, rule) ? 'follow' : 'custom');
   };
-  // 新成员的收款日：跟随车的收款日，或从加入日起按自己的日子收（成员的收款基准日钉在加入日）
-  const [ownDay, setOwnDay] = useState(false);
+  // 收款日：跟随车的收款日，或从加入日起按自己的日子收（成员的收款基准日钉在加入日）
+  const initialJoined = member?.joined ?? s.share?.since ?? s.start;
+  const initialOwnDay = !!member?.anchor && member.anchor === initialJoined;
+  const [ownDay, setOwnDay] = useState(initialOwnDay);
   const joinedDay = f.joined ?? s.share?.since ?? s.start;
   const feeEdited = fee.amount !== cur.amount || fee.currency !== cur.currency || fee.billEvery !== memberBillMonths(s, f, today);
   // 新成员从加入日起按选定的收费；已有成员从生效日起调价，历史收款不变
@@ -121,10 +123,15 @@ export function useMemberForm({
   };
   // 加入日正好在车的收款日上时两种收款日一样，不用选
   const vs = bundleView(s, state.subscriptions);
-  const carFirst = memberCollection(vs, isNew ? withFee(f) : f, joinedDay, collectCcy);
-  const canOwnDay = isNew && !once && mode !== 'exempt' && carFirst.partial;
-  // 从加入日起收：首期是整期，之前填的首期方式、金额不再适用
-  const fx: ShareMember = canOwnDay && ownDay ? { ...f, anchor: joinedDay, firstPeriod: undefined, firstAmount: undefined } : f;
+  const carBase: ShareMember = { ...f, anchor: undefined };
+  const carFirst = memberCollection(vs, isNew ? withFee(carBase) : carBase, joinedDay, collectCcy);
+  const canOwnDay = !once && mode !== 'exempt' && (carFirst.partial || (!isNew && initialOwnDay));
+  // 从加入日起收：首期是整期，之前填的首期方式、金额不再适用；切换回跟随车则清除钉住的加入日 anchor
+  const fx: ShareMember = canOwnDay
+    ? ownDay
+      ? { ...f, anchor: joinedDay, firstPeriod: undefined, firstAmount: undefined }
+      : { ...f, anchor: initialOwnDay ? undefined : f.anchor }
+    : f;
   const rateChanged = !isNew && mode !== 'exempt' && (mode === 'follow' ? initialMode !== 'follow' : initialMode !== 'custom' || feeEdited);
 
   // 已有成员改回跟随车：收款日对齐车的节奏，车的下一个收款日前那期（过渡期）不满一整期时缺省按天折算，
@@ -146,7 +153,7 @@ export function useMemberForm({
     setFee({ amount: c.amount, currency: c.currency, billEvery: memberBillMonths(s, fresh, today) });
     setFeeFrom(today);
     setBridgeDue(undefined);
-    setOwnDay(false);
+    setOwnDay(initialOwnDay);
   };
   const realigned = !isNew && mode === 'follow' && initialMode !== 'follow';
   const draft = (): ShareMember => {
@@ -155,6 +162,11 @@ export function useMemberForm({
       const rest = (m.periodDues ?? []).filter((d) => d.from !== bridge.from);
       const dues = bridgeDue == null ? rest : [...rest, { from: bridge.from, amount: bridgeDue }].sort((a, b) => a.from.localeCompare(b.from));
       m = { ...m, periodDues: dues.length ? dues : undefined };
+    }
+    // 首期不再是残期时清理首期折算/自定义金额，避免隐藏残留
+    const firstCheck = memberCollection(vs, m, joinedDay, collectCcy);
+    if (!firstCheck.partial && (m.firstPeriod !== undefined || m.firstAmount !== undefined)) {
+      m = { ...m, firstPeriod: undefined, firstAmount: undefined };
     }
     // 收款、免收以账本为准：收款表单另行保存
     const out = realigned ? m : { ...m, receipts: member?.receipts, waivers: member?.waivers };
@@ -168,8 +180,8 @@ export function useMemberForm({
   // 新成员：勾上就在保存新成员时一并记下首期实收
   const [collectAfter, setCollectAfter] = useState(false);
 
-  // 新成员的首期按改过的收费周期算，已有成员按账本里的
-  const first = memberCollection(vs, isNew ? next : f, joinedDay, collectCcy);
+  // 首期按当前草稿（含改过的收费周期与收款基准）算
+  const first = memberCollection(vs, next, joinedDay, collectCcy);
   // 同一个人还出现在别的合租、代付里：已关联名册里的人，称呼、联系方式只读，改人员资料去人员详情
   const linked = !!f.personId && !!state.people?.some((p) => p.id === f.personId);
   const [profile, setProfile] = useState(false);
@@ -219,6 +231,8 @@ export function useMemberForm({
   // 每期弹窗里删：只去掉这一期，同一笔的其余期照旧
   const removeRecordPeriodOf = (id: string, period: LedgerPeriod) =>
     run(() => saveReceivable(s, f.id, removeRecordPeriod(member!, id, period, ledger.periods)), t('receivable.toastRemoved'));
+  // 删除整笔收款或免收（用于错期期初结清等无法进收款表单的记录）
+  const removeWholeRecord = (id: string) => run(() => saveReceivable(s, f.id, removeRecord(member!, id)), t('receivable.toastRemoved'));
   // 每期弹窗里改：日期、这一期的金额、备注；一笔分几期时这一期单独拆出
   const editRecordPeriodOf = (id: string, period: LedgerPeriod, patch: { date: string; amount?: number; note?: string }) =>
     run(() => saveReceivable(s, f.id, editRecordPeriod(member!, id, period, patch, ledger.periods, uid())), t('family.member.saved'));
@@ -247,7 +261,13 @@ export function useMemberForm({
         const current = getState().subscriptions.find((x) => x.id === s.id) ?? s;
         const sh = current.share!;
         const stored = sh.members.find((x) => x.id === next.id);
-        const base: ShareMember = { ...next, name: f.name.trim(), account: f.account?.trim() || undefined, personId: link.id };
+        const base: ShareMember = {
+          ...next,
+          name: f.name.trim(),
+          account: f.account?.trim() || undefined,
+          note: f.note?.trim() || undefined,
+          personId: link.id,
+        };
         // 收款、免收以账本里最新的为准（期间可能在收款表单里记过）；加入日改了，按新加入日对一遍
         const fresh = { ...base, receipts: stored?.receipts, waivers: stored?.waivers };
         const latest = stored ? moveMemberJoin(current, stored, fresh, today, collectCcy).member : fresh;
@@ -349,6 +369,7 @@ export function useMemberForm({
     startCopy,
     copyTo,
     removeRecordPeriodOf,
+    removeWholeRecord,
     editRecordPeriodOf,
     setPeriodDue,
     busy,

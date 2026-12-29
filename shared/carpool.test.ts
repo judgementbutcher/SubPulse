@@ -805,3 +805,32 @@ test('加入日往后改：之前整期的收款删掉（一笔分几期只去�
   const pinned: ShareMember = { ...own, anchor: '2024-01-05' };
   assert.equal(moveMemberJoin(s, pinned, { ...pinned, joined: '2024-01-25' }, today, 'CNY').member.anchor, '2024-01-05');
 });
+
+test('moveCollectFrom 不向自定义收费或不分摊成员注入 restarts', async () => {
+  const { moveCollectFrom } = await import('./carpool.ts');
+  const s: Subscription = {
+    id: 's',
+    name: 'Fictional',
+    category: 'Tools',
+    tags: [],
+    price: 30,
+    currency: 'CNY',
+    start: '2026-01-01',
+    cycle: { unit: 'month', every: 1 },
+    status: 'active',
+    share: {
+      role: 'owner',
+      seats: 4,
+      collectFrom: '2026-01-01',
+      members: [
+        { id: 'f', name: 'Follow', share: 10, fee: 10, feeCurrency: 'CNY', billEvery: 1, joined: '2026-01-01' },
+        { id: 'c', name: 'Custom', share: 10, fee: 30, feeCurrency: 'CNY', billEvery: 3, custom: true, joined: '2026-01-01' },
+        { id: 'e', name: 'Exempt', share: 0, exempt: true, joined: '2026-01-01' },
+      ],
+    },
+  };
+  const moved = moveCollectFrom(s, '2026-02-15');
+  assert.deepEqual(moved.share!.members[0].restarts, ['2026-02-15']);
+  assert.equal(moved.share!.members[1].restarts, undefined);
+  assert.equal(moved.share!.members[2].restarts, undefined);
+});

@@ -45,7 +45,7 @@ export function PeriodPop({
       <PeriodTip
         p={p}
         edit={edit}
-        onBatch={edit.editable && r && isReceipt(r) ? openWhole : undefined}
+        onBatch={edit.editable && r && !(isReceipt(r) && r.opening) ? openWhole : undefined}
         onDue={editing ? undefined : () => setDue(p.due)}
         dueInput={
           due !== null ? <NumInput autoFocus className="num" ccy={p.currency} value={due} onValue={setDue} aria-label={t('receivable.grid.due')} /> : undefined

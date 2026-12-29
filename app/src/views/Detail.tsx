@@ -151,7 +151,7 @@ export function Detail({
   const [share, setShare] = useState(false);
   // 合租弹窗：从详情的合租区点进去，看收了多少、付了多少；成员资料再叠一层
   const [car, setCar] = useState(false);
-  const [member, setMember] = useState<{ m?: ShareMember } | null>(null);
+  const [member, setMember] = useState<{ m?: ShareMember; editId?: string } | null>(null);
   const [transfer, setTransfer] = useState<{ index?: number } | null>(null);
   const [perkSheet, setPerkSheet] = useState<{ perkId?: string } | null>(null);
   const [resaleSheet, setResaleSheet] = useState<{ resaleId?: string; perk?: Perk } | null>(null);
@@ -387,10 +387,11 @@ export function Detail({
             onClose={() => setCar(false)}
             onOpenSub={() => setCar(false)}
             onMember={(m) => setMember({ m })}
+            onPayment={(m, editId) => setMember({ m, editId })}
           />,
           document.body,
         )}
-      {member && createPortal(<MemberSheet state={state} s={sub} member={member.m} onClose={() => setMember(null)} />, document.body)}
+      {member && createPortal(<MemberSheet state={state} s={sub} member={member.m} editId={member.editId} onClose={() => setMember(null)} />, document.body)}
       {transfer &&
         createPortal(
           <TransferSheet

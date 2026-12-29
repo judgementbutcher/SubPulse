@@ -413,7 +413,8 @@ export function moveCollectFrom(s: Subscription, next: string): Subscription {
   const members = s.share.members.map((m) => {
     if (memberSince(s, m) >= next) return m;
     const pinned: ShareMember = { ...m, anchor: m.anchor ?? before };
-    if (m.left && m.left <= next) return pinned;
+    // 自定义收费、不分摊和已退出的成员不受车收款日改动影响：只钉住原基准，不注入 restarts
+    if (m.custom || m.exempt || (m.left && m.left <= next)) return pinned;
     const starts = memberPeriods(s, pinned, next, s.currency).map((p) => p.from);
     return starts.includes(next) || (pinned.restarts ?? []).includes(next) ? pinned : { ...pinned, restarts: [...(pinned.restarts ?? []), next].sort() };
   });
