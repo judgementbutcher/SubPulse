@@ -795,6 +795,13 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                   f.remindSchedule != null ? (f.remindSchedule.length === 0 ? '-1' : '__schedule') : f.remindDays == null ? '' : String(f.remindDays);
                 const chipNodes = [...new Set([...REMIND_SCHEDULE_NODES, ...(f.remindSchedule ?? [])])].sort((a, b) => b - a);
                 const muted = (f.remindSchedule != null && f.remindSchedule.length === 0) || (f.remindSchedule == null && f.remindDays === -1);
+                const remindOptions = [
+                  { value: '', label: defaultLabel },
+                  ...(f.remindSchedule?.length ? [{ value: '__schedule', label: `${t('editor.remind.schedule')} (${f.remindSchedule.join('/')})` }] : []),
+                  ...(hasCustomDays ? [{ value: String(f.remindDays), label: t('editor.remind.before', { count: f.remindDays! }) }] : []),
+                  ...REMIND_DAYS.map((n) => ({ value: String(n), label: n === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: n }) })),
+                  { value: '-1', label: t('editor.remind.never') },
+                ];
                 return (
                   <>
                     <Cell
@@ -810,18 +817,7 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                           if (v === '__schedule') return;
                           up({ remindDays: v === '' ? undefined : Number(v), remindSchedule: undefined });
                         }}
-                        options={[
-                          { value: '', label: defaultLabel },
-                          ...(f.remindSchedule?.length
-                            ? [{ value: '__schedule', label: `${t('editor.remind.schedule')} (${f.remindSchedule.join('/')})` }]
-                            : []),
-                          ...REMIND_DAYS.map((n) => ({
-                            value: String(n),
-                            label: n === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: n }),
-                          })),
-                          ...(hasCustomDays ? [{ value: String(f.remindDays), label: t('editor.remind.before', { count: f.remindDays! }) }] : []),
-                          { value: '-1', label: t('editor.remind.never') },
-                        ]}
+                        options={remindOptions}
                         ariaLabel={t('editor.more.remind')}
                       />
                     </Cell>

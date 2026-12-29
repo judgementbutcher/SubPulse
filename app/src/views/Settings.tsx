@@ -445,9 +445,10 @@ export function Settings({ state, today, modules }: { state: AppState; today: st
               value={s.remindDays}
               onChange={(n) => run(() => saveSettings({ remindDays: n }))}
               options={[
-                ...[...new Set([...REMIND_DAYS, ...(s.remindDays >= 0 ? [s.remindDays] : [])])]
-                  .sort((a, b) => a - b)
-                  .map((n) => ({ value: n as number, label: n === 0 ? t('settings.remind.sameDay') : t('settings.days', { count: n }) })),
+                ...(s.remindDays >= 0 && !(REMIND_DAYS as readonly number[]).includes(s.remindDays)
+                  ? [{ value: s.remindDays, label: t('settings.days', { count: s.remindDays }) }]
+                  : []),
+                ...REMIND_DAYS.map((n) => ({ value: n as number, label: n === 0 ? t('settings.remind.sameDay') : t('settings.days', { count: n }) })),
                 { value: -1, label: t('settings.remind.never') },
               ]}
               ariaLabel={t('settings.remind.lead')}
