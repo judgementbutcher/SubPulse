@@ -73,6 +73,9 @@ test('hidden lifetime/proxy fields do not force expansion and summaries share th
 test('contract term has its own More group, separate from renewal rules', () => {
   assert.deepEqual(editorMoreKeys({ ...empty, contract: { start: '2026-01-17', term: { unit: 'month', every: 18 } } }), ['core.contract.title']);
   assert.deepEqual(editorMoreKeys({ ...empty, chargeLeadDays: 1 }), ['core.renewal.title']);
+  // 资产类订阅的 manageUrl 在上方计费组，不撑开「更多」的链接分组；手动续订不显示提前扣款/取消天数
+  assert.deepEqual(editorMoreKeys({ ...empty, category: 'vps', manageUrl: 'https://panel.example.test' }), []);
+  assert.deepEqual(editorMoreKeys({ ...empty, renewal: 'manual', chargeLeadDays: 1, cancelLeadDays: 2 }), []);
 });
 test('linked children expand More for existing parents, stay collapsed on new, and never show on proxy or child subs', () => {
   assert.deepEqual(editorMoreKeys(empty, false, true), ['editor.more.bundle']);

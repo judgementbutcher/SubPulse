@@ -895,3 +895,25 @@ test('扣款对应的退款：同阶段同币种、落在服务期内的才算�
   );
   assert.deepEqual(refundsOf(charges.find((c) => !c.kind && c.date === '2026-04-13')!), []);
 });
+
+test('movePhaseStart 保留的早于阶段起点的调价点仍可编辑与删除', () => {
+  const s = changePrice(base({ start: '2026-01-15', price: 10 }), '2026-02-01', 12);
+  const moved = movePhaseStart(s, '2026-01-15', '2026-03-01');
+  assert.deepEqual(
+    moved.priceHistory?.map((p) => p.from),
+    ['2026-01-15', '2026-02-01', '2026-03-01'],
+  );
+  const edited = editPricePoint(moved, '2026-03-01', '2026-02-01', { from: '2026-02-10', amount: 15 });
+  assert.equal(edited.priceHistory?.[1].from, '2026-02-10');
+  assert.equal(edited.priceHistory?.[1].amount, 15);
+  const removedOne = removePricePoint(edited, '2026-03-01', '2026-02-10');
+  assert.deepEqual(
+    removedOne.priceHistory?.map((p) => p.from),
+    ['2026-01-15', '2026-03-01'],
+  );
+  const removedAll = removePricePoint(removedOne, '2026-03-01', '2026-01-15');
+  assert.deepEqual(
+    removedAll.priceHistory?.map((p) => p.from),
+    ['2026-03-01'],
+  );
+});

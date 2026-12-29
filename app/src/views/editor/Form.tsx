@@ -178,8 +178,8 @@ export function Form({
       {/* 二、怎么付钱 */}
       <BillingFields context={context} onStart={onStart} />
 
-      {/* 三、现在的状态 */}
-      {!lt && <StatusFields context={context} />}
+      {/* 三、现在的状态（买断若本身已停用仍保留状态区以便查看/恢复） */}
+      {(!lt || !!stop || f.status === 'terminated') && <StatusFields context={context} />}
 
       {/* 四、谁在用 */}
       <SharingFields context={context} />

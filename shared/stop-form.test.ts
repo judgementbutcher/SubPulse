@@ -122,3 +122,24 @@ test('editStop keeps omitted stop fields, moves a stop-day refund with the date 
   assert.throws(() => editStop(terminated, { mode: 'cancel' }, today), /another stop type/);
   assert.throws(() => editStop(stopped, { mode: 'cancel', reason: 'x' }, today));
 });
+
+test('applyStopForm rejects unset date for all stop modes and preserves refund metadata on replacement', () => {
+  const baseForm = stopForm(sub, today);
+  assert.throws(() => applyStopForm(sub, { ...baseForm, mode: 'cancel', dateUnset: true }, today), { message: t('picker.date.invalid') });
+  assert.throws(() => applyStopForm(sub, { ...baseForm, mode: 'terminate', dateUnset: true }, today), { message: t('picker.date.invalid') });
+
+  let stopped = stopSubscription(sub, today, 'cancel', today);
+  stopped = savePayment(stopped, today, {
+    date: today,
+    amount: -6,
+    currency: 'USD',
+    kind: 'refund',
+    note: 'Bank dispute',
+    methodId: 'card-1',
+  });
+  const updated = applyStopForm(stopped, { ...stopForm(stopped, today), amount: '8' }, today);
+  const refund = updated.payments!.find((p) => p.kind === 'refund')!;
+  assert.equal(refund.amount, -8);
+  assert.equal(refund.note, 'Bank dispute');
+  assert.equal(refund.methodId, 'card-1');
+});

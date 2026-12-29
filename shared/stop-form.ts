@@ -63,7 +63,7 @@ export function applyStopForm(sub: Subscription, form: StopForm, today: string, 
   // 表单没动就不写：日期未知的停用尤其不能因为保存别的字段变成今天
   const baseForm = stopForm(sub, today, subs ? { methods: [], settings: DEFAULT_SETTINGS, subscriptions: subs } : undefined);
   if (sameStopForm(form, baseForm) && (sub.stop || undatedStop(sub) || (sub.status === 'cancelled' && sub.end))) return sub;
-  if (form.mode === 'nonrenew' && form.dateUnset) throw new Error(t('picker.date.invalid'));
+  if (form.dateUnset) throw new Error(t('picker.date.invalid'));
   const terminated = sub.stop?.kind === 'terminate' || sub.status === 'terminated';
   if (terminated && form.mode !== 'terminate') throw new Error(t('mcp.error.terminatedReactivate'));
   let open = sub;
@@ -93,7 +93,7 @@ export function applyStopForm(sub: Subscription, form: StopForm, today: string, 
       open = { ...open, phases };
     } else open = { ...open, payments };
   }
-  const next = stopSubscription(
+  let next = stopSubscription(
     open,
     today,
     form.mode,
@@ -108,6 +108,29 @@ export function applyStopForm(sub: Subscription, form: StopForm, today: string, 
       : undefined,
     subs,
   );
+  // 替换最近一笔退款时保留原有的备注、单独指定的支付方式与资金拆分
+  if (form.refund && previous && (previous.note != null || previous.methodId != null || previous.funding != null)) {
+    const keepMeta = (list?: Subscription['payments']) => {
+      if (!list?.length) return list;
+      const idx = list.findLastIndex((p) => p.kind === 'refund' && p.date === (form.refundDate ?? form.date));
+      if (idx < 0) return list;
+      const target = list[idx];
+      const patched = {
+        ...target,
+        ...(previous.note != null ? { note: previous.note } : {}),
+        ...(previous.methodId != null ? { methodId: previous.methodId } : {}),
+        ...(previous.funding != null ? { funding: previous.funding } : {}),
+      };
+      return list.map((p, i) => (i === idx ? patched : p));
+    };
+    if (next.phases?.length) {
+      const targetStart = currentPhase(next, form.date).start;
+      const phases = next.phases.map((p) => (p.start === targetStart ? { ...p, payments: keepMeta(p.payments) } : p));
+      next = { ...next, phases, payments: phases.at(-1)?.payments };
+    } else {
+      next = { ...next, payments: keepMeta(next.payments) };
+    }
+  }
   const error = subError(next, subs) ?? statusChangeError(sub, next, today, subs);
   if (error) throw new Error(error);
   return next;

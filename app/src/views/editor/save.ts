@@ -1,6 +1,6 @@
 import type { Subscription } from '../../../../shared/types.ts';
-import { preserveRenewalHistory } from '../../../../shared/billing.ts';
-import { changePrice, syncPhase } from '../../../../shared/phases.ts';
+import { currentPhase, phaseSubs, preserveRenewalHistory } from '../../../../shared/billing.ts';
+import { changePrice, editPricePoint, pricePoints, syncPhase } from '../../../../shared/phases.ts';
 import { applyStopForm, type StopForm } from '../../../../shared/stop-form.ts';
 import { mergeEdits } from '../../../../shared/ledger-edit.ts';
 export function prepareEditorSave(
@@ -14,9 +14,21 @@ export function prepareEditorSave(
 ): Subscription {
   let out: Subscription = { ...f, name: f.name.trim(), account: f.account?.trim() || undefined };
   if (!isNew) out = preserveRenewalHistory(sub, out, today);
-  if (!isNew && basePrice !== out.price) out = changePrice(syncPhase({ ...out, price: basePrice }, today), today, out.price);
-  else out = syncPhase(out, today);
-  if (stop && out.cycle.unit !== 'lifetime') out = applyStopForm(out, stop, today, subs);
+  if (!isNew && basePrice !== out.price) {
+    const synced = syncPhase({ ...out, price: basePrice }, today);
+    // 今天落在某个阶段内时按今天起调价；未开始、已结束或断档中的订阅直接修正当前阶段的最新价，避免报「调价日期不在任何阶段内」
+    if (phaseSubs(synced).some((p) => p.start <= today && (!p.end || today <= p.end))) {
+      out = changePrice(synced, today, out.price);
+    } else {
+      const target = currentPhase(synced, today);
+      const lastPoint = pricePoints(target).at(-1)!;
+      out = editPricePoint(synced, target.start, lastPoint.from, { ...lastPoint, amount: out.price });
+    }
+  } else {
+    out = syncPhase(out, today);
+  }
+  if (stop && (out.cycle.unit !== 'lifetime' || !!sub.stop || sub.status === 'terminated')) out = applyStopForm(out, stop, today, subs);
+  if (out.cycle.unit === 'lifetime' || out.stop || out.status === 'terminated') out = { ...out, planToDrop: undefined };
   return out;
 }
 
@@ -39,14 +51,15 @@ export function editConflicts(base: Subscription, local: Subscription, latest: S
 export function mergeEditorSave(sub: Subscription, out: Subscription, latest: Subscription | undefined, isNew: boolean): Subscription {
   let final = isNew ? out : mergeEdits(sub, out, latest);
   if (!isNew && latest && editConflicts(sub, out, latest).length) final = { ...final, updatedAt: sub.updatedAt };
-  // 合租：编辑器只管身份和付给谁；切到 member 时不回填 owner 的成员与收款规则，切到 owner 时清空 ownerName
+  // 合租：编辑器只管身份和付给谁；席位、收费标准、成员与收款都在合租详情里改，以账本里最新的为准；切到 owner 时清空 ownerName
   if (!isNew && out.share && latest?.share && JSON.stringify(sub.share) !== JSON.stringify(out.share)) {
     final = {
       ...final,
-      share:
-        out.share.role === 'member'
-          ? { role: 'member', seats: out.share.seats, members: [], ownerName: out.share.ownerName, since: latest.share.since }
-          : { ...latest.share, role: 'owner', ownerName: undefined },
+      share: {
+        ...latest.share,
+        role: out.share.role,
+        ownerName: out.share.role === 'owner' ? undefined : out.share.ownerName,
+      },
     };
   }
 

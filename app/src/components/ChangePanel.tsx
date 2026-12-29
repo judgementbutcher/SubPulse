@@ -8,6 +8,7 @@ import {
   editPricePoint,
   removePricePoint,
   pricePoints,
+  reactivate,
   syncPhase,
   removePhase,
   resume,
@@ -113,6 +114,7 @@ export function ChangePanel({
   const [methodId, setMethodId] = useState(f.methodId ?? '');
   const [region, setRegion] = useState(f.region ?? '');
   const [billing, setBilling] = useState<'prepaid' | 'postpaid'>(f.billing ?? 'prepaid');
+  const [planRenewal, setPlanRenewal] = useState<'auto' | 'manual'>(f.renewal === 'manual' ? 'manual' : 'auto');
   const [bundleParentId, setBundleParentId] = useState(f.bundle?.parentId ?? '');
   const [bundleFollow, setBundleFollow] = useState(f.bundle?.follow !== false);
   const [planned, setPlanned] = useState(false);
@@ -138,6 +140,7 @@ export function ChangePanel({
     setPlanCycle(f.cycle);
     setCustomCycle(!presetCycleKey(f.cycle));
     setBilling(f.billing ?? 'prepaid');
+    setPlanRenewal(f.renewal === 'manual' ? 'manual' : 'auto');
     setMethodId(f.methodId ?? '');
     setRegion(f.region ?? '');
     setBundleParentId(m === 'switch' ? (f.bundle?.parentId ?? '') : '');
@@ -160,7 +163,9 @@ export function ChangePanel({
   const setEnd = (start: string, end: string | undefined) => {
     if (pointError) return;
     try {
-      setF(setPhaseEnd(f, start, end));
+      const next = setPhaseEnd(f, start, end);
+      const lastStart = phaseSubs(f).at(-1)?.start;
+      setF(end === undefined && start === lastStart && !next.stop && next.status === 'cancelled' ? reactivate(next) : next);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'error');
     }
@@ -192,6 +197,7 @@ export function ChangePanel({
         currency,
         cycle: planCycle,
         billing: planCycle.unit !== 'lifetime' && billing === 'postpaid' ? ('postpaid' as const) : undefined,
+        renewal: planCycle.unit !== 'lifetime' && billing !== 'postpaid' && planRenewal === 'manual' ? ('manual' as const) : undefined,
         methodId: methodId || undefined,
         region: region.trim().toUpperCase() || undefined,
         planned: mode === 'switch' && planned ? true : undefined,
@@ -251,7 +257,7 @@ export function ChangePanel({
                       {t('editor.change.priceDate')}
                       <DatePicker
                         value={point.date}
-                        min={pointPhase.start}
+                        min={point.from < pointPhase.start ? point.from : pointPhase.start}
                         max={pointPhase.end}
                         ariaLabel={t('editor.change.priceDate')}
                         onChange={(d) => updatePoint({ date: d ?? '' })}
@@ -273,7 +279,7 @@ export function ChangePanel({
                         {pointError}
                       </p>
                     )}
-                    {pricePoints(pointPhase)[0].from !== point.from && (
+                    {(pricePoints(pointPhase)[0].from !== point.from || (point.from < pointPhase.start && pricePoints(pointPhase).length > 1)) && (
                       <div className="h-price-delete">
                         <ConfirmButton hint={t('editor.history.deletePrice')} onConfirm={deletePoint}>
                           {t('common.delete')}
@@ -427,6 +433,20 @@ export function ChangePanel({
                       { value: 'postpaid', label: t('editor.billing.postpaid') },
                     ]}
                     ariaLabel={t('editor.field.billing')}
+                  />
+                </label>
+              )}
+              {planCycle.unit !== 'lifetime' && billing !== 'postpaid' && (
+                <label>
+                  {t('editor.field.renewal')}
+                  <Picker
+                    value={planRenewal}
+                    onChange={setPlanRenewal}
+                    options={[
+                      { value: 'auto', label: t('editor.renewal.auto') },
+                      { value: 'manual', label: t('editor.renewal.manual') },
+                    ]}
+                    ariaLabel={t('editor.field.renewal')}
                   />
                 </label>
               )}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from '../../components/ui-icons.tsx';
 import { IconButton } from '../../components/ui.tsx';
-import { currentPhase, effectiveStatus, memberAboard, phaseSubs } from '../../../../shared/billing.ts';
+import { currentPhase, effectiveStatus, isStopped, memberAboard, phaseSubs } from '../../../../shared/billing.ts';
 import { bundleSource, followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { cnDateFull } from '../../../../shared/format.ts';
 import type { AppState, ShareMember, Subscription } from '../../../../shared/types.ts';
@@ -48,7 +48,7 @@ export function Summary({ sub, state, today }: { sub: Subscription; state: AppSt
         {/* 试用中顶部已写试用结束后的首次扣款，这里不再单列试用截止 */}
         {sub.trialEnd && st !== 'trial' && <Prop k={t('detail.field.trialEnd')}>{cnDateFull(sub.trialEnd)}</Prop>}
         {sub.datacenter && <Prop k={t('detail.field.datacenter')}>{sub.datacenter}</Prop>}
-        {sub.planToDrop && <Prop k={t('detail.field.planToDrop')}>{t('detail.field.planToDropValue')}</Prop>}
+        {sub.planToDrop && !isStopped(st) && <Prop k={t('detail.field.planToDrop')}>{t('detail.field.planToDropValue')}</Prop>}
         {/* 加入别人的合租只有「付给谁」一项，放在详情里，不单独成卡 */}
         {sub.share?.role === 'member' && <Prop k={t('detail.share.payTo')}>{sub.share.ownerName ?? t('detail.share.host')}</Prop>}
       </dl>

@@ -402,7 +402,7 @@ export function pricePoints(phase: Pick<Phase, 'priceHistory' | 'price' | 'start
 }
 
 /** 以阶段开始日定位，替换价格历史；不触碰扣款、计费锚点或其他阶段。 */
-function replacePricePoints(s: Subscription, start: string, points: PricePoint[]): Subscription {
+function replacePricePoints(s: Subscription, start: string, points: PricePoint[], allowPreStartFrom?: string): Subscription {
   const phases = phasesOf(s);
   const p = phases.find((p) => p.start === start);
   const v = phaseSubs(s).find((p) => p.start === start);
@@ -410,8 +410,9 @@ function replacePricePoints(s: Subscription, start: string, points: PricePoint[]
   const old = pricePoints(p);
   for (const point of points) {
     if (!validDay(point.from) || point.from < start || (v.end && point.from > v.end)) {
-      // movePhaseStart may retain older dated points. An unchanged historical point is still valid.
-      if (!old.some((x) => x.from === point.from && x.amount === point.amount)) throw new Error(t('core.phase.priceOutOfRange'));
+      const allowedPreStart = validDay(point.from) && !(v.end && point.from > v.end) && allowPreStartFrom != null && point.from === allowPreStartFrom;
+      // movePhaseStart may retain older dated points. An unchanged or explicitly edited historical point is still valid.
+      if (!allowedPreStart && !old.some((x) => x.from === point.from && x.amount === point.amount)) throw new Error(t('core.phase.priceOutOfRange'));
     }
     if (!Number.isFinite(point.amount) || point.amount < 0) throw new Error(t('core.subError.price'));
   }
@@ -425,20 +426,22 @@ function replacePricePoints(s: Subscription, start: string, points: PricePoint[]
 export function editPricePoint(s: Subscription, start: string, oldFrom: string, point: PricePoint): Subscription {
   const v = phaseSubs(s).find((p) => p.start === start);
   if (!v || !pricePoints(v).some((p) => p.from === oldFrom)) throw new Error(t('mcp.error.invalidTarget'));
-  if (!validDay(point.from) || point.from < start || (v.end && point.from > v.end)) throw new Error(t('core.phase.priceOutOfRange'));
+  const editingPreStart = oldFrom < start;
+  if (!validDay(point.from) || (!editingPreStart && point.from < start) || (v.end && point.from > v.end)) throw new Error(t('core.phase.priceOutOfRange'));
   return replacePricePoints(
     s,
     start,
     pricePoints(v).map((p) => (p.from === oldFrom ? point : p)),
+    editingPreStart ? point.from : undefined,
   );
 }
 
-/** 删除调价后沿用前一个价格；最早的起始价不能删除。 */
+/** 删除调价后沿用前一个价格；最早的起始价不能删除（因起点前移保留的早于 start 历史价在已有后续价时允许删除）。 */
 export function removePricePoint(s: Subscription, start: string, from: string): Subscription {
   const v = phaseSubs(s).find((p) => p.start === start);
   if (!v) throw new Error(t('mcp.error.invalidTarget'));
   const hist = pricePoints(v);
-  if (hist[0].from === from) throw new Error(t('core.phase.priceInitial'));
+  if (hist[0].from === from && !(from < start && hist.length > 1)) throw new Error(t('core.phase.priceInitial'));
   if (!hist.some((p) => p.from === from)) throw new Error(t('mcp.error.invalidTarget'));
   return replacePricePoints(
     s,

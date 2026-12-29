@@ -184,7 +184,7 @@ export function StopFields({ sub, today, value, onChange }: { sub: Subscription;
         }
       >
         <DatePicker
-          value={mode === 'nonrenew' && value.dateUnset ? undefined : date}
+          value={value.dateUnset ? undefined : date}
           onChange={(value) => {
             if (value) {
               up({ date: value, amount: sub.stop ? amount : undefined });

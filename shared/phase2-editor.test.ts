@@ -66,3 +66,22 @@ test('shared member status exposes numeric dues and segments retain unpaid, paid
   assert.equal(memberStatus(state(freeSub), freeSub, free, today).owe, false);
   assert.deepEqual(memberSegments(sub, free, today, '2026-10-01', '2026-11-30'), []);
 });
+
+test('editor save edits price on upcoming or ended subscriptions without throwing and clears planToDrop on lifetime or stop', () => {
+  const upcoming: Subscription = { ...original, start: '2026-12-01', price: 20 };
+  const savedUpcoming = prepareEditorSave(upcoming, { ...upcoming, price: 25 }, today, false, 20);
+  assert.equal(savedUpcoming.price, 25);
+
+  const ended: Subscription = { ...original, start: '2025-01-01', end: '2025-12-31', status: 'ended', price: 20 };
+  const savedEnded = prepareEditorSave(ended, { ...ended, price: 18 }, today, false, 20);
+  assert.equal(savedEnded.price, 18);
+
+  const lifetimeOut = prepareEditorSave(
+    { ...original, planToDrop: true },
+    { ...original, cycle: { unit: 'lifetime', every: 1 }, planToDrop: true },
+    today,
+    false,
+    20,
+  );
+  assert.equal(lifetimeOut.planToDrop, undefined);
+});

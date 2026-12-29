@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AppState, Subscription } from '../../../../shared/types.ts';
 import { contractFits, migrateRenewalRules } from '../../../../shared/billing.ts';
+import { followsParent, isFreeBundlePhase } from '../../../../shared/bundle.ts';
 import { toEditForm } from '../../../../shared/phases.ts';
 import { stopForm, type StopForm } from '../../../../shared/stop-form.ts';
 import { newSub } from './new-sub.ts';
@@ -39,11 +40,39 @@ export function useEditorDraft({ sub, state, today, onClose }: { sub: Subscripti
       setStop(form.stop || form.end || ['cancelled', 'terminated'].includes(form.status) ? stopForm(form, today, state) : undefined);
     }
   };
-  // 改周期（如改成买断）后合同期不再成立时一并清掉，否则字段被隐藏却拦住保存
+  // 改周期（如改成买断）或进入免费跟随主订阅后，一并清掉不再适用的隐藏字段，避免继续生效或拦住保存
   const up = (patch: Partial<Subscription> | ((prev: Subscription) => Partial<Subscription>)) =>
     setFRaw((x) => {
       const p = typeof patch === 'function' ? patch(x) : patch;
-      const next = { ...x, ...p };
+      let next = { ...x, ...p };
+      if (p.cycle?.unit === 'lifetime') {
+        next = {
+          ...next,
+          ...(!('intro' in p) ? { intro: undefined } : {}),
+          ...(!('bonus' in p) ? { bonus: undefined } : {}),
+          ...(!('billing' in p) ? { billing: undefined } : {}),
+          ...(!('settlement' in p) ? { settlement: undefined, settledBefore: undefined } : {}),
+          ...(!('renewal' in p) ? { renewal: undefined } : {}),
+          ...(!('nextDue' in p) ? { nextDue: undefined } : {}),
+          ...(!('chargeLeadDays' in p) ? { chargeLeadDays: undefined } : {}),
+          ...(!('cancelLeadDays' in p) ? { cancelLeadDays: undefined } : {}),
+          ...(!('remindDays' in p) ? { remindDays: undefined } : {}),
+          ...(!('remindSchedule' in p) ? { remindSchedule: undefined } : {}),
+          ...(!('planToDrop' in p) ? { planToDrop: undefined } : {}),
+          ...(!('trialEnd' in p) ? { trialEnd: undefined } : {}),
+          ...(!('pausedAt' in p) ? { pausedAt: undefined } : {}),
+          ...(next.status === 'trial' || next.status === 'paused' ? { status: 'active' as const } : {}),
+        };
+      }
+      if (isFreeBundlePhase(next) && followsParent(next) && ('bundle' in p || 'price' in p || 'intro' in p)) {
+        next = {
+          ...next,
+          billing: undefined,
+          renewal: undefined,
+          nextDue: undefined,
+          intro: undefined,
+        };
+      }
       return p.cycle && !('contract' in p) && next.contract && !contractFits(next.contract.term, p.cycle) ? { ...next, contract: undefined } : next;
     });
   const dirty =

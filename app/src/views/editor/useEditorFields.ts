@@ -3,6 +3,8 @@ import { editorMoreKeys, editorMoreOpen } from './more.ts';
 import { effectiveLinkedChildren, parentHasAnyChild, type LinkedChildView, type LinkedPlan } from './linked.ts';
 
 import { startDueChoice } from '../../../../shared/billing.ts';
+import { bundleView, displayCycle } from '../../../../shared/bundle.ts';
+import { isAssetLikeSub } from '../../../../shared/templates.ts';
 import { syncPhase } from '../../../../shared/phases.ts';
 import { currencyDecimals } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
@@ -67,7 +69,10 @@ export function useEditorFields({
   // 买断是一次性的：没有续费、状态、到期、提醒、优惠期这些概念，表单里不显示
   const saved = !isNew && !stop ? state.subscriptions.find((s) => s.id === f.id) : undefined;
   const dueChoice = saved && startDueChoice(saved, syncPhase(f, today), today);
-  const lt = f.cycle.unit === 'lifetime';
+  const lt = displayCycle(bundleView(f, state.subscriptions), today).unit === 'lifetime';
+  // 资产类字段展示位置在会话内按分类 + 打开时是否已有值固定，避免输入/清空 datacenter 时输入框卸载丢焦
+  const [hadAsset] = useState(() => Boolean(f.datacenter?.trim() || f.planToDrop));
+  const assetInBilling = isAssetLikeSub({ category: f.category }) || hadAsset;
   const linkedItems = effectiveLinkedChildren(f, state.subscriptions, today, linked);
   const hasChildren = parentHasAnyChild(f.id, isNew, state.subscriptions, linked);
   const extras = editorMoreKeys(f, isDomainCat(f.category), linkedItems.length > 0).map((key) => t(key));
@@ -121,6 +126,7 @@ export function useEditorFields({
     val,
     method,
     lt,
+    assetInBilling,
     dueChoice,
     extras,
     linked,

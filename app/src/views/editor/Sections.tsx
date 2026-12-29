@@ -29,7 +29,6 @@ import { cnDateFull, flow, money } from '../../../../shared/format.ts';
 import { t } from '../../../../shared/i18n.ts';
 import { REMIND_DAYS, REMIND_SCHEDULE_NODES, type Contract, type Cycle, type SubStatus, type Subscription } from '../../../../shared/types.ts';
 import { normalizeRemindSchedule, REMIND_SCHEDULE_PRESETS } from '../../../../shared/reminders.ts';
-import { isAssetLikeSub } from '../../../../shared/templates.ts';
 import { DatePicker } from '../../components/DatePicker.tsx';
 import { CatIcon, PerkIcon, SubIcon } from '../../components/marks.tsx';
 import { Cell, Group } from '../../components/ui.tsx';
@@ -123,7 +122,11 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                   ...(free ? { methodId: undefined } : {}),
                 });
               } else {
-                up({ bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) } });
+                const free = !(f.price > 0) && !(f.intro && f.intro.price > 0);
+                up({
+                  bundle: { parentId: id, ...(f.bundle?.follow === false ? { follow: false } : {}) },
+                  ...(free && pc && f.bundle?.follow !== false ? { cycle: { ...pc.cycle } } : {}),
+                });
               }
             }}
             options={parentOptions}
@@ -216,7 +219,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                   checked={!!f.intro}
                   onChange={(v) =>
                     up({
-                      intro: v ? { price: f.price, until: nthCharge(f.start, f.cycle, 1) } : undefined,
+                      intro: v ? { price: f.price, until: nthCharge(currentPhase(f, today).start, f.cycle, 1) } : undefined,
                     })
                   }
                 />
@@ -260,7 +263,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
                     const wasAuto = !!saved && !isManual(currentPhase(saved, today));
                     up({ renewal: 'manual', ...(wasAuto ? { nextDue: undefined } : {}) });
                   } else {
-                    up({ renewal: undefined });
+                    up({ renewal: undefined, ...(isNew ? { nextDue: undefined } : {}) });
                   }
                 }}
                 options={[
@@ -360,7 +363,7 @@ export function BillingFields({ context, onStart }: { context: ReturnType<typeof
           onChange={(e) => up({ account: e.target.value || undefined })}
         />
       </Cell>
-      {isAssetLikeSub(f) && (
+      {context.assetInBilling && (
         <>
           <Cell label={t('editor.field.datacenter')}>
             <input
@@ -397,7 +400,7 @@ export function StatusFields({ context }: { context: ReturnType<typeof useEditor
           options={STATUS.map((s) => [s, t(`editor.status.${s}`)])}
         />
       </div>
-      {!stop && f.status === 'trial' && (
+      {((!stop && f.status === 'trial') || !!f.trialEnd) && (
         <Cell label={t('editor.field.trialEnd')}>
           <DatePicker value={f.trialEnd} clearable onChange={(v) => up({ trialEnd: v })} />
         </Cell>
@@ -407,7 +410,7 @@ export function StatusFields({ context }: { context: ReturnType<typeof useEditor
           <DatePicker value={f.pausedAt ?? pauseDay(f, today)} onChange={(v) => up({ pausedAt: v ?? pauseDay(f, today) })} />
         </Cell>
       )}
-      {!stop && (f.status === 'active' || f.status === 'trial') && (
+      {((!stop && (f.status === 'active' || f.status === 'trial')) || !!f.planToDrop) && (
         <Cell label={t('editor.field.planToDrop')} sub={t('editor.field.planToDropHint')}>
           <Toggle label={t('editor.field.planToDrop')} checked={!!f.planToDrop} onChange={(v) => up({ planToDrop: v || undefined })} />
         </Cell>
@@ -746,9 +749,14 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                   onChange={(v) => up({ ...setSettlement(f, v === 'separate', today), ...(v === 'separate' ? { renewal: undefined } : {}) })}
                 />
               </Cell>
+              {f.settlement === 'separate' && (
+                <Cell label={t('editor.field.start')}>
+                  <DatePicker value={f.settledBefore} clearable onChange={(v) => up({ settledBefore: v })} />
+                </Cell>
+              )}
               {manualDue && !isManual(f) && !context.dueChoice && (
                 <Cell label={t('core.renewal.nextDue')}>
-                  <DatePicker value={manualDue} onChange={(v) => v && up({ nextDue: v })} />
+                  <DatePicker value={manualDue} clearable onChange={(v) => up({ nextDue: v })} />
                 </Cell>
               )}
               {!isManual(f) &&
@@ -758,93 +766,118 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
                       label={t(`core.renewal.${field}`)}
                       value={f[field] ?? 0}
                       unit={(n) => t('editor.unit.day', { count: n })}
-                      onChange={(n) => up({ [field]: n })}
+                      onChange={(n) => up({ [field]: n, ...(field === 'chargeLeadDays' && n === 0 ? { renewalOffsetDays: undefined } : {}) })}
                     />
                   </Cell>
                 ))}
+              {f.estimateFrom && (
+                <Cell label={t('settings.import.history')}>
+                  <DatePicker value={f.estimateFrom} clearable onChange={(v) => up({ estimateFrom: v })} />
+                </Cell>
+              )}
             </Group>
             <ContractFields f={f} up={up} today={today} />
             <Group title={t('editor.more.remind')} foot={t('editor.remind.scheduleHint')}>
-              <Cell
-                label={
-                  <span className="row" style={{ gap: 6 }}>
-                    <Icon name="bell" /> {t('editor.remind.days')}
-                  </span>
-                }
-              >
-                <Picker
-                  value={f.remindSchedule != null ? '' : f.remindDays == null ? '' : String(f.remindDays)}
-                  onChange={(v) => up({ remindDays: v === '' ? undefined : Number(v), remindSchedule: undefined })}
-                  options={[
-                    {
-                      value: '',
-                      label:
-                        state.settings.remindDays < 0
-                          ? t('editor.remind.defaultNever')
-                          : state.settings.remindDays === 0
-                            ? t('editor.remind.defaultSameDay')
-                            : t('editor.remind.default', { count: state.settings.remindDays }),
-                    },
-                    ...REMIND_DAYS.map((n) => ({ value: String(n), label: n === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: n }) })),
-                    { value: '-1', label: t('editor.remind.never') },
-                  ]}
-                  ariaLabel={t('editor.more.remind')}
-                />
-              </Cell>
-              <div className="cell bonus-quick">
-                <button
-                  type="button"
-                  className={`chip-btn ${f.remindSchedule == null && f.remindDays == null ? 'on' : ''}`}
-                  onClick={() => up({ remindSchedule: undefined, remindDays: undefined })}
-                >
-                  {t('editor.remind.followGlobal')}
-                </button>
-                {(
-                  [
-                    ['presetVps', REMIND_SCHEDULE_PRESETS.vpsDomain],
-                    ['presetKeepAlive', REMIND_SCHEDULE_PRESETS.keepAlive],
-                    ['presetStandard', REMIND_SCHEDULE_PRESETS.standard],
-                  ] as const
-                ).map(([k, list]) => {
-                  const on = f.remindSchedule != null && f.remindSchedule.join(',') === list.join(',');
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      className={`chip-btn ${on ? 'on' : ''}`}
-                      onClick={() => up({ remindSchedule: [...list], remindDays: undefined })}
+              {(() => {
+                const globalSched = state.settings.remindSchedule;
+                const defaultLabel =
+                  globalSched != null
+                    ? globalSched.length === 0
+                      ? t('editor.remind.defaultNever')
+                      : `${t('editor.remind.followGlobal')} (${globalSched.join('/')})`
+                    : state.settings.remindDays < 0
+                      ? t('editor.remind.defaultNever')
+                      : state.settings.remindDays === 0
+                        ? t('editor.remind.defaultSameDay')
+                        : t('editor.remind.default', { count: state.settings.remindDays });
+                const hasCustomDays = f.remindDays != null && f.remindDays >= 0 && !REMIND_DAYS.includes(f.remindDays as (typeof REMIND_DAYS)[number]);
+                const pickerVal =
+                  f.remindSchedule != null ? (f.remindSchedule.length === 0 ? '-1' : '__schedule') : f.remindDays == null ? '' : String(f.remindDays);
+                const chipNodes = [...new Set([...REMIND_SCHEDULE_NODES, ...(f.remindSchedule ?? [])])].sort((a, b) => b - a);
+                const muted = (f.remindSchedule != null && f.remindSchedule.length === 0) || (f.remindSchedule == null && f.remindDays === -1);
+                return (
+                  <>
+                    <Cell
+                      label={
+                        <span className="row" style={{ gap: 6 }}>
+                          <Icon name="bell" /> {t('editor.remind.days')}
+                        </span>
+                      }
                     >
-                      {t(`editor.remind.${k}`)}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  className={`chip-btn ${f.remindSchedule != null && f.remindSchedule.length === 0 ? 'on' : ''}`}
-                  onClick={() => up({ remindSchedule: [], remindDays: undefined })}
-                >
-                  {t('editor.remind.never')}
-                </button>
-              </div>
-              <div className="cell bonus-quick">
-                {REMIND_SCHEDULE_NODES.map((day) => {
-                  const active = f.remindSchedule?.includes(day) ?? false;
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      className={`chip-btn ${active ? 'on' : ''}`}
-                      onClick={() => {
-                        const base = f.remindSchedule ?? [];
-                        const next = active ? base.filter((x) => x !== day) : (normalizeRemindSchedule([...base, day]) ?? []);
-                        up({ remindSchedule: next, remindDays: undefined });
-                      }}
-                    >
-                      {day === 0 ? t('editor.remind.dayChipZero') : t('editor.remind.dayChip', { count: day })}
-                    </button>
-                  );
-                })}
-              </div>
+                      <Picker
+                        value={pickerVal}
+                        onChange={(v) => {
+                          if (v === '__schedule') return;
+                          up({ remindDays: v === '' ? undefined : Number(v), remindSchedule: undefined });
+                        }}
+                        options={[
+                          { value: '', label: defaultLabel },
+                          ...(f.remindSchedule?.length
+                            ? [{ value: '__schedule', label: `${t('editor.remind.schedule')} (${f.remindSchedule.join('/')})` }]
+                            : []),
+                          ...REMIND_DAYS.map((n) => ({
+                            value: String(n),
+                            label: n === 0 ? t('editor.remind.sameDay') : t('editor.remind.before', { count: n }),
+                          })),
+                          ...(hasCustomDays ? [{ value: String(f.remindDays), label: t('editor.remind.before', { count: f.remindDays! }) }] : []),
+                          { value: '-1', label: t('editor.remind.never') },
+                        ]}
+                        ariaLabel={t('editor.more.remind')}
+                      />
+                    </Cell>
+                    <div className="cell bonus-quick">
+                      <button
+                        type="button"
+                        className={`chip-btn ${f.remindSchedule == null && f.remindDays == null ? 'on' : ''}`}
+                        onClick={() => up({ remindSchedule: undefined, remindDays: undefined })}
+                      >
+                        {t('editor.remind.followGlobal')}
+                      </button>
+                      {(
+                        [
+                          ['presetVps', REMIND_SCHEDULE_PRESETS.vpsDomain],
+                          ['presetKeepAlive', REMIND_SCHEDULE_PRESETS.keepAlive],
+                          ['presetStandard', REMIND_SCHEDULE_PRESETS.standard],
+                        ] as const
+                      ).map(([k, list]) => {
+                        const on = f.remindSchedule != null && f.remindSchedule.join(',') === list.join(',');
+                        return (
+                          <button
+                            key={k}
+                            type="button"
+                            className={`chip-btn ${on ? 'on' : ''}`}
+                            onClick={() => up({ remindSchedule: [...list], remindDays: undefined })}
+                          >
+                            {t(`editor.remind.${k}`)}
+                          </button>
+                        );
+                      })}
+                      <button type="button" className={`chip-btn ${muted ? 'on' : ''}`} onClick={() => up({ remindSchedule: [], remindDays: undefined })}>
+                        {t('editor.remind.never')}
+                      </button>
+                    </div>
+                    <div className="cell bonus-quick">
+                      {chipNodes.map((day) => {
+                        const active = f.remindSchedule?.includes(day) ?? false;
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            className={`chip-btn ${active ? 'on' : ''}`}
+                            onClick={() => {
+                              const base = f.remindSchedule ?? [];
+                              const next = active ? base.filter((x) => x !== day) : (normalizeRemindSchedule([...base, day]) ?? []);
+                              up({ remindSchedule: next, remindDays: undefined });
+                            }}
+                          >
+                            {day === 0 ? t('editor.remind.dayChipZero') : t('editor.remind.dayChip', { count: day })}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
             </Group>
           </>
         )}
@@ -882,7 +915,7 @@ export function MoreFields({ context, iconPick }: { context: ReturnType<typeof u
           <Cell label={t('editor.field.url')}>
             <input value={f.url ?? ''} onChange={(e) => up({ url: val(e) || undefined })} />
           </Cell>
-          {!isAssetLikeSub(f) && (
+          {!context.assetInBilling && (
             <>
               <Cell label={t('editor.field.manageUrl')}>
                 <input value={f.manageUrl ?? ''} placeholder={t('editor.field.optional')} onChange={(e) => up({ manageUrl: val(e) || undefined })} />

@@ -96,7 +96,10 @@ export function applySubTemplate(current: Subscription, id: SubTemplateId, avail
     remindSchedule: tpl.remindSchedule ? [...tpl.remindSchedule] : undefined,
     remindDays: tpl.remindSchedule ? undefined : current.remindDays,
   };
-  if (tpl.renewal !== 'manual') delete next.renewal;
+  if (tpl.renewal !== 'manual') {
+    delete next.renewal;
+    delete next.nextDue;
+  }
   if (!tpl.remindSchedule) delete next.remindSchedule;
   return next;
 }
