@@ -45,7 +45,6 @@ export function useMemberForm({
   member,
   initialReceipt,
   onClose,
-  onAdded,
 }: {
   memberDialog: typeof import('../Members.tsx').MemberSheet;
   state: AppState;
@@ -54,8 +53,6 @@ export function useMemberForm({
   /** 打开时就叠上的收款表单：欠款时记一笔，从某笔收款进来时改那一笔 */
   initialReceipt?: { edit?: string; preset?: string[] } | null;
   onClose: () => void;
-  /** 新成员存好后要接着记收款：交给 MemberSheet 换成这个成员并叠上收款表单 */
-  onAdded?: (id: string) => void;
 }) {
   const today = todayIn(state.settings.timezone);
   const isNew = !member;
@@ -168,7 +165,7 @@ export function useMemberForm({
   const joinDropped = member ? moveMemberJoin(s, member, { ...f, receipts: member.receipts, waivers: member.waivers }, today, collectCcy).dropped : [];
   const ledger = memberLedgerAhead(state, s, next, today);
 
-  // 新成员：勾上就在保存后接着打开收款表单，与之后记收款是同一个表单
+  // 新成员：勾上就在保存新成员时一并记下首期实收
   const [collectAfter, setCollectAfter] = useState(false);
 
   // 新成员的首期按改过的收费周期算，已有成员按账本里的
@@ -257,7 +254,24 @@ export function useMemberForm({
         // 改回跟随车对齐了节奏：起止变了的期不再被期初结清、免收盖住
         const opened = realigned && stored ? dropReshaped(current, stored, latest) : latest;
         // 取消不分摊：生效日之前没结清的期记成免收，不补收不分摊那段时间
-        const out = !isNew && member?.exempt && !opened.exempt ? waiveExemptSpan(current, opened, feeFrom, today, collectCcy) : opened;
+        let out = !isNew && member?.exempt && !opened.exempt ? waiveExemptSpan(current, opened, feeFrom, today, collectCcy) : opened;
+        // 勾选「已收到首笔款」时直接写入首期实收，避免保存后首期仍停留在待收
+        if (isNew && collectAfter && !out.exempt) {
+          const firstPeriods = memberLedgerAhead(state, current, out, today).periods;
+          const firstDue = firstPeriods[0];
+          if (firstDue && !isSettled(firstDue) && Number.isFinite(firstDue.due) && firstDue.due > 0) {
+            const payDate = firstDue.from <= today ? firstDue.from : today;
+            out = {
+              ...out,
+              ...putRecord(
+                out,
+                'receipt',
+                { id: uid(), date: payDate, amount: firstDue.due, currency: firstDue.currency, periods: [firstDue.key] },
+                firstPeriods,
+              ),
+            };
+          }
+        }
         await saveSub({
           ...current,
           share: {
@@ -267,8 +281,7 @@ export function useMemberForm({
           },
         });
         if (link.after) await savePerson(link.after);
-        if (isNew && collectAfter && !out.exempt && onAdded) onAdded(out.id);
-        else after();
+        after();
       },
       isNew ? t('family.member.added') : t('family.member.saved'),
     );

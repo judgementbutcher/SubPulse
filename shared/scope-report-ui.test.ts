@@ -2264,11 +2264,23 @@ test('新成员从加入日起收：中途加入可选并存下基准日，加�
     .props.onType('New');
   // 今天 22 号加入，合租 14 号收：可选从加入日起
   dayPicker()!.props.onChange('own');
-  // 已收到首笔款在「加入与退出」组里
+  // 已收到首笔款在「加入与退出」组里；开启后添加直接写入首期实收
   const seat = render().filter((n) => n.type === 'Group')[1];
-  assert.ok(all(seat).some((n) => n.type === 'Cell' && n.props.label === 'family.member.firstPayToggle'));
+  const firstPayCell = all(seat).find((n) => n.type === 'Cell' && n.props.label === 'family.member.firstPayToggle')!;
+  assert.ok(firstPayCell);
+  all(firstPayCell)
+    .find((n) => n.type === 'Toggle')!
+    .props.onChange(true);
   await add();
   assert.equal(saved!.share!.members[0].anchor, today);
+  assert.equal(saved!.share!.members[0].receipts?.length, 1);
+  assert.equal(saved!.share!.members[0].receipts![0].date, today);
+  assert.equal(saved!.share!.members[0].receipts![0].amount, 2.5);
+  assert.deepEqual(saved!.share!.members[0].receipts![0].periods, [today]);
+  all(render().filter((n) => n.type === 'Group')[1])
+    .find((n) => n.type === 'Cell' && n.props.label === 'family.member.firstPayToggle')!
+    .children.find((n: any) => n.type === 'Toggle')!
+    .props.onChange(false);
   // 加入日改到 14 号：两种收款日一样，选项收起，保存不钉
   saved = undefined;
   render()

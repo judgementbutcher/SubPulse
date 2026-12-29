@@ -152,7 +152,7 @@ export function Form({
                 // 「Spotify: Music and Podcasts」只取冒号、破折号前的产品名
                 name: h.name.split(/\s*[:：|]\s*|\s[-–—]\s/)[0].trim(),
                 icon: h.icon,
-                ...(isNew && f.cancelLeadDays == null ? { cancelLeadDays: 1 } : {}),
+                ...(isNew && h.source !== 'googleplay' && f.cancelLeadDays == null ? { cancelLeadDays: 1 } : {}),
                 url: f.url || h.url,
                 // 只有粘贴的链接里带了地区才填，按名称搜时不猜
                 ...(h.fromLink && !f.region && h.country !== 'cn' ? { region: h.country!.toUpperCase() } : {}),

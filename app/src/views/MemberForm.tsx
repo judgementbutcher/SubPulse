@@ -116,7 +116,6 @@ export function MemberForm({
   initialReceipt,
   onOpenSub,
   onClose,
-  onAdded,
 }: {
   memberDialog: typeof import('./Members.tsx').MemberSheet;
   state: AppState;
@@ -127,10 +126,8 @@ export function MemberForm({
   /** 收款表单顶部「查看详情」 */
   onOpenSub?: () => void;
   onClose: () => void;
-  /** 新成员存好后接着记收款（见 MemberSheet） */
-  onAdded?: (id: string) => void;
 }) {
-  const context = useMemberForm({ memberDialog, state, s, member, initialReceipt, onClose, onAdded });
+  const context = useMemberForm({ memberDialog, state, s, member, initialReceipt, onClose });
   // 已有成员：资料平时只读，点「编辑」才换成输入框
   const [editing, setEditing] = useState(false);
   const [cell, setCell] = useState<{ period: LedgerPeriod; anchor: HTMLElement } | null>(null);
@@ -377,8 +374,8 @@ export function MemberForm({
             )}
           </>
         )}
-        {/* 首笔款紧跟首期金额；勾上则存好后接着打开收款表单 */}
-        {mode !== 'exempt' && (
+        {/* 首笔款紧跟首期金额；勾上则在添加成员时直接记下首期实收 */}
+        {mode !== 'exempt' && !(first.partial && f.firstPeriod === 'free') && (
           <Cell label={t('family.member.firstPayToggle')}>
             <Toggle checked={collectAfter} onChange={setCollectAfter} />
           </Cell>

@@ -460,3 +460,8 @@ test('所有类型的支付方式均可编辑与设置余额，概览钱包卡�
   const brief = overview.slice(overview.indexOf('function WalletBrief'), overview.indexOf('function Tips'));
   assert.match(brief, /m\.balance != null \|\| BALANCE_KINDS\.includes\(m\.kind\)/);
 });
+
+test('Google Play 搜索结果不自动写入 App Store 的提前 1 天取消规则', () => {
+  const form = read('../app/src/views/editor/Form.tsx');
+  assert.match(form, /isNew && h\.source !== 'googleplay' && f\.cancelLeadDays == null \? \{ cancelLeadDays: 1 \}/);
+});
